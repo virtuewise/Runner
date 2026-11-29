@@ -78,7 +78,7 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
           (location.headingDegrees !== undefined && (!Number.isFinite(location.headingDegrees) || location.headingDegrees < 0 || location.headingDegrees >= 360)) ||
           (location.speedMetresPerSecond !== undefined && (!Number.isFinite(location.speedMetresPerSecond) || location.speedMetresPerSecond < 0 || location.speedMetresPerSecond > 100)))
         throw new Error("Invalid Runner location snapshot");
-      return await session.post("/v1/runner/location", location);
+      return await session.post<{ readonly status: "recorded" | "stale" | "sharing_disabled" }>("/v1/runner/location", location);
     },
 
     async getAvailability(): Promise<readonly RunnerAvailabilityView[]> {
