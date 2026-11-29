@@ -120,7 +120,7 @@ export default function MissionTrackingScreen() {
             </View>
 
             <Text style={s.sectionTitle}>RELAY EXECUTION</Text>
-            {mission.legs.map(leg => (
+            {mission.legs.map((leg, index) => (
               <View key={leg.legId} style={s.legCard}>
                 <View style={s.cardTop}>
                   <Text style={s.legTitle}>LEG {leg.legNumber}</Text>
@@ -136,6 +136,20 @@ export default function MissionTrackingScreen() {
                     ? `● FRESH, CONSENTED LOCATION · CAPTURED ${timeLabel(leg.location.capturedAt)}`
                     : "LOCATION NOT AVAILABLE OR NOT SHARED"}
                 </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push({
+                    pathname: "/custody/[missionId]/[legId]",
+                    params: {
+                      missionId: mission.missionId,
+                      legId: leg.legId,
+                      ...(mission.legs[index + 1] ? { receivingLegId: mission.legs[index + 1].legId } : {}),
+                    },
+                  })}
+                  style={s.custodyButton}
+                >
+                  <Text style={s.custodyButtonText}>VERIFY CUSTODY ↗</Text>
+                </Pressable>
               </View>
             ))}
 
@@ -201,6 +215,8 @@ const s = StyleSheet.create({
   routeText: { flex: 1, gap: 10 },
   place: { color: C.text, fontSize: 11, fontWeight: "600" },
   legCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 16, marginBottom: 10, gap: 12 },
+  custodyButton: { alignSelf: "flex-start", backgroundColor: C.orange, paddingHorizontal: 14, paddingVertical: 11, marginTop: 2 },
+  custodyButtonText: { color: "#111", fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   legTitle: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
   legStatus: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
