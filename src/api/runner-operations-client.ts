@@ -22,9 +22,13 @@ export interface RunnerLocationSharing {
   readonly enabled: boolean;
 }
 
-function resourceId(value: string, name: string): string {
+function validatedId(value: string, name: string): string {
   if (!value || value.length > 128) throw new Error(`Invalid ${name}`);
-  return encodeURIComponent(value);
+  return value;
+}
+
+function resourceId(value: string, name: string): string {
+  return encodeURIComponent(validatedId(value, name));
 }
 
 function boundedLimit(limit: number): number {
@@ -43,7 +47,7 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
 
     async respondToOffer(offerId: string, decision: "accept" | "decline"): Promise<void> {
       await session.post("/v1/runner/offers/respond", {
-        offerId: resourceId(offerId, "offer ID"), decision,
+        offerId: validatedId(offerId, "offer ID"), decision,
       });
     },
 
