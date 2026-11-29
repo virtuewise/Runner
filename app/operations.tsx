@@ -296,7 +296,7 @@ export default function OperationsScreen() {
           </>
         ) : workspace === "dispatch" ? (
           dispatchQueue.length ? dispatchQueue.map(item => (
-            <View key={item.legId} style={s.card}>
+            <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push(`/mission/${item.missionId}`)} style={s.card}>
               <View style={s.cardTop}>
                 <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                 <Text style={[s.status, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.statusAlert]}>{item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
@@ -315,7 +315,7 @@ export default function OperationsScreen() {
               </View>
               <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
               {item.runnerLocation ? <Text style={s.consent}>● CONSENTED LOCATION AVAILABLE · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>LOCATION NOT AVAILABLE OR NOT SHARED</Text>}
-            </View>
+            </Pressable>
           )) : <Empty title="DISPATCH QUEUE CLEAR" body="No active mission legs are currently visible to this dispatcher account." />
         ) : (
           incidents.length ? incidents.map(incident => (
