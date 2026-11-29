@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRunnerApiRouter } from "../src/api/http-router.ts";
+
+const missionId = "11111111-1111-4111-8111-111111111111";
+const incidentId = "22222222-2222-4222-8222-222222222222";
+const challengeId = "33333333-3333-4333-8333-333333333333";
+
+function response(label) {
+  return new Response(JSON.stringify({ handler: label }), {
+    status: 200, headers: { "content-type": "application/json" },
+  });
+}
+
+function handlers() {
+  const calls = [];
+  const make = label => async (...args) => {
+    calls.push({ label, args });
+    return response(label);
+  };
+  return {
+    calls,
+    deps: {
+      missionApi: make("missionApi"),
+      operations: {
+        runnerLocationSharing: make("runnerLocationSharing"),
+        runnerAvailability: make("runnerAvailability"),
+        runnerOffers: make("runnerOffers"),
+        respondToOffer: make("respondToOffer"),
+        dispatcherQueue: make("dispatcherQueue"),
+        incidentQueue: make("incidentQueue"),
+        reportIncident: make("reportIncident"),
+        transitionIncident: make("transitionIncident"),
+        placeSafetyHold: make("placeSafetyHold"),
+        missionTracking: make("missionTracking"),
+      },
+      custody: {
+        issue: make("custodyIssue"),
+        confirm: make("custodyConfirm"),
+      },
+    },
+  };
+}
+
+test("HTTP router dispatches mission API resources and commands", async () => {
+  const h = handlers();
+  const router = createRunnerApiRouter(h.deps);
+  for (const path of [
+    "/health",
+    "/v1/missions",
+    `/v1/missions/${missionId}`,
+    `/v1/missions/${missionId}/quote`,
+    `/v1/missions/${missionId}/publish`,
+  ]) {
+    await router(new Request(`https://api.runner.test${path}`));
+  }
+  assert.equal(h.calls.length, 5);
+  assert.ok(h.calls.every(call => call.label === "missionApi"));
+});
+
+test("HTTP router dispatches Runner, dispatch and incident operations", async () => {
+  const h = handlers();
+  const router = createRunnerApiRouter(h.deps);
+  const paths = [
+    ["/v1/runner/location-sharing", "runnerLocationSharing"],
+    ["/v1/runner/availability", "runnerAvailability"],
+    ["/v1/runner/offers", "runnerOffers"],
+    ["/v1/runner/offers/respond", "respondToOffer"],
+    ["/v1/operations/dispatch-queue", "dispatcherQueue"],
+    ["/v1/operations/incidents", "incidentQueue"],
+    ["/v1/incidents", "reportIncident"],
+  ];
+  for (const [path] of paths) await router(new Request(`https://api.runner.test${path}`));
+  assert.deepEqual(h.calls.map(call => call.label), paths.map(([, label]) => label));
+});
+
+test("HTTP router extracts and passes mission, incident and custody identifiers", async () => {
+  const h = handlers();
+  const router = createRunnerApiRouter(h.deps);
+  await router(new Request(`https://api.runner.test/v1/missions/${missionId}/tracking`));
+  await router(new Request(`https://api.runner.test/v1/missions/${missionId}/safety-hold`, { method: "POST" }));
+  await router(new Request(`https://api.runner.test/v1/incidents/${incidentId}/transition`, { method: "POST" }));
+  await router(new Request("https://api.runner.test/v1/custody/challenges", { method: "POST" }));
+  await router(new Request(`https://api.runner.test/v1/custody/challenges/${challengeId}/confirm`, { method: "POST" }));
+  assert.deepEqual(h.calls.map(call => [call.label, call.args[1]]), [
+    ["missionTracking", missionId],
+    ["placeSafetyHold", missionId],
+    ["transitionIncident", incidentId],
+    ["custodyIssue", undefined],
+    ["custodyConfirm", challengeId],
+  ]);
+});
+
+test("HTTP router does not route malformed identifiers or unknown paths", async () => {
+  const h = handlers();
+  const router = createRunnerApiRouter(h.deps);
+  const malformed = await router(new Request("https://api.runner.test/v1/missions/not-a-uuid/tracking"));
+  const unknown = await router(new Request("https://api.runner.test/v1/admin"));
+  assert.equal(malformed.status, 404);
+  assert.equal(unknown.status, 404);
+  assert.equal(h.calls.length, 0);
+});
