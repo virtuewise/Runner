@@ -41,7 +41,7 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
 test("Runner operations client sends offer decisions and availability without client identity", async () => {
   const session = mockSession();
   const client = createRunnerOperationsClient(session);
-  await client.respondToOffer("offer-1", "accept");
+  await client.respondToOffer("offer/with spaces", "accept");
   await client.setAvailability({
     availableFrom: "2026-11-27T08:00:00.000Z",
     availableUntil: "2026-11-27T17:00:00.000Z",
@@ -49,7 +49,7 @@ test("Runner operations client sends offer decisions and availability without cl
   });
   assert.deepEqual(session.calls[0], {
     method: "POST", path: "/v1/runner/offers/respond",
-    body: { offerId: "offer-1", decision: "accept" },
+    body: { offerId: "offer/with spaces", decision: "accept" },
   });
   assert.equal("runnerId" in session.calls[1].body, false);
   assert.equal((await client.setLocationSharing(true)).enabled, true);
