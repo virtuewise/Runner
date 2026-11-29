@@ -296,7 +296,7 @@ export default function OperationsScreen() {
           </>
         ) : workspace === "dispatch" ? (
           dispatchQueue.length ? dispatchQueue.map(item => (
-            <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push(`/mission/${item.missionId}`)} style={s.card}>
+            <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={s.card}>
               <View style={s.cardTop}>
                 <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                 <Text style={[s.status, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.statusAlert]}>{item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
