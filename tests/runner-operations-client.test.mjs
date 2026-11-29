@@ -18,9 +18,13 @@ function mockSession() {
     },
     async post(path, body) {
       calls.push({ method: "POST", path, body });
-      return path === "/v1/runner/location-sharing"
-        ? { purpose: "active_mission", enabled: body.enabled }
-        : {};
+      if (path === "/v1/runner/location-sharing")
+        return { purpose: "active_mission", enabled: body.enabled };
+      if (path === "/v1/custody/challenges")
+        return { challenge: { id: "challenge-1" }, token: "one-time-token" };
+      if (path.endsWith("/confirm"))
+        return { challenge: { id: "challenge-1", status: "pending" } };
+      return {};
     },
   };
 }
@@ -66,5 +70,43 @@ test("Runner operations client rejects malformed identifiers, windows and limits
     availableUntil: "2026-11-27T08:00:00.000Z",
     status: "available",
   }), /valid, increasing time window/);
+  assert.equal(session.calls.length, 0);
+});
+
+test("Runner operations client issues and confirms one-time custody challenges", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const issued = await client.issueCustodyChallenge({
+    missionId: "mission-1",
+    legId: "leg-1",
+    receivingLegId: "leg-2",
+    purpose: "relay_handover",
+    ttlSeconds: 300,
+  });
+  assert.equal(issued.token, "one-time-token");
+  assert.equal(session.calls.at(-1).path, "/v1/custody/challenges");
+  assert.deepEqual(session.calls.at(-1).body, {
+    missionId: "mission-1",
+    legId: "leg-1",
+    receivingLegId: "leg-2",
+    purpose: "relay_handover",
+    ttlSeconds: 300,
+  });
+
+  await client.confirmCustodyChallenge("challenge-1", "one-time-token");
+  assert.equal(session.calls.at(-1).path, "/v1/custody/challenges/challenge-1/confirm");
+  assert.deepEqual(session.calls.at(-1).body, { token: "one-time-token" });
+});
+
+test("Runner operations client rejects invalid custody challenge shapes before network calls", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  await assert.rejects(() => client.issueCustodyChallenge({
+    missionId: "mission-1", legId: "leg-1", purpose: "relay_handover",
+  }), /requires a receiving leg/);
+  await assert.rejects(() => client.issueCustodyChallenge({
+    missionId: "mission-1", legId: "leg-1", receivingLegId: "leg-1", purpose: "relay_handover",
+  }), /must differ/);
+  await assert.rejects(() => client.confirmCustodyChallenge("challenge-1", ""), /Invalid custody token/);
   assert.equal(session.calls.length, 0);
 });
