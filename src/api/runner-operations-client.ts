@@ -106,7 +106,7 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       );
       return result.mission;
     },
-    issueCustodyChallenge(input: CustodyChallengeIssueInput): Promise<CustodyChallengeIssueResult> {
+    async issueCustodyChallenge(input: CustodyChallengeIssueInput): Promise<CustodyChallengeIssueResult> {
       if (input.receivingLegId && input.receivingLegId === input.legId)
         throw new Error("Receiving leg must differ from releasing leg");
       if (input.purpose === "relay_handover" && !input.receivingLegId)
@@ -116,7 +116,7 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       if (input.ttlSeconds !== undefined &&
           (!Number.isSafeInteger(input.ttlSeconds) || input.ttlSeconds < 30 || input.ttlSeconds > 900))
         throw new Error("Custody challenge TTL must be between 30 and 900 seconds");
-      return session.post<CustodyChallengeIssueResult>("/v1/custody/challenges", {
+      return await session.post<CustodyChallengeIssueResult>("/v1/custody/challenges", {
         ...input,
         missionId: validatedId(input.missionId, "mission ID"),
         legId: validatedId(input.legId, "leg ID"),
@@ -124,10 +124,10 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       });
     },
 
-    confirmCustodyChallenge(challengeId: string, token: string): Promise<{ challenge: CustodyChallenge }> {
+    async confirmCustodyChallenge(challengeId: string, token: string): Promise<{ challenge: CustodyChallenge }> {
       const id = resourceId(challengeId, "challenge ID");
       if (!token || token.length > 512) throw new Error("Invalid custody token");
-      return session.post<{ challenge: CustodyChallenge }>(
+      return await session.post<{ challenge: CustodyChallenge }>(
         `/v1/custody/challenges/${id}/confirm`, { token },
       );
     },
