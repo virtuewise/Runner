@@ -120,7 +120,9 @@ export default function MissionTrackingScreen() {
             </View>
 
             <Text style={s.sectionTitle}>RELAY EXECUTION</Text>
-            {mission.legs.map((leg, index) => (
+            {mission.legs.map((leg, index) => {
+              const nextLeg = mission.legs[index + 1];
+              return (
               <View key={leg.legId} style={s.legCard}>
                 <View style={s.cardTop}>
                   <Text style={s.legTitle}>LEG {leg.legNumber}</Text>
@@ -143,7 +145,7 @@ export default function MissionTrackingScreen() {
                     params: {
                       missionId: mission.missionId,
                       legId: leg.legId,
-                      ...(mission.legs[index + 1] ? { receivingLegId: mission.legs[index + 1].legId } : {}),
+                      ...(nextLeg ? { receivingLegId: nextLeg.legId } : {}),
                     },
                   })}
                   style={s.custodyButton}
@@ -151,7 +153,8 @@ export default function MissionTrackingScreen() {
                   <Text style={s.custodyButtonText}>VERIFY CUSTODY ↗</Text>
                 </Pressable>
               </View>
-            ))}
+              );
+            })}
 
             <Text style={s.sectionTitle}>MISSION EVENT TIMELINE</Text>
             {mission.events.length ? (
