@@ -160,3 +160,18 @@ test("Runner can read and change only their own active-mission location consent"
   assert.equal(write.status,200);
   assert.deepEqual(calls,["consent-read",["consent-write","authenticated-runner",false]]);
 });
+
+test("incident and safety-hold handlers bind path identifiers and reject conflicting body identifiers",async()=>{
+  const {handlers,calls}=fixture({actorId:"trust-operator",role:"trust_operator"});
+  const mismatchTransition=await handlers.transitionIncident(new Request("https://runner.test/incidents/path-id/transition",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({incidentId:"body-id",expectedVersion:1,nextStatus:"triaged",idempotencyKey:"triage-path-1"}),
+  }),"path-id");
+  const mismatchHold=await handlers.placeSafetyHold(new Request("https://runner.test/missions/path-id/safety-hold",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({missionId:"body-id",reason:"Safety review required",idempotencyKey:"hold-path-1"}),
+  }),"path-id");
+  assert.equal(mismatchTransition.status,400);
+  assert.equal(mismatchHold.status,400);
+  assert.equal(calls.length,0);
+});
