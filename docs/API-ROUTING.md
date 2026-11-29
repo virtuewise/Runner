@@ -51,3 +51,10 @@ Before exposing this router publicly:
 4. Add rate limiting, request-size limits, structured redacted logs and security monitoring.
 5. Add integration tests through the actual HTTP host and a real PostgreSQL test service.
 6. Complete security review, threat modelling and operational runbooks.
+
+
+## Mobile custody experience
+
+The mission tracking route now links each relay leg to a custody handover screen. The screen supports issuing a short-lived challenge and manually entering a challenge ID/token to confirm a party's side. It deliberately does not implement QR scanning or an unapproved delivery channel.
+
+The one-time token remains in component memory only and is cleared when the authenticated session changes. Users are warned to use an approved secure channel or an in-person handover; screenshots, public chat and notes are not approved delivery mechanisms. A production QR flow should be added only alongside a reviewed token-delivery and device-security design.
