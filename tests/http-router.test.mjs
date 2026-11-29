@@ -24,6 +24,7 @@ function handlers() {
       missionApi: make("missionApi"),
       operations: {
         runnerLocationSharing: make("runnerLocationSharing"),
+        runnerLocation: make("runnerLocation"),
         runnerAvailability: make("runnerAvailability"),
         runnerOffers: make("runnerOffers"),
         respondToOffer: make("respondToOffer"),
@@ -63,6 +64,7 @@ test("HTTP router dispatches Runner, dispatch and incident operations", async ()
   const router = createRunnerApiRouter(h.deps);
   const paths = [
     ["/v1/runner/location-sharing", "runnerLocationSharing"],
+    ["/v1/runner/location", "runnerLocation"],
     ["/v1/runner/availability", "runnerAvailability"],
     ["/v1/runner/offers", "runnerOffers"],
     ["/v1/runner/offers/respond", "respondToOffer"],
