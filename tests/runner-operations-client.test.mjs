@@ -20,6 +20,7 @@ function mockSession() {
       calls.push({ method: "POST", path, body });
       if (path === "/v1/runner/location-sharing")
         return { purpose: "active_mission", enabled: body.enabled };
+      if (path === "/v1/runner/location") return { status: "recorded" };
       if (path === "/v1/custody/challenges")
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.endsWith("/confirm"))
@@ -109,4 +110,23 @@ test("Runner operations client rejects invalid custody challenge shapes before n
   }), /must differ/);
   await assert.rejects(() => client.confirmCustodyChallenge("challenge-1", ""), /Invalid custody token/);
   assert.equal(session.calls.length, 0);
+});
+
+test("Runner operations client submits location without client identity and validates fixes", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const location = {
+    latitude: -26.2041,
+    longitude: 28.0473,
+    accuracyMetres: 12,
+    capturedAt: "2026-11-26T12:00:00.000Z",
+    sequence: 7,
+  };
+  assert.deepEqual(await client.submitLocation(location), { status: "recorded" });
+  assert.equal(session.calls[0].path, "/v1/runner/location");
+  assert.deepEqual(session.calls[0].body, location);
+  assert.equal("runnerId" in session.calls[0].body, false);
+
+  await assert.rejects(() => client.submitLocation({ ...location, latitude: 120 }), /Invalid Runner location snapshot/);
+  assert.equal(session.calls.length, 1);
 });
