@@ -65,6 +65,11 @@ export default function CustodyHandoverScreen() {
 
   useEffect(() => subscribeRunnerOperationsSession(() => {
     setSessionReady(hasRunnerOperationsSession());
+    // Never carry a one-time token across sign-out or account changes.
+    setChallenge(null);
+    setChallengeId("");
+    setToken("");
+    setShowToken(false);
   }), []);
 
   const issue = async () => {
