@@ -7,7 +7,7 @@ function fixture(principal) {
   const calls=[];
   const handlers=createNetworkOperationsHandlers({
     async authenticate(){return principal;},
-    availabilityRepository:{async recordLocation(){return "recorded";},async getLocationSharing(){calls.push("consent-read");return true;},async setLocationSharing(input){calls.push(["consent-write",input.runnerId,input.enabled]);},async setAvailability(input){calls.push(["availability",input.runnerId,input.window.status]);}},
+    availabilityRepository:{async recordLocation(input){calls.push(["location",input.runnerId,input.location.sequence]);return "recorded";},async getLocationSharing(){calls.push("consent-read");return true;},async setLocationSharing(input){calls.push(["consent-write",input.runnerId,input.enabled]);},async setAvailability(input){calls.push(["availability",input.runnerId,input.window.status]);}},
     incidentRepository:{async transaction(work){return work({
       async createIncident(input){calls.push(["incident-report",input.actor.actorId]);return {incident:{
         id:input.id,missionId:input.missionId,legId:input.legId,reporterId:input.actor.actorId,reporterRole:input.actor.role,
@@ -174,4 +174,34 @@ test("incident and safety-hold handlers bind path identifiers and reject conflic
   assert.equal(mismatchTransition.status,400);
   assert.equal(mismatchHold.status,400);
   assert.equal(calls.length,0);
+});
+
+test("Runner location ingestion derives identity from authentication and records a valid fresh snapshot",async()=>{
+  const {handlers,calls}=fixture({actorId:"verified-runner",role:"runner"});
+  const response=await handlers.runnerLocation(new Request("https://runner.test/v1/runner/location",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({latitude:-26.2041,longitude:28.0473,accuracyMetres:12,
+      capturedAt:now,sequence:4,runnerId:"attacker"}),
+  }));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{status:"recorded"});
+  assert.deepEqual(calls,[["location","verified-runner",4]]);
+});
+
+test("non-Runner location ingestion is forbidden and invalid fixes are rejected",async()=>{
+  const denied=fixture({actorId:"requester",role:"requester"});
+  const body={latitude:-26.2041,longitude:28.0473,accuracyMetres:12,capturedAt:now,sequence:1};
+  const forbidden=await denied.handlers.runnerLocation(new Request("https://runner.test/v1/runner/location",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
+  }));
+  assert.equal(forbidden.status,403);
+  assert.equal(denied.calls.length,0);
+
+  const allowed=fixture({actorId:"runner",role:"runner"});
+  const invalid=await allowed.handlers.runnerLocation(new Request("https://runner.test/v1/runner/location",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({...body,latitude:120}),
+  }));
+  assert.equal(invalid.status,422);
+  assert.equal(allowed.calls.length,0);
 });
