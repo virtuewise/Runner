@@ -292,7 +292,7 @@ export default function OperationsScreen() {
                 </Pressable>
               </View>
             </View>
-          )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />
+          )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />}
           </>
         ) : workspace === "dispatch" ? (
           dispatchQueue.length ? dispatchQueue.map(item => (
