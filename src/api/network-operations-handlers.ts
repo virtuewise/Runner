@@ -62,7 +62,7 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         json({error:result.reason},result.reason==="FORBIDDEN"?403:404);
     },
 
-    async transitionIncident(request: Request): Promise<Response> {
+    async transitionIncident(request: Request, pathIncidentId?: string): Promise<Response> {
       if (request.method !== "POST") return methodNotAllowed();
       const principal = await deps.authenticate(request);
       if (!principal) return unauthenticated();
@@ -71,10 +71,12 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       try { body = await request.json(); } catch { return invalidRequest(); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return invalidRequest();
       const input = body as Record<string, unknown>;
-      if (typeof input.incidentId!=="string" || typeof input.expectedVersion!=="number" ||
-          typeof input.nextStatus!=="string" || typeof input.idempotencyKey!=="string") return invalidRequest();
+      const incidentId = pathIncidentId ?? input.incidentId;
+      if (typeof incidentId !== "string" || (pathIncidentId && input.incidentId !== undefined && input.incidentId !== pathIncidentId) ||
+          typeof input.expectedVersion!=="number" || typeof input.nextStatus!=="string" ||
+          typeof input.idempotencyKey!=="string") return invalidRequest();
       const result = await transitionMissionIncident({
-        repository:deps.incidentRepository,incidentId:input.incidentId,actor:principal,
+        repository:deps.incidentRepository,incidentId,actor:principal,
         expectedVersion:input.expectedVersion,nextStatus:input.nextStatus as IncidentStatus,
         idempotencyKey:input.idempotencyKey,
         ...(typeof input.assignedOperatorId==="string"?{assignedOperatorId:input.assignedOperatorId}:{}),
@@ -85,7 +87,7 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         json({error:result.reason},result.reason==="NOT_FOUND"?404:result.reason==="FORBIDDEN"?403:409);
     },
 
-    async placeSafetyHold(request: Request): Promise<Response> {
+    async placeSafetyHold(request: Request, pathMissionId?: string): Promise<Response> {
       if (request.method !== "POST") return methodNotAllowed();
       const principal = await deps.authenticate(request);
       if (!principal) return unauthenticated();
@@ -94,10 +96,11 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       try { body = await request.json(); } catch { return invalidRequest(); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return invalidRequest();
       const input = body as Record<string, unknown>;
-      if (typeof input.missionId!=="string" || typeof input.reason!=="string" ||
-          typeof input.idempotencyKey!=="string") return invalidRequest();
+      const missionId = pathMissionId ?? input.missionId;
+      if (typeof missionId!=="string" || (pathMissionId && input.missionId !== undefined && input.missionId !== pathMissionId) ||
+          typeof input.reason!=="string" || typeof input.idempotencyKey!=="string") return invalidRequest();
       const result = await placeMissionSafetyHold({
-        repository:deps.incidentRepository,missionId:input.missionId,actor:principal,
+        repository:deps.incidentRepository,missionId,actor:principal,
         reason:input.reason,idempotencyKey:input.idempotencyKey,now:deps.now(),
       });
       return result.ok ? json({placed:true,replayed:result.replayed===true}) :
