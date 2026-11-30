@@ -35,6 +35,10 @@ const DEFAULT_BATCH_SIZE = 25;
 
 /** Coordinates an injected native provider and account-scoped durable outbox. */
 export class RunnerLocationSync {
+  private readonly provider: RunnerLocationProvider;
+  private readonly outbox: RunnerLocationOutbox;
+  private readonly submitter: RunnerLocationSubmitter;
+  private readonly onState: ((state: RunnerLocationSyncState) => void) | undefined;
   private unsubscribe: (() => void) | null = null;
   private running = false;
   private flushing = false;
@@ -43,11 +47,16 @@ export class RunnerLocationSync {
   private lastError: unknown | null = null;
 
   constructor(
-    private readonly provider: RunnerLocationProvider,
-    private readonly outbox: RunnerLocationOutbox,
-    private readonly submitter: RunnerLocationSubmitter,
-    private readonly onState?: (state: RunnerLocationSyncState) => void,
-  ) {}
+    provider: RunnerLocationProvider,
+    outbox: RunnerLocationOutbox,
+    submitter: RunnerLocationSubmitter,
+    onState?: (state: RunnerLocationSyncState) => void,
+  ) {
+    this.provider = provider;
+    this.outbox = outbox;
+    this.submitter = submitter;
+    this.onState = onState;
+  }
 
   async start(options: RunnerLocationSyncOptions): Promise<void> {
     if (!options.consentEnabled || !options.sessionReady) { await this.revoke(); return; }
