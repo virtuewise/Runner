@@ -23,7 +23,7 @@ const fix = (seconds, accuracyMetres = 10) => ({
 
 test("captures consented fixes and filters inaccurate or too-frequent samples", async () => {
   const h = harness(); await h.sync.start({ consentEnabled: true, sessionReady: true, minimumIntervalMs: 15_000 });
-  h.emit(fix(0)); h.emit(fix(5)); h.emit(fix(16, 150)); h.emit(fix(20)); await h.sync.state();
+  h.emit(fix(0)); h.emit(fix(5)); h.emit(fix(16, 150)); h.emit(fix(20)); await new Promise(resolve => setImmediate(resolve)); await h.sync.state();
   assert.equal(h.records.length, 2); assert.deepEqual(h.records.map(x => x.sequence), [1, 2]);
   assert.equal((await h.sync.state()).running, true);
 });
