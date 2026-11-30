@@ -97,6 +97,14 @@ export class SqliteRunnerLocationOutbox implements RunnerLocationOutbox {
     if (!accountId || accountId.length > 128) throw new Error("Invalid authenticated Runner account ID");
   }
 
+  private async assertActiveAccount(transaction: SqliteExecutor): Promise<void> {
+    const active = await transaction.getFirstAsync<{ account_id: string }>(
+      "SELECT account_id FROM runner_location_active_account WHERE singleton = 1",
+    );
+    if (active?.account_id !== this.accountId)
+      throw new Error("Runner location outbox belongs to a different authenticated account; reopen it");
+  }
+
   private async initialize(): Promise<void> {
     if (this.initialized) return this.initialized;
     this.initialized = (async () => {
@@ -141,6 +149,11 @@ export class SqliteRunnerLocationOutbox implements RunnerLocationOutbox {
     await this.initialize();
     let inserted: RunnerLocationInput | null = null;
     await this.database.withExclusiveTransactionAsync(async transaction => {
+      await this.assertActiveAccount(transaction);
+      const pending = await transaction.getFirstAsync<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM runner_location_outbox WHERE account_id = ?", this.accountId,
+      );
+      if ((pending?.count ?? 0) >= 1000) throw new Error("Runner location outbox is full; sync pending fixes before capturing more");
       const counter = await transaction.getFirstAsync<{ last_sequence: number }>(
         "SELECT last_sequence FROM runner_location_counters WHERE account_id = ?", this.accountId,
       );
@@ -164,6 +177,7 @@ export class SqliteRunnerLocationOutbox implements RunnerLocationOutbox {
   async list(limit: number): Promise<readonly RunnerLocationInput[]> {
     await this.initialize();
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("Outbox limit must be between 1 and 100");
+    await this.assertActiveAccount(this.database);
     const rows = await this.database.getAllAsync<StoredLocationRow>(
       "SELECT sequence, payload_json FROM runner_location_outbox WHERE account_id = ? ORDER BY sequence ASC LIMIT ?",
       this.accountId, limit,
@@ -178,6 +192,7 @@ export class SqliteRunnerLocationOutbox implements RunnerLocationOutbox {
   async remove(sequence: number): Promise<void> {
     await this.initialize();
     if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error("Invalid Runner location sequence");
+    await this.assertActiveAccount(this.database);
     await this.database.runAsync(
       "DELETE FROM runner_location_outbox WHERE account_id = ? AND sequence = ?", this.accountId, sequence,
     );
@@ -185,6 +200,7 @@ export class SqliteRunnerLocationOutbox implements RunnerLocationOutbox {
 
   async clear(): Promise<void> {
     await this.initialize();
+    await this.assertActiveAccount(this.database);
     await this.database.runAsync("DELETE FROM runner_location_outbox WHERE account_id = ?", this.accountId);
   }
 }
