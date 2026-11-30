@@ -43,7 +43,9 @@ export class ForegroundRunnerLocationProvider implements RunnerLocationProvider 
         fix => {
           if (stopped) return;
           const accuracy = fix.coords.accuracy;
-          if (accuracy === null || !Number.isFinite(accuracy) || accuracy <= 0) return;
+          if (!Number.isFinite(fix.timestamp) || !Number.isFinite(fix.coords.latitude) ||
+              !Number.isFinite(fix.coords.longitude) || accuracy === null ||
+              !Number.isFinite(accuracy) || accuracy <= 0) return;
           const captured: CapturedRunnerLocation = {
             latitude: fix.coords.latitude,
             longitude: fix.coords.longitude,
