@@ -35,7 +35,7 @@ export async function openEncryptedRunnerLocationOutbox(accountId: string): Prom
   const key = await getOrCreateDatabaseKey();
   const database = await SQLite.openDatabaseAsync(DATABASE_NAME);
   try {
-    await database.execAsync(`PRAGMA key = 'x'${key}';`);
+    await database.execAsync(`PRAGMA key = "x'${key}'";`);
     const cipher = await database.getFirstAsync<{ cipher_version: string }>("PRAGMA cipher_version");
     if (!cipher?.cipher_version) throw new Error("SQLCipher is unavailable; refusing to store Runner coordinates in plaintext");
     return new SqliteRunnerLocationOutbox(database as unknown as SqliteDatabase, accountId);
