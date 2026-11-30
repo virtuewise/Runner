@@ -30,7 +30,8 @@ export async function requestRunnerForegroundLocationPermission(
 
 /** Foreground-only adapter. Background capture is deliberately not enabled by this increment. */
 export class ForegroundRunnerLocationProvider implements RunnerLocationProvider {
-  constructor(private readonly sdk: ForegroundLocationSdk) {}
+  private readonly sdk: ForegroundLocationSdk;
+  constructor(sdk: ForegroundLocationSdk) { this.sdk = sdk; }
 
   watch(onLocation: (location: CapturedRunnerLocation) => void, onError: (error: unknown) => void): () => void {
     let stopped = false;
@@ -95,8 +96,12 @@ function parseLocation(payload: string): RunnerLocationInput {
  */
 export class SqliteRunnerLocationOutbox implements RunnerLocationOutbox {
   private initialized: Promise<void> | null = null;
-  constructor(private readonly database: SqliteDatabase, private readonly accountId: string) {
+  private readonly database: SqliteDatabase;
+  private readonly accountId: string;
+  constructor(database: SqliteDatabase, accountId: string) {
     if (!accountId || accountId.length > 128) throw new Error("Invalid authenticated Runner account ID");
+    this.database = database;
+    this.accountId = accountId;
   }
 
   private async assertActiveAccount(transaction: SqliteExecutor): Promise<void> {
