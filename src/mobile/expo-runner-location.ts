@@ -48,3 +48,8 @@ export async function openEncryptedRunnerLocationOutbox(accountId: string): Prom
 const locationSdk = Location as unknown as ForegroundLocationSdk;
 export const runnerForegroundLocationProvider = new ForegroundRunnerLocationProvider(locationSdk);
 export const requestRunnerLocationPermission = () => requestRunnerForegroundLocationPermission(locationSdk);
+
+export async function getRunnerLocationPermissionStatus(): Promise<{ readonly granted: boolean; readonly canAskAgain: boolean }> {
+  const permission = await Location.getForegroundPermissionsAsync();
+  return { granted: permission.granted, canAskAgain: permission.canAskAgain };
+}
