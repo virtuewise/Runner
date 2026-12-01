@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import {
   clearRunnerOperationsSession,
   configureRunnerOperationsSession,
+  getRunnerLocationRuntime,
+  notifyRunnerConnectivityRestored,
+  pauseRunnerLocationRuntimeForAppBackground,
+  resumeRunnerLocationRuntime,
   getRunnerOperationsClient,
   hasRunnerOperationsSession,
   subscribeRunnerOperationsSession,
@@ -24,6 +28,10 @@ test("operations runtime publishes an authenticated session and exposes its type
   assert.equal(hasRunnerOperationsSession(), true);
   assert.equal(notifications, 1);
   assert.deepEqual(await getRunnerOperationsClient().getOffers(), []);
+  assert.equal(getRunnerLocationRuntime(), null);
+  assert.equal(await notifyRunnerConnectivityRestored(), 0);
+  await pauseRunnerLocationRuntimeForAppBackground();
+  await resumeRunnerLocationRuntime();
   unsubscribe();
   clearRunnerOperationsSession();
   assert.equal(hasRunnerOperationsSession(), false);
