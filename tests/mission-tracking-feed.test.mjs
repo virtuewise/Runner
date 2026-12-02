@@ -18,6 +18,7 @@ function scheduler() {
     clearTimer(task) { task.cancelled = true; },
     runNext() { const task = tasks.find(item => !item.cancelled); if (!task) throw new Error("No scheduled task"); task.cancelled = true; task.callback(); },
     get pending() { return tasks.filter(item => !item.cancelled).length; },
+    get nextDelay() { return tasks.find(item => !item.cancelled)?.delay ?? null; },
   };
 }
 
@@ -75,7 +76,7 @@ test("feed retries failures with bounded exponential backoff", async () => {
   feed.start();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(clock.pending, 1);
-  assert.equal(clock.runNext, clock.runNext);
+  assert.equal(clock.nextDelay, 1_000);
   assert.equal(reads, 1);
   assert.deepEqual(errors, ["offline"]);
   feed.stop();
