@@ -37,3 +37,12 @@ Native app shells should call `configureRunnerMobileSession(session, accountId)`
 The Expo Router root forwards app-state transitions: foreground resumes only after rechecking server consent and OS permission; background pauses foreground capture while preserving the encrypted outbox. Hosts should call `notifyRunnerConnectivityRestored()` from their approved connectivity listener to flush pending fixes. Do not call the connectivity callback merely because an arbitrary API request succeeded.
 
 The repository does not yet include an identity-provider SDK or a production sign-in flow. Until one is configured, the mobile-session bridge remains unconfigured and location capture stays off. This is deliberate fail-closed behaviour, not a simulated login.
+
+
+## Connectivity recovery integration
+
+The Expo Router root subscribes to `expo-network` and performs an initial network-state read. A transition from offline/unknown to online calls `notifyRunnerConnectivityRestored()`, which flushes the encrypted location outbox only while the consented foreground runtime is active. App foregrounding independently rechecks server consent and OS permission before resuming and flushing.
+
+The connectivity signal is advisory: it does not grant location consent, create an authenticated session, or enable capture. The API remains authoritative. Network listener errors are non-fatal and do not change the privacy state. The host must still forward identity-provider refresh and sign-out events.
+
+`isRunnerNetworkAvailable` requires `isConnected === true` and rejects an explicit `isInternetReachable === false`; a null reachability value is treated as provisionally available because captive portals and platform probes can report unknown.
