@@ -1,6 +1,6 @@
 export interface RunnerNetworkState {
-  readonly isConnected: boolean | null;
-  readonly isInternetReachable: boolean | null;
+  readonly isConnected?: boolean | null;
+  readonly isInternetReachable?: boolean | null;
 }
 
 /** Treat an unknown reachability probe as provisional, but never an explicit offline state. */
