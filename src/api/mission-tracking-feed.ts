@@ -52,7 +52,11 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
   }
 
   async function poll(currentGeneration: number): Promise<void> {
-    if (!active || !online || inFlight || currentGeneration !== generation) return;
+    if (!active || !online || currentGeneration !== generation) return;
+    if (inFlight) {
+      scheduleNext(interval, currentGeneration);
+      return;
+    }
     inFlight = true;
     try {
       const snapshot = await options.read(options.missionId);
