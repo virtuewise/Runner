@@ -1,15 +1,41 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
+import * as Network from "expo-network";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import {
   pauseRunnerLocationRuntimeForAppBackground,
   resumeRunnerLocationRuntime,
+  notifyRunnerConnectivityRestored,
 } from "../src/api/operations-runtime.ts";
+import {
+  isRunnerNetworkAvailable,
+  isRunnerNetworkRecovery,
+} from "../src/mobile/runner-network-state.ts";
 
 export default function RootLayout() {
+  const networkAvailable = useRef<boolean | null>(null);
+
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", state => {
+    const networkSubscription = Network.addNetworkStateListener(state => {
+      const nextAvailable = isRunnerNetworkAvailable(state);
+      const restored = isRunnerNetworkRecovery(networkAvailable.current, nextAvailable);
+      networkAvailable.current = nextAvailable;
+      if (restored) {
+        void notifyRunnerConnectivityRestored().catch(() => undefined);
+      }
+    });
+
+    void Network.getNetworkStateAsync().then(state => {
+      const nextAvailable = isRunnerNetworkAvailable(state);
+      const restored = isRunnerNetworkRecovery(networkAvailable.current, nextAvailable);
+      networkAvailable.current = nextAvailable;
+      if (restored) {
+        void notifyRunnerConnectivityRestored().catch(() => undefined);
+      }
+    }).catch(() => undefined);
+
+    const appSubscription = AppState.addEventListener("change", state => {
       if (state === "active") {
         void resumeRunnerLocationRuntime().catch(() => undefined);
       } else {
@@ -19,7 +45,10 @@ export default function RootLayout() {
     if (AppState.currentState === "active") {
       void resumeRunnerLocationRuntime().catch(() => undefined);
     }
-    return () => subscription.remove();
+    return () => {
+      networkSubscription.remove();
+      appSubscription.remove();
+    };
   }, []);
 
   return (
