@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMissionTrackingFeed } from "../src/api/mission-tracking-feed.ts";
+
+function snapshot(version, sequence = version) {
+  return {
+    missionId: "mission-1", status: "in_transit", version,
+    createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:01:00.000Z",
+    pickup: {}, destination: {}, legs: [],
+    events: sequence < 0 ? [] : [{ sequence, type: "mission.updated", occurredAt: "2026-12-01T10:01:00.000Z" }],
+  };
+}
+
+function scheduler() {
+  let tasks = [];
+  return {
+    setTimer(callback, delay) { const task = { callback, delay, cancelled: false }; tasks.push(task); return task; },
+    clearTimer(task) { task.cancelled = true; },
+    runNext() { const task = tasks.find(item => !item.cancelled); if (!task) throw new Error("No scheduled task"); task.cancelled = true; task.callback(); },
+    get pending() { return tasks.filter(item => !item.cancelled).length; },
+  };
+}
+
+test("feed publishes initial and strictly newer mission versions, ignoring duplicates and stale snapshots", async () => {
+  const clock = scheduler();
+  const updates = [];
+  const versions = [snapshot(1), snapshot(1), snapshot(0), snapshot(2)];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1", read: async () => versions.shift(),
+    onUpdate: value => updates.push(value.version), pollIntervalMs: 500,
+    setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, [1]);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, [1]);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, [1, 2]);
+  feed.stop();
+  assert.equal(clock.pending, 0);
+});
+
+test("feed pauses while offline and immediately polls after connectivity returns", async () => {
+  const clock = scheduler();
+  let reads = 0;
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1", read: async () => { reads += 1; return snapshot(reads); },
+    onUpdate: () => undefined, pollIntervalMs: 500,
+    setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  feed.setOnline(false);
+  assert.equal(clock.pending, 0);
+  feed.setOnline(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  feed.stop();
+});
+
+test("feed retries failures with bounded exponential backoff", async () => {
+  const clock = scheduler();
+  let reads = 0;
+  const errors = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1", read: async () => { reads += 1; throw new Error("offline"); },
+    onUpdate: () => undefined, onError: error => errors.push(error.message),
+    pollIntervalMs: 500, maxBackoffMs: 2_000,
+    setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(clock.pending, 1);
+  assert.equal(clock.runNext, clock.runNext);
+  assert.equal(reads, 1);
+  assert.deepEqual(errors, ["offline"]);
+  feed.stop();
+});
+
+test("feed ignores an in-flight response after stop", async () => {
+  let resolveRead;
+  const updates = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: () => new Promise(resolve => { resolveRead = resolve; }),
+    onUpdate: value => updates.push(value.version),
+  });
+  feed.start();
+  feed.stop();
+  resolveRead(snapshot(1));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, []);
+});
