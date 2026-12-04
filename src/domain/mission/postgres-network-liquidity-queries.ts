@@ -37,8 +37,8 @@ export class PostgresNetworkLiquidityQueries {
 
     const result = await this.pool.query<LiquidityRow>(`with buckets as (
       select generate_series(
-        date_trunc('hour', $1::timestamptz),
-        date_trunc('hour', $1::timestamptz) + (($2 - 1) * interval '1 hour'),
+        date_trunc('hour', $1::timestamptz at time zone 'UTC') at time zone 'UTC',
+        (date_trunc('hour', $1::timestamptz at time zone 'UTC') at time zone 'UTC') + (($2 - 1) * interval '1 hour'),
         interval '1 hour'
       ) as bucket_start
     ),
@@ -46,6 +46,7 @@ export class PostgresNetworkLiquidityQueries {
       select country_code from (
         select distinct upper(rj.country_code) as country_code
         from public.runner_jurisdictions rj
+        where rj.status = 'approved'
         union
         select distinct upper(l.origin->>'countryCode') as country_code
         from public.mission_legs l
@@ -83,7 +84,7 @@ export class PostgresNetworkLiquidityQueries {
       ) pending on true
     ),
     supply as (
-      select country_code, bucket_start, count(*)::integer as authorized_available_runners,
+      select country_code, bucket_start, count(*) filter (where free_slots > 0)::integer as authorized_available_runners,
         sum(free_slots)::integer as available_capacity_slots
       from supply_candidates
       group by country_code, bucket_start
