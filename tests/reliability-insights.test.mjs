@@ -79,3 +79,14 @@ test("invalid reporting windows are rejected", () => {
     windowStart, windowEnd: windowStart, events: [],
   }), /Invalid reliability reporting window/);
 });
+
+
+test("offer responses are correlated correctly when input events arrive out of order", () => {
+  const summary = summarizeRunnerReliability({ windowStart, windowEnd, events: [
+    event("runner-a", "dispatch.offer_accepted", "offer-1", "2026-11-10T10:01:00.000Z"),
+    event("runner-a", "dispatch.offer_created", "offer-1", "2026-11-10T10:00:00.000Z"),
+  ] })[0];
+  assert.equal(summary.offersReceived, 1);
+  assert.equal(summary.offersAccepted, 1);
+  assert.equal(summary.offersAwaitingOutcome, 0);
+});
