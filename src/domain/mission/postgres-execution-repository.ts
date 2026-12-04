@@ -1,5 +1,5 @@
 import type { DispatchLeg, DispatchOffer, DispatchRunner } from "./dispatch.ts";
-import type { CustodyChallenge } from "./custody.ts";
+import type { CustodyChallenge, CustodyEvidenceRecord, CustodyEvidenceType } from "./custody.ts";
 import type { ExecutionRepository, ExecutionTransaction } from "./execution-persistence.ts";
 import type { DispatchRepository } from "./dispatch.ts";
 import type { CustodyRepository } from "./custody.ts";
@@ -289,6 +289,43 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         challenge.releasingActorId,challenge.receivingActorId,challenge.tokenHash,challenge.purpose,
         challenge.expiresAt,challenge.version]);
   }
+
+  async appendEvidence(evidence:CustodyEvidenceRecord):Promise<"created"|"replayed"|"not_found"|"forbidden"|"not_active"|"conflict">{
+    const challenge=await this.client.query<{mission_id:string;from_leg_id:string|null;to_leg_id:string|null;
+      releasing_actor_id:string;receiving_actor_id:string;status:string;expires_at:Date|string;
+      created_at:Date|string;invalidated_at:Date|string|null}>(
+      "select mission_id,from_leg_id,to_leg_id,releasing_actor_id,receiving_actor_id,status,expires_at,created_at,invalidated_at from public.custody_handovers where challenge_id=$1 for update",
+      [evidence.challengeId]);
+    const row=challenge.rows[0];
+    if(!row)return "not_found";
+    if(evidence.actorId!==row.releasing_actor_id && evidence.actorId!==row.receiving_actor_id)return "forbidden";
+    if(row.mission_id!==evidence.missionId ||
+      (row.from_leg_id!==evidence.legId && row.to_leg_id!==evidence.legId))return "conflict";
+    if((row.status!=="initiated" && row.status!=="confirmed") || row.invalidated_at!==null ||
+      Date.parse(evidence.capturedAt)>Date.parse(iso(row.expires_at)) ||
+      Date.parse(evidence.capturedAt)<Date.parse(iso(row.created_at))-5*60_000)return "not_active";
+    const existing=await this.client.query<{id:string;storage_ref:string;digest:string;content_type:string;
+      byte_size:number;captured_at:Date|string;evidence_type:CustodyEvidenceType;mission_id:string;leg_id:string}>(
+      "select id,storage_ref,encode(content_sha256,'hex') as digest,content_type,byte_size,captured_at,evidence_type,mission_id,leg_id from public.custody_evidence_records where challenge_id=$1 and actor_id=$2 and idempotency_key=$3 for update",
+      [evidence.challengeId,evidence.actorId,evidence.idempotencyKey]);
+    if(existing.rows[0]){
+      const prior=existing.rows[0];
+      const same=prior.id===evidence.id && prior.storage_ref===evidence.storageRef &&
+        prior.digest===evidence.contentSha256 && prior.content_type===evidence.contentType &&
+        Number(prior.byte_size)===evidence.byteSize && iso(prior.captured_at)===iso(evidence.capturedAt) &&
+        prior.evidence_type===evidence.evidenceType && prior.mission_id===evidence.missionId &&
+        prior.leg_id===evidence.legId;
+      return same?"replayed":"conflict";
+    }
+    const duplicateRef=await this.client.query<{id:string}>(
+      "select id from public.custody_evidence_records where storage_ref=$1",[evidence.storageRef]);
+    if(duplicateRef.rows.length)return "conflict";
+    await this.client.query("insert into public.custody_evidence_records (id,challenge_id,mission_id,leg_id,actor_id,evidence_type,storage_ref,content_sha256,content_type,byte_size,captured_at,created_at,idempotency_key) values($1,$2,$3,$4,$5,$6,$7,decode($8,'hex'),$9,$10,$11,$12,$13)",
+      [evidence.id,evidence.challengeId,evidence.missionId,evidence.legId,evidence.actorId,
+        evidence.evidenceType,evidence.storageRef,evidence.contentSha256,evidence.contentType,
+        evidence.byteSize,evidence.capturedAt,evidence.createdAt,evidence.idempotencyKey]);
+    return "created";
+  }
   async loadChallengeForUpdate(id:string):Promise<CustodyChallenge|null>{
     const q=await this.client.query<CustodyRow>(`select challenge_id,mission_id,from_leg_id,to_leg_id,releasing_actor_id,
       receiving_actor_id,encode(token_hash,'hex') as token_hash_hex,purpose,expires_at,status,release_confirmed_at,
@@ -318,15 +355,18 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     return q.rows.map(custodyFromRow);
   }
   async appendCustodyEvent(input:{challengeId:string;missionId:string;legId:string;actorId:string;
-    type:"custody.challenge_issued"|"custody.release_confirmed"|"custody.receive_confirmed"|"custody.handover_confirmed"|"custody.challenge_invalidated"|"custody.challenge_expired";
-    occurredAt:string}):Promise<void>{
+    type:"custody.challenge_issued"|"custody.evidence_attached"|"custody.release_confirmed"|"custody.receive_confirmed"|"custody.handover_confirmed"|"custody.challenge_invalidated"|"custody.challenge_expired";
+    occurredAt:string;evidenceId?:string;evidenceType?:CustodyEvidenceType}):Promise<void>{
     const role=await this.client.query<{actor_role:"requester"|"runner"|"system"}>(`select case
       when m.requester_id=$2 then 'requester'
       when exists(select 1 from public.runner_profiles rp where rp.runner_id=$2) then 'runner'
       else 'system' end as actor_role from public.missions m where m.id=$1`,[input.missionId,input.actorId]);
     await this.insertMissionEvent({missionId:input.missionId,actorId:input.actorId,
       actorRole:role.rows[0]?.actor_role??"system",type:input.type,occurredAt:input.occurredAt,
-      idempotencyKey:input.type+":"+input.challengeId,metadata:{challengeId:input.challengeId,legId:input.legId}});
+      idempotencyKey:input.type+":"+input.challengeId+(input.evidenceId?":"+input.evidenceId:""),
+      metadata:{challengeId:input.challengeId,legId:input.legId,
+        ...(input.evidenceId?{evidenceId:input.evidenceId}:{}),
+        ...(input.evidenceType?{evidenceType:input.evidenceType}:{})}});
   }
 }
 
