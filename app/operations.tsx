@@ -9,6 +9,8 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
+import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
@@ -70,6 +72,7 @@ export default function OperationsScreen() {
   const [locationBusy, setLocationBusy] = useState(false);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [dispatchQueue, setDispatchQueue] = useState<readonly DispatcherQueueItem[]>([]);
+  const [dispatchFilter, setDispatchFilter] = useState<DispatcherQueueFilter>("all");
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
@@ -182,6 +185,17 @@ export default function OperationsScreen() {
       setLocationBusy(false);
     }
   };
+
+  const dispatchSummary = summarizeDispatcherQueue(dispatchQueue);
+  const visibleDispatchQueue = filterDispatcherQueue(dispatchQueue, dispatchFilter);
+  const dispatchFilters: readonly { id: DispatcherQueueFilter; label: string; count: number }[] = [
+    { id: "all", label: "ALL", count: dispatchSummary.activeLegs },
+    { id: "priority", label: "PRIORITY", count: dispatchSummary.priority },
+    { id: "unassigned", label: "UNASSIGNED", count: dispatchSummary.unassigned },
+    { id: "offer_pending", label: "OFFER PENDING", count: dispatchSummary.offersPending },
+    { id: "location_gap", label: "LOCATION GAP", count: dispatchSummary.locationGaps },
+    { id: "overdue", label: "OVERDUE", count: dispatchSummary.overdue },
+  ];
 
   const title = workspace === "runner"
     ? "YOUR OFFER INBOX"
@@ -307,28 +321,48 @@ export default function OperationsScreen() {
           )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />}
           </>
         ) : workspace === "dispatch" ? (
-          dispatchQueue.length ? dispatchQueue.map(item => (
-            <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={s.card}>
-              <View style={s.cardTop}>
-                <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
-                <Text style={[s.status, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.statusAlert]}>{item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
-              </View>
-              <Text style={s.cardTitle}>{item.category.replaceAll("_", " ").toUpperCase()}</Text>
-              <View style={s.route}>
-                <View style={s.routeRail}><View style={s.routeDot} /><View style={s.routeStem} /><View style={[s.routeDot, s.routeDotEnd]} /></View>
-                <View style={s.routeLabels}>
-                  <Text style={s.place}>{placeLabel(item.pickup)}</Text>
-                  <Text style={s.place}>{placeLabel(item.destination)}</Text>
-                </View>
-              </View>
-              <View style={s.metaRow}>
-                <Text style={s.meta}>LEG {item.legStatus.replaceAll("_", " ").toUpperCase()}</Text>
-                <Text style={s.meta}>{item.assignedRunnerId ? "RUNNER ASSIGNED" : "UNASSIGNED"}</Text>
-              </View>
-              <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
-              {item.runnerLocation ? <Text style={s.consent}>● CONSENTED LOCATION AVAILABLE · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>LOCATION NOT AVAILABLE OR NOT SHARED</Text>}
-            </Pressable>
-          )) : <Empty title="DISPATCH QUEUE CLEAR" body="No active mission legs are currently visible to this dispatcher account." />
+          <>
+            <View style={s.dispatchSummary}>
+              <View style={s.dispatchMetric}><Text style={s.dispatchMetricValue}>{dispatchSummary.activeLegs}</Text><Text style={s.dispatchMetricLabel}>ACTIVE LEGS</Text></View>
+              <View style={s.dispatchMetric}><Text style={[s.dispatchMetricValue, dispatchSummary.priority > 0 && s.metricAlert]}>{dispatchSummary.priority}</Text><Text style={s.dispatchMetricLabel}>PRIORITY</Text></View>
+              <View style={s.dispatchMetric}><Text style={s.dispatchMetricValue}>{dispatchSummary.unassigned}</Text><Text style={s.dispatchMetricLabel}>UNASSIGNED</Text></View>
+              <View style={s.dispatchMetric}><Text style={[s.dispatchMetricValue, dispatchSummary.overdue > 0 && s.metricAlert]}>{dispatchSummary.overdue}</Text><Text style={s.dispatchMetricLabel}>OVERDUE</Text></View>
+            </View>
+            <Text style={s.dispatchAge}>OLDEST ACTIVE MISSION · {formatAge(dispatchSummary.oldestMissionAgeSeconds)}</Text>
+            <View style={s.filterRow} accessibilityRole="tablist">
+              {dispatchFilters.map(filter => (
+                <Pressable key={filter.id} accessibilityRole="tab" accessibilityState={{ selected: dispatchFilter === filter.id }} onPress={() => setDispatchFilter(filter.id)} style={[s.filterButton, dispatchFilter === filter.id && s.filterButtonActive]}>
+                  <Text style={[s.filterText, dispatchFilter === filter.id && s.filterTextActive]}>{filter.label} · {filter.count}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {visibleDispatchQueue.length ? visibleDispatchQueue.map(item => {
+              const overdue = Boolean(item.serviceWindowEnd) && Date.parse(item.serviceWindowEnd!) < Date.now() && !["delivered", "cancelled", "failed"].includes(item.legStatus);
+              return (
+                <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
+                  <View style={s.cardTop}>
+                    <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
+                    <Text style={[s.status, (overdue || ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus)) && s.statusAlert]}>{overdue ? "SERVICE WINDOW MISSED" : item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
+                  </View>
+                  <Text style={s.cardTitle}>{item.category.replaceAll("_", " ").toUpperCase()}</Text>
+                  <View style={s.route}>
+                    <View style={s.routeRail}><View style={s.routeDot} /><View style={s.routeStem} /><View style={[s.routeDot, s.routeDotEnd]} /></View>
+                    <View style={s.routeLabels}>
+                      <Text style={s.place}>{placeLabel(item.pickup)}</Text>
+                      <Text style={s.place}>{placeLabel(item.destination)}</Text>
+                    </View>
+                  </View>
+                  <View style={s.metaRow}>
+                    <Text style={s.meta}>LEG {item.legStatus.replaceAll("_", " ").toUpperCase()}</Text>
+                    <Text style={s.meta}>{item.assignedRunnerId ? "RUNNER ASSIGNED" : "UNASSIGNED"}</Text>
+                  </View>
+                  <Text style={s.smallMeta}>SERVICE WINDOW · {timeLabel(item.serviceWindowStart)} — {timeLabel(item.serviceWindowEnd)}</Text>
+                  <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
+                  {item.runnerLocation ? <Text style={s.consent}>● CONSENTED LOCATION AVAILABLE · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>{item.assignedRunnerId ? "RUNNER LOCATION NOT AVAILABLE OR NOT SHARED" : "LOCATION PENDING RUNNER ASSIGNMENT"}</Text>}
+                </Pressable>
+              );
+            }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
+          </>
         ) : (
           incidents.length ? incidents.map(incident => (
             <View key={incident.incidentId} style={s.card}>
@@ -364,6 +398,14 @@ function Tab(props: { label: string; active: boolean; onPress: () => void }) {
       <Text style={[s.tabText, props.active && s.tabTextActive]}>{props.label}</Text>
     </Pressable>
   );
+}
+
+function formatAge(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours}h ${minutes}m`;
 }
 
 function Empty(props: { title: string; body: string }) {
@@ -411,6 +453,19 @@ const s = StyleSheet.create({
   availabilityRow: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.border },
   consentRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.border },
   consentCopy: { flex: 1, gap: 6 },
+  dispatchSummary: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 4 },
+  dispatchMetric: { flexGrow: 1, minWidth: 120, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 13, gap: 4 },
+  dispatchMetricValue: { color: C.text, fontSize: 22, fontWeight: "900" },
+  dispatchMetricLabel: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  metricAlert: { color: C.red },
+  dispatchAge: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginBottom: 4 },
+  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 },
+  filterButton: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 9, backgroundColor: C.surface },
+  filterButtonActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
+  filterText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.5 },
+  filterTextActive: { color: C.orange },
+  priorityCard: { borderColor: C.red },
+  overdueCard: { borderLeftWidth: 3, borderLeftColor: C.red },
   card: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, marginBottom: 12, gap: 14 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   cardEyebrow: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.3 },
