@@ -16,6 +16,9 @@ test("PostgreSQL liquidity query binds time horizon and returns aggregate countr
   });
   assert.deepEqual(captured.values, ["2026-12-04T10:15:00.000Z", 12]);
   assert.match(captured.sql, /generate_series/);
+  assert.match(captured.sql, /at time zone 'UTC'/);
+  assert.match(captured.sql, /rj.status = 'approved'/);
+  assert.match(captured.sql, /count\(\*\) filter \(where free_slots > 0\)/);
   assert.match(captured.sql, /public\.runner_availability_windows/);
   assert.match(captured.sql, /public\.mission_legs/);
   assert.equal(result[0].authorizedAvailableRunners, 3);
