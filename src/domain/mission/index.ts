@@ -10,3 +10,5 @@ export * from "./postgres-network-operations.ts";
 export * from "./network-operations-queries.ts";
 export * from "./incident-management.ts";
 export * from "./postgres-incident-repository.ts";
+export * from "./reliability-insights.ts";
+export * from "./postgres-reliability-queries.ts";
