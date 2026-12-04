@@ -42,9 +42,12 @@ test("purges queued coordinates when consent is withdrawn", async () => {
   await h.sync.start({ consentEnabled: false, sessionReady: true });
   assert.equal(h.stopped, 1); assert.equal(h.records.length, 0); assert.equal((await h.sync.state()).running, false);
 });
-test("does not start without an authenticated session", async () => {
-  const h = harness(); await h.sync.start({ consentEnabled: true, sessionReady: false });
-  assert.equal(h.records.length, 0); assert.equal((await h.sync.state()).running, false);
+test("pauses without an authenticated session and preserves queued locations", async () => {
+  const h = harness(); await h.sync.start({ consentEnabled: true, sessionReady: true, minimumIntervalMs: 1 });
+  h.emit(fix(0)); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.records.length, 1);
+  await h.sync.start({ consentEnabled: true, sessionReady: false });
+  assert.equal(h.records.length, 1); assert.equal((await h.sync.state()).running, false);
 });
 test("server-side consent withdrawal stops capture and clears the outbox", async () => {
   const h = harness(); await h.sync.start({ consentEnabled: true, sessionReady: true, minimumIntervalMs: 1 });

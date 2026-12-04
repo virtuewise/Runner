@@ -59,7 +59,8 @@ export class RunnerLocationSync {
   }
 
   async start(options: RunnerLocationSyncOptions): Promise<void> {
-    if (!options.consentEnabled || !options.sessionReady) { await this.revoke(); return; }
+    if (!options.consentEnabled) { await this.revoke(); return; }
+    if (!options.sessionReady) { await this.pause(); return; }
     if (this.running) return;
     const minimumIntervalMs = options.minimumIntervalMs ?? DEFAULT_MINIMUM_INTERVAL_MS;
     const maximumAccuracyMetres = options.maximumAccuracyMetres ?? DEFAULT_MAXIMUM_ACCURACY_METRES;
