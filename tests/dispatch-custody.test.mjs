@@ -80,3 +80,35 @@ test("custody rejects expired challenges",async()=>{
   assert.deepEqual(expired,{ok:false,reason:"EXPIRED"});
   assert.equal(f.records.get("c3").status,"expired");
 });
+
+
+test("dispatch candidate selection breaks equal-workload ties by least-recent offer, then stable Runner ID", async () => {
+  const { createPostgresDispatchRepository } = await import("../src/domain/mission/postgres-execution-repository.ts");
+  const statements = [];
+  const client = {
+    async query(sql) {
+      statements.push(sql);
+      if (sql.includes("from public.mission_legs l join public.missions m")) {
+        return { rows: [{
+          id: "leg-1", mission_id: "mission-1", leg_number: 1, status: "open",
+          origin_country: "ZA", destination_country: "ZA", required_capabilities: [],
+          required_vehicle_class: null, service_window_start: "2026-11-26T10:00:00.000Z",
+          service_window_end: "2026-11-26T12:00:00.000Z", sequence_version: 1,
+        }] };
+      }
+      if (sql.includes("from public.runner_profiles rp")) return { rows: [{ runner_id: "runner-a" }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const repository = createPostgresDispatchRepository({ async connect() { return client; } });
+  const candidates = await repository.transaction(async tx => {
+    const leg = await tx.lockNextOpenLeg({ now: "2026-11-26T10:00:00.000Z" });
+    return tx.findCandidates(leg, 10);
+  });
+  const candidateQuery = statements.find(sql => sql.includes("from public.runner_profiles rp"));
+  assert.ok(candidateQuery.includes("recent.created_at>$1::timestamptz-interval '24 hours'"));
+  assert.match(candidateQuery, /coalesce\(\(select max\(recent\.created_at\)/);
+  assert.match(candidateQuery, /rp\.runner_id\s+limit \$8/);
+  assert.deepEqual(candidates, ["runner-a"]);
+});
