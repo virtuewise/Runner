@@ -75,6 +75,7 @@ test("rejects public URLs, traversal paths, invalid digests, unsupported types a
     { storageRef: "custody/../secret" },
     { contentSha256: "not-a-digest" },
     { contentType: "text/plain" },
+    { evidenceType: "unknown" },
     { byteSize: 20 * 1024 * 1024 + 1 },
     { byteSize: 0 },
   ];
