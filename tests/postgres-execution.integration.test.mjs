@@ -15,6 +15,7 @@ import { createPostgresNetworkOperationsRepository } from "../src/domain/mission
 import { createPostgresNetworkOperationsQueries } from "../src/domain/mission/network-operations-queries.ts";
 import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHold } from "../src/domain/mission/incident-management.ts";
 import { createPostgresIncidentRepository } from "../src/domain/mission/postgres-incident-repository.ts";
+import { PostgresCustodyEvidenceQueries } from "../src/domain/mission/postgres-custody-evidence-queries.ts";
 
 const databaseUrl=process.env.DATABASE_URL;
 test("PostgreSQL execution integration: migrations, concurrent dispatch, offer lifecycle, custody and outbox",
@@ -207,6 +208,21 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       const evidenceEvent=await pool.query("select event_type from public.mission_events where mission_id=$1 and event_type='custody.evidence_attached'",
         [mission]);
       assert.equal(evidenceEvent.rows.length,1);
+      const evidenceReadModel=new PostgresCustodyEvidenceQueries(pool);
+      const runnerEvidence=await evidenceReadModel.listEvidence({
+        principal:{actorId:runner,role:"runner"},challengeId:challenge.challenge.id,
+      });
+      assert.equal(runnerEvidence.length,1);
+      assert.equal(runnerEvidence[0].evidenceId,evidenceInput.evidenceId);
+      assert.equal("storageRef" in runnerEvidence[0],false,"read model never exposes private storage keys");
+      const otherRunnerEvidence=await evidenceReadModel.listEvidence({
+        principal:{actorId:runnerTwo,role:"runner"},challengeId:challenge.challenge.id,
+      });
+      assert.equal(otherRunnerEvidence,null,"Runner without assignment to the evidence leg cannot read it");
+      const requesterEvidence=await evidenceReadModel.listEvidence({
+        principal:{actorId:requester,role:"requester"},challengeId:challenge.challenge.id,
+      });
+      assert.equal(requesterEvidence.length,1);
       await assert.rejects(pool.query("update public.custody_evidence_records set evidence_type='signature' where id=$1",
         [evidenceInput.evidenceId]),/append-only/);
 
