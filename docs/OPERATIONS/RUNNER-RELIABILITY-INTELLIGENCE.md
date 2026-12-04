@@ -16,7 +16,7 @@ The reliability read model reports, per Runner and reporting window:
 
 - An offer with no recorded response remains awaiting outcome. It is not a decline.
 - Declines and expiries are separate outcomes. Neither is automatically misconduct.
-- Acceptance rate is descriptive and is not a quality score.
+- Acceptance rate is descriptive and is not a quality score. It is calculated only for offers created inside the same reporting window and resolved before that window ends.
 - Completed missions, failed missions and confirmed handovers remain separate counters.
 - Evidence levels describe sample size only: insufficient (<10 resolved offers), early (10-29), established (30+).
 - Missing history must not be converted into zero performance or a negative score.
