@@ -46,3 +46,16 @@ The Expo Router root subscribes to `expo-network` and performs an initial networ
 The connectivity signal is advisory: it does not grant location consent, create an authenticated session, or enable capture. The API remains authoritative. Network listener errors are non-fatal and do not change the privacy state. The host must still forward identity-provider refresh and sign-out events.
 
 `isRunnerNetworkAvailable` requires `isConnected === true` and rejects an explicit `isInternetReachable === false`; a null reachability value is treated as provisionally available because captive portals and platform probes can report unknown.
+
+
+## Live mission tracking feed
+
+`createMissionTrackingFeed` provides a transport-neutral, version-aware polling lifecycle over the authenticated `getMissionTracking(missionId)` client method. It publishes the initial snapshot and only subsequent snapshots with a newer mission version or event sequence. Duplicate and stale snapshots are ignored.
+
+- Starts with an immediate read and then polls at a configurable interval (default 5 seconds).
+- Stops scheduling while offline; call `setOnline(false)` and `setOnline(true)` from the host network lifecycle.
+- Uses bounded exponential backoff after read failures and reports errors through `onError`.
+- Prevents overlapping reads, ignores responses that complete after stop, and clears scheduled work on stop.
+- Does not grant authorization: the supplied read function must be the authenticated API client's `getMissionTracking` method.
+
+This is the resilient polling adapter, not a claim of server push. A future SSE/WebSocket transport can implement the same version monotonicity and lifecycle contract once an authenticated production event endpoint exists.
