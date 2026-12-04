@@ -41,7 +41,7 @@ test("reliability query rejects unauthorized roles and windows over 90 days", as
 test("reliability query rejects truncated event windows instead of returning misleading metrics", async () => {
   const rows = Array.from({ length: 50001 }, (_, index) => ({
     event_id: String(index), runner_id: "runner-a", event_type: "dispatch.offer_created",
-    occurred_at: "2026-11-10T10:00:00.000Z",
+    occurred_at: "2026-11-10T10:00:00.000Z", offer_id: String(index),
   }));
   const query = new PostgresRunnerReliabilityQueries({ async query() { return { rows }; } });
   await assert.rejects(query.getRunnerReliability({
@@ -49,4 +49,24 @@ test("reliability query rejects truncated event windows instead of returning mis
     windowStart: "2026-11-01T00:00:00.000Z",
     windowEnd: "2026-12-01T00:00:00.000Z",
   }), /exceeds the event limit/);
+});
+
+
+test("reliability query reads issued offers from the offer table, not absent creation events", async () => {
+  let sql = "";
+  const query = new PostgresRunnerReliabilityQueries({ async query(statement) {
+    sql = statement;
+    return { rows: [
+      { event_id: "offer-1", runner_id: "runner-a", event_type: "dispatch.offer_created",
+        occurred_at: "2026-11-10T10:00:00.000Z", offer_id: "offer-1" },
+    ] };
+  } });
+  const result = await query.getRunnerReliability({
+    authenticatedRole: "dispatcher",
+    windowStart: "2026-11-01T00:00:00.000Z",
+    windowEnd: "2026-12-01T00:00:00.000Z",
+  });
+  assert.match(sql, /from public\.dispatch_offers o/);
+  assert.equal(result[0].offersReceived, 1);
+  assert.equal(result[0].offersAwaitingOutcome, 1);
 });
