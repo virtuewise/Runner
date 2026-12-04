@@ -31,7 +31,7 @@ function item(overrides = {}) {
 test("dispatcher summary counts operational exceptions and oldest mission age", () => {
   const items = [
     item({missionStatus:"safety_hold",assignedRunnerId:null,activeOfferStatus:"offered"}),
-    item({missionId:"late",legId:"late-leg",missionStatus:"runner_en_route",runnerLocation:{latitude:1,longitude:2,accuracyMetres:5,capturedAt:now,expiresAt:"2026-12-04T12:05:00.000Z"}}),
+    item({missionId:"late",legId:"late-leg",missionStatus:"runner_en_route"}),
     item({missionId:"complete",legId:"complete-leg",legStatus:"delivered",serviceWindowEnd:"2026-12-04T09:00:00.000Z"}),
   ];
   assert.deepEqual(summarizeDispatcherQueue(items,now),{
