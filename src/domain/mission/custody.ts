@@ -134,6 +134,9 @@ export type CustodyEvidenceResult =
     } }
   | { readonly ok: false; readonly reason: "NOT_FOUND" | "FORBIDDEN" | "NOT_ACTIVE" | "CONFLICT" };
 
+const allowedEvidenceTypes = new Set<CustodyEvidenceType>([
+  "handover_photo", "package_condition", "seal_scan", "signature", "operator_note",
+]);
 const allowedEvidenceContentTypes = new Set([
   "image/jpeg", "image/png", "application/pdf", "application/octet-stream",
 ]);
@@ -164,7 +167,7 @@ export async function recordCustodyEvidence(input: {
       !input.idempotencyKey || input.idempotencyKey.length > 128 ||
       !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,511}$/.test(input.storageRef) ||
       input.storageRef.includes("..") || !/^[a-f0-9]{64}$/i.test(input.contentSha256) ||
-      !allowedEvidenceContentTypes.has(input.contentType) ||
+      !allowedEvidenceTypes.has(input.evidenceType) || !allowedEvidenceContentTypes.has(input.contentType) ||
       !Number.isSafeInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > 20 * 1024 * 1024 ||
       capturedAt > now + 2 * 60_000 || capturedAt < now - 24 * 60 * 60_000) {
     throw new Error("Invalid custody evidence metadata");
