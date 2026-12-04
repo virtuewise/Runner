@@ -23,7 +23,7 @@ export interface CustodyEvidenceRecord {
 }
 export interface CustodyTransaction {
   createChallenge(challenge: CustodyChallenge): Promise<void>;
-  appendEvidence(evidence: CustodyEvidenceRecord): Promise<"created" | "replayed">;
+  appendEvidence(evidence: CustodyEvidenceRecord): Promise<"created" | "replayed" | "not_found" | "forbidden" | "not_active" | "conflict">;
   loadChallengeForUpdate(challengeId: string): Promise<CustodyChallenge | null>;
   saveChallenge(challenge: CustodyChallenge, expectedVersion: number): Promise<boolean>;
   expireChallenges(now: string, limit: number): Promise<readonly CustodyChallenge[]>;
@@ -178,6 +178,12 @@ export async function recordCustodyEvidence(input: {
   };
   return input.repository.transaction(async tx => {
     const outcome = await tx.appendEvidence(evidence);
+    if (outcome === "not_found" || outcome === "forbidden" ||
+        outcome === "not_active" || outcome === "conflict") {
+      return { ok: false, reason: outcome === "not_found" ? "NOT_FOUND" :
+        outcome === "forbidden" ? "FORBIDDEN" :
+          outcome === "not_active" ? "NOT_ACTIVE" : "CONFLICT" };
+    }
     if (outcome === "created") {
       await tx.appendCustodyEvent({
         challengeId: evidence.challengeId, missionId: evidence.missionId, legId: evidence.legId,
