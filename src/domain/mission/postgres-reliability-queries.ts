@@ -1,0 +1,81 @@
+import {
+  summarizeRunnerReliability,
+  type RunnerReliabilityEvent,
+  type RunnerReliabilitySummary,
+} from "./reliability-insights.ts";
+
+interface QueryResult<Row> { readonly rows: readonly Row[]; }
+export interface ReliabilityReadPool {
+  query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>;
+}
+interface ReliabilityEventRow {
+  runner_id: string;
+  event_type: RunnerReliabilityEvent["eventType"];
+  occurred_at: Date | string;
+}
+
+/** Read-only operational metrics. The role must come from verified server authentication. */
+export class PostgresRunnerReliabilityQueries {
+  private readonly pool: ReliabilityReadPool;
+
+  constructor(pool: ReliabilityReadPool) {
+    this.pool = pool;
+  }
+
+  async getRunnerReliability(input: {
+    readonly authenticatedRole: "dispatcher" | "trust_operator";
+    readonly windowStart: string;
+    readonly windowEnd: string;
+  }): Promise<readonly RunnerReliabilitySummary[]> {
+    const start = Date.parse(input.windowStart);
+    const end = Date.parse(input.windowEnd);
+    if ((input.authenticatedRole !== "dispatcher" && input.authenticatedRole !== "trust_operator") ||
+        !Number.isFinite(start) || !Number.isFinite(end) || start >= end ||
+        end - start > 90 * 24 * 60 * 60 * 1000) {
+      throw new Error("Invalid or unauthorized Runner reliability query");
+    }
+
+    const result = await this.pool.query<ReliabilityEventRow>(`with reliability_events as (
+      select case
+          when e.event_type = 'dispatch.offer_created' then e.payload->>'runnerId'
+          else e.actor_id::text
+        end as runner_id,
+        e.event_type, e.occurred_at
+      from public.mission_events e
+      where e.occurred_at >= $1::timestamptz and e.occurred_at < $2::timestamptz
+        and (
+          (e.event_type = 'dispatch.offer_created' and e.payload ? 'runnerId')
+          or (e.event_type in ('dispatch.offer_accepted','dispatch.offer_declined','dispatch.offer_expired')
+            and e.actor_role = 'runner')
+          or (e.event_type in ('mission.delivered','mission.failed') and e.actor_role = 'runner')
+        )
+      union all
+      select distinct l.assigned_runner_id::text as runner_id,
+        e.event_type, e.occurred_at
+      from public.mission_events e
+      join public.custody_handovers h
+        on h.challenge_id::text = e.payload->>'challengeId'
+      join public.mission_legs l
+        on l.id = h.from_leg_id or l.id = h.to_leg_id
+      where e.event_type = 'custody.handover_confirmed'
+        and e.occurred_at >= $1::timestamptz and e.occurred_at < $2::timestamptz
+        and l.assigned_runner_id is not null
+    )
+    select runner_id, event_type, occurred_at
+    from reliability_events
+    where runner_id is not null
+    order by occurred_at asc, runner_id asc
+    limit 50000`, [input.windowStart, input.windowEnd]);
+
+    const events: RunnerReliabilityEvent[] = result.rows.map(row => ({
+      runnerId: row.runner_id,
+      eventType: row.event_type,
+      occurredAt: row.occurred_at instanceof Date
+        ? row.occurred_at.toISOString()
+        : new Date(row.occurred_at).toISOString(),
+    }));
+    return summarizeRunnerReliability({
+      events, windowStart: input.windowStart, windowEnd: input.windowEnd,
+    });
+  }
+}
