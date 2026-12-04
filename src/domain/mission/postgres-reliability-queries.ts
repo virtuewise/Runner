@@ -9,6 +9,7 @@ export interface ReliabilityReadPool {
   query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>;
 }
 interface ReliabilityEventRow {
+  event_id: string;
   runner_id: string;
   event_type: RunnerReliabilityEvent["eventType"];
   occurred_at: Date | string;
@@ -36,7 +37,7 @@ export class PostgresRunnerReliabilityQueries {
     }
 
     const result = await this.pool.query<ReliabilityEventRow>(`with reliability_events as (
-      select case
+      select e.event_id, case
           when e.event_type = 'dispatch.offer_created' then e.payload->>'runnerId'
           else e.actor_id::text
         end as runner_id,
@@ -50,7 +51,7 @@ export class PostgresRunnerReliabilityQueries {
           or (e.event_type in ('mission.delivered','mission.failed') and e.actor_role = 'runner')
         )
       union all
-      select distinct l.assigned_runner_id::text as runner_id,
+      select distinct e.event_id, l.assigned_runner_id::text as runner_id,
         e.event_type, e.occurred_at
       from public.mission_events e
       join public.custody_handovers h
@@ -61,11 +62,13 @@ export class PostgresRunnerReliabilityQueries {
         and e.occurred_at >= $1::timestamptz and e.occurred_at < $2::timestamptz
         and l.assigned_runner_id is not null
     )
-    select runner_id, event_type, occurred_at
+    select event_id, runner_id, event_type, occurred_at
     from reliability_events
     where runner_id is not null
     order by occurred_at asc, runner_id asc
-    limit 50000`, [input.windowStart, input.windowEnd]);
+    limit 50001`, [input.windowStart, input.windowEnd]);
+
+    if (result.rows.length > 50000) throw new Error("Reliability reporting window exceeds the event limit; use a shorter window");
 
     const events: RunnerReliabilityEvent[] = result.rows.map(row => ({
       runnerId: row.runner_id,
