@@ -11,6 +11,7 @@ export interface RunnerReliabilityEvent {
   readonly runnerId: string;
   readonly eventType: ReliabilityEventType;
   readonly occurredAt: string;
+  readonly offerId?: string;
 }
 
 export interface RunnerReliabilitySummary {
@@ -37,7 +38,7 @@ const eventTypes = new Set<ReliabilityEventType>([
 
 /**
  * Produces descriptive operational measures, never a composite reputation score.
- * Missing outcomes remain visible as awaiting outcome and are excluded from acceptance rate.
+ * Offer outcomes are matched to offers created inside the same reporting window.
  */
 export function summarizeRunnerReliability(input: {
   readonly events: readonly RunnerReliabilityEvent[];
@@ -49,7 +50,7 @@ export function summarizeRunnerReliability(input: {
     throw new Error("Invalid reliability reporting window");
 
   const summaries = new Map<string, {
-    received: number; accepted: number; declined: number; expired: number;
+    offers: Map<string, "accepted" | "declined" | "expired" | null>;
     delivered: number; failed: number; handovers: number;
   }>();
 
@@ -58,13 +59,22 @@ export function summarizeRunnerReliability(input: {
     if (!event.runnerId || !Number.isFinite(occurredAt) || occurredAt < start || occurredAt >= end ||
         !eventTypes.has(event.eventType)) continue;
     const row = summaries.get(event.runnerId) ?? {
-      received: 0, accepted: 0, declined: 0, expired: 0, delivered: 0, failed: 0, handovers: 0,
+      offers: new Map<string, "accepted" | "declined" | "expired" | null>(),
+      delivered: 0, failed: 0, handovers: 0,
     };
     switch (event.eventType) {
-      case "dispatch.offer_created": row.received += 1; break;
-      case "dispatch.offer_accepted": row.accepted += 1; break;
-      case "dispatch.offer_declined": row.declined += 1; break;
-      case "dispatch.offer_expired": row.expired += 1; break;
+      case "dispatch.offer_created":
+        if (event.offerId && !row.offers.has(event.offerId)) row.offers.set(event.offerId, null);
+        break;
+      case "dispatch.offer_accepted":
+      case "dispatch.offer_declined":
+      case "dispatch.offer_expired": {
+        if (!event.offerId || !row.offers.has(event.offerId)) break;
+        const current = row.offers.get(event.offerId);
+        if (current === null) row.offers.set(event.offerId, event.eventType.slice("dispatch.offer_".length) as
+          "accepted" | "declined" | "expired");
+        break;
+      }
       case "mission.delivered": row.delivered += 1; break;
       case "mission.failed": row.failed += 1; break;
       case "custody.handover_confirmed": row.handovers += 1; break;
@@ -73,16 +83,19 @@ export function summarizeRunnerReliability(input: {
   }
 
   return [...summaries.entries()].map(([runnerId, row]) => {
-    const resolved = row.accepted + row.declined + row.expired;
-    const awaiting = Math.max(0, row.received - resolved);
+    const offersReceived = row.offers.size;
+    const outcomes = [...row.offers.values()];
+    const accepted = outcomes.filter(outcome => outcome === "accepted").length;
+    const declined = outcomes.filter(outcome => outcome === "declined").length;
+    const expired = outcomes.filter(outcome => outcome === "expired").length;
+    const resolved = accepted + declined + expired;
     return {
-      runnerId, offersReceived: row.received, offersAccepted: row.accepted,
-      offersDeclined: row.declined, offersExpired: row.expired,
-      offersAwaitingOutcome: awaiting, resolvedOffers: resolved,
-      acceptanceRate: resolved === 0 ? null : row.accepted / resolved,
-      completedMissions: row.delivered, failedMissions: row.failed,
-      confirmedHandovers: row.handovers,
-      evidenceLevel: (resolved < 10 ? "insufficient" : resolved < 30 ? "early" : "established") as RunnerReliabilitySummary["evidenceLevel"],
+      runnerId, offersReceived, offersAccepted: accepted, offersDeclined: declined,
+      offersExpired: expired, offersAwaitingOutcome: offersReceived - resolved,
+      resolvedOffers: resolved, acceptanceRate: resolved === 0 ? null : accepted / resolved,
+      completedMissions: row.delivered, failedMissions: row.failed, confirmedHandovers: row.handovers,
+      evidenceLevel: (resolved < 10 ? "insufficient" : resolved < 30 ? "early" : "established") as
+        RunnerReliabilitySummary["evidenceLevel"],
       windowStart: input.windowStart, windowEnd: input.windowEnd,
     };
   }).sort((left, right) => left.runnerId.localeCompare(right.runnerId));
