@@ -79,6 +79,7 @@ export default function MissionTrackingScreen() {
     let disposed = false;
     setLoading(true);
     setError(null);
+    setLastSyncAt(null);
     setFeedStatus("connecting");
 
     const feed = createMissionTrackingFeed({
@@ -112,7 +113,7 @@ export default function MissionTrackingScreen() {
       if (disposed) return;
       setNetworkOnline(online);
       if (!online) setFeedStatus("offline");
-      else if (!mission) setFeedStatus("connecting");
+      else setFeedStatus(current => current === "live" ? current : "connecting");
     };
 
     const networkSubscription = Network.addNetworkStateListener(applyNetworkState);
