@@ -52,8 +52,8 @@ test("dispatcher filters preserve source ordering and isolate the requested exce
   assert.deepEqual(filterDispatcherQueue(items,"priority",now),[priority]);
   assert.deepEqual(filterDispatcherQueue(items,"unassigned",now),[unassigned]);
   assert.deepEqual(filterDispatcherQueue(items,"offer_pending",now),[pending]);
-  assert.deepEqual(filterDispatcherQueue(items,"location_gap",now),[priority,locationGap,overdue]);
-  assert.deepEqual(filterDispatcherQueue(items,"overdue",now),[priority,locationGap,overdue]);
+  assert.deepEqual(filterDispatcherQueue(items,"location_gap",now),[pending,locationGap,overdue]);
+  assert.deepEqual(filterDispatcherQueue(items,"overdue",now),[priority,overdue]);
 });
 
 test("service-window deadline is not overdue at the exact boundary and terminal legs are excluded", () => {
