@@ -19,6 +19,7 @@ import {
   getRunnerOperationsClient,
   hasRunnerOperationsSession,
   subscribeRunnerOperationsSession,
+  getRunnerLocationRuntime,
 } from "../src/api/operations-runtime.ts";
 
 type Workspace = "runner" | "dispatch" | "trust";
@@ -163,8 +164,18 @@ export default function OperationsScreen() {
     setLocationBusy(true);
     setError(null);
     try {
-      const setting = await client.setLocationSharing(enabled);
-      setLocationSharing(setting.enabled);
+      const runtime = getRunnerLocationRuntime();
+      if (!runtime) throw new Error("NATIVE_LOCATION_RUNTIME_NOT_CONFIGURED");
+      if (enabled) {
+        const result = await runtime.enableSharing();
+        if (result.status !== "started") {
+          throw new Error(result.status === "consent_required" ? "LOCATION_CONSENT_REQUIRED" : "LOCATION_PERMISSION_REQUIRED");
+        }
+        setLocationSharing(true);
+      } else {
+        await runtime.disableSharing();
+        setLocationSharing(false);
+      }
     } catch (cause) {
       setError(errorLabel(cause));
     } finally {
@@ -263,7 +274,8 @@ export default function OperationsScreen() {
                 thumbColor={C.text}
               />
             </View>
-            <Text style={s.smallMeta}>CONSENT SETTING ONLY · DEVICE LOCATION PERMISSION AND GPS INGESTION ARE SEPARATE</Text>
+            <Text style={s.smallMeta}>FOREGROUND GPS · ENCRYPTED ON-DEVICE QUEUE · SERVER-CHECKED ACTIVE-MISSION CONSENT</Text>
+            {!getRunnerLocationRuntime() ? <Text style={s.smallMeta}>NATIVE LOCATION RUNTIME NOT CONNECTED · SHARING REMAINS OFF</Text> : null}
           </View>
           {offers.length ? offers.map(offer => (
             <View key={offer.offerId} style={s.card}>

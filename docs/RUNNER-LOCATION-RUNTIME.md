@@ -28,3 +28,12 @@ The host should call `pauseForSessionLoss()` when credentials become unavailable
 ## Important boundaries
 
 This is a foreground-only integration. It does not register background tasks or enable background permissions. Connectivity events and application lifecycle events must be forwarded by the host. Server consent and authenticated API authorization remain authoritative; UI state alone never authorizes capture.
+
+
+## Application integration
+
+Native app shells should call `configureRunnerMobileSession(session, accountId)` only after their identity provider has established a verified Runner principal. The account ID must come from that verified principal. The function installs the typed API client, creates the Expo foreground runtime and checks existing server consent without prompting. Use `signOutRunnerOperationsSession()` before disposing the identity session; it revokes local queued coordinates and requests server consent withdrawal first.
+
+The Expo Router root forwards app-state transitions: foreground resumes only after rechecking server consent and OS permission; background pauses foreground capture while preserving the encrypted outbox. Hosts should call `notifyRunnerConnectivityRestored()` from their approved connectivity listener to flush pending fixes. Do not call the connectivity callback merely because an arbitrary API request succeeded.
+
+The repository does not yet include an identity-provider SDK or a production sign-in flow. Until one is configured, the mobile-session bridge remains unconfigured and location capture stays off. This is deliberate fail-closed behaviour, not a simulated login.

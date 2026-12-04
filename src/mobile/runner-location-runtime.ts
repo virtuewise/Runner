@@ -83,6 +83,9 @@ export async function createRunnerLocationRuntime(dependencies: RunnerLocationRu
     /** Temporary token/session interruption: preserve encrypted pending fixes. */
     async pauseForSessionLoss(): Promise<void> { await sync.pause(); },
 
+    /** Pause foreground capture while the app is backgrounded; keep the outbox. */
+    async pauseForAppBackground(): Promise<void> { await sync.pause(); },
+
     /** Call after the host has refreshed its authenticated session. */
     async resumeAfterSessionRefresh(): Promise<RunnerLocationStartResult> { return start(); },
 
