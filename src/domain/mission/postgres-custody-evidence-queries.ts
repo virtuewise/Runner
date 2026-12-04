@@ -41,7 +41,7 @@ export class PostgresCustodyEvidenceQueries {
         or ($2 = 'requester' and m.requester_id = $3)
         or ($2 = 'runner' and exists (
           select 1 from public.mission_legs l
-          where l.id = h.from_leg_id or l.id = h.to_leg_id
+          where (l.id = h.from_leg_id or l.id = h.to_leg_id)
             and l.assigned_runner_id = $3
         ))
       )`, [input.challengeId, input.principal.role, input.principal.actorId]);
