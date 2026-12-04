@@ -12,9 +12,9 @@ create table public.custody_evidence_records (
     'handover_photo','package_condition','seal_scan','signature','operator_note'
   )),
   storage_ref text not null check (
-    length(storage_ref) between 1 and 512 and
-    storage_ref !~* '^(https?://|data:|file:)' and
-    storage_ref !~ '(^|/)\.\.(/|$)'
+    length(storage_ref) between 1 and 512
+    and storage_ref !~* '^(https?://|data:|file:)'
+    and storage_ref !~ '(^|/)\.\.(/|$)'
   ),
   content_sha256 bytea not null check (octet_length(content_sha256) = 32),
   content_type text not null check (content_type in (
