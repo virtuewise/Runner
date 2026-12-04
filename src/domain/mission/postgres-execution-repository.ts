@@ -98,7 +98,10 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       order by ((select count(*) from public.mission_legs active where active.assigned_runner_id=rp.runner_id
         and active.status not in ('delivered','cancelled','failed')) +
         (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
-          and pending.status='offered' and pending.expires_at>$1::timestamptz)),rp.created_at
+          and pending.status='offered' and pending.expires_at>$1::timestamptz)),
+        coalesce((select max(recent.created_at) from public.dispatch_offers recent
+          where recent.runner_id=rp.runner_id and recent.created_at>$1::timestamptz-interval '24 hours'),
+          '-infinity'::timestamptz),rp.runner_id
       limit $8`,[this.currentNow,leg.serviceWindowStart,leg.serviceWindowEnd,leg.requiredCapabilities,
         leg.originCountry,leg.destinationCountry,leg.requiredVehicleClass??null,limit]);
     return q.rows.map(x=>x.runner_id);
