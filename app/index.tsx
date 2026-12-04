@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouter } from "expo-router";
 import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 const C = { bg: "#090B0E", surface: "#11151A", raised: "#171D24", border: "#252D36", text: "#F4F6F8", muted: "#929DA8", orange: "#FF6A2A", orangeSoft: "#3A2118", green: "#8DD7B0" };
@@ -10,6 +11,7 @@ const missions = [
 type Mode = "discover" | "request";
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>("discover");
   const [selected, setSelected] = useState<string | null>(null);
   const { width } = useWindowDimensions();
@@ -29,6 +31,7 @@ export default function HomeScreen() {
             <View style={s.actions}>
               <Pressable accessibilityRole="button" onPress={() => setMode("discover")} style={s.primary}><Text style={s.primaryText}>FIND A MISSION ↗</Text></Pressable>
               <Pressable accessibilityRole="button" onPress={() => setMode("request")} style={s.secondary}><Text style={s.secondaryText}>REQUEST A RUN</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.push("/operations")} style={s.secondary}><Text style={s.secondaryText}>OPERATIONS CONSOLE ↗</Text></Pressable>
             </View>
           </View>
           <View style={s.heroPanel}>

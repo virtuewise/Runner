@@ -1,0 +1,339 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import type {
+  DispatcherQueueItem,
+  IncidentQueueItem,
+  RunnerOfferInboxItem,
+} from "../src/domain/mission/network-operations-queries.ts";
+import {
+  getRunnerOperationsClient,
+  hasRunnerOperationsSession,
+  subscribeRunnerOperationsSession,
+} from "../src/api/operations-runtime.ts";
+
+type Workspace = "runner" | "dispatch" | "trust";
+type LoadState = "idle" | "loading" | "ready" | "error";
+
+const C = {
+  bg: "#090B0E",
+  surface: "#11151A",
+  raised: "#171D24",
+  border: "#252D36",
+  text: "#F4F6F8",
+  muted: "#929DA8",
+  orange: "#FF6A2A",
+  orangeSoft: "#3A2118",
+  green: "#8DD7B0",
+  red: "#FF827A",
+};
+
+function placeLabel(value: Readonly<Record<string, unknown>>): string {
+  for (const key of ["label", "name", "address", "formattedAddress", "city"]) {
+    const candidate = value[key];
+    if (typeof candidate === "string" && candidate.trim()) return candidate;
+  }
+  return "Location details restricted";
+}
+
+function timeLabel(value: string | null | undefined): string {
+  if (!value) return "Not scheduled";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Time pending"
+    : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function errorLabel(error: unknown): string {
+  if (error && typeof error === "object" && "code" in error &&
+      typeof error.code === "string") return error.code.replaceAll("_", " ");
+  return "The operations service could not complete this request.";
+}
+
+export default function OperationsScreen() {
+  const router = useRouter();
+  const [workspace, setWorkspace] = useState<Workspace>("runner");
+  const [loadState, setLoadState] = useState<LoadState>("idle");
+  const [offers, setOffers] = useState<readonly RunnerOfferInboxItem[]>([]);
+  const [dispatchQueue, setDispatchQueue] = useState<readonly DispatcherQueueItem[]>([]);
+  const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+
+  const refresh = useCallback(async () => {
+    const client = getRunnerOperationsClient();
+    setSessionReady(Boolean(client));
+    if (!client) {
+      setLoadState("idle");
+      setError(null);
+      setOffers([]);
+      setDispatchQueue([]);
+      setIncidents([]);
+      return;
+    }
+
+    setLoadState("loading");
+    setError(null);
+    try {
+      if (workspace === "runner") {
+        setOffers(await client.getOffers());
+      } else if (workspace === "dispatch") {
+        setDispatchQueue(await client.getDispatcherQueue());
+      } else {
+        setIncidents(await client.getIncidentQueue());
+      }
+      setLoadState("ready");
+    } catch (cause) {
+      setLoadState("error");
+      setError(errorLabel(cause));
+    }
+  }, [workspace]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    return subscribeRunnerOperationsSession(() => {
+      setSessionReady(hasRunnerOperationsSession());
+      void refresh();
+    });
+  }, [refresh]);
+
+  const respond = async (offer: RunnerOfferInboxItem, decision: "accept" | "decline") => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setPendingOfferId(offer.offerId);
+    setError(null);
+    try {
+      await client.respondToOffer(offer.offerId, decision);
+      await refresh();
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setPendingOfferId(null);
+    }
+  };
+
+  const title = workspace === "runner"
+    ? "YOUR OFFER INBOX"
+    : workspace === "dispatch" ? "LIVE DISPATCH QUEUE" : "TRUST & INCIDENTS";
+
+  return (
+    <SafeAreaView style={s.safe}>
+      <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
+        <View style={s.topbar}>
+          <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
+            <View style={s.mark}><View style={s.markCut} /></View>
+            <Text style={s.logo}>RUNNER<Text style={s.orange}>.</Text></Text>
+          </Pressable>
+          <View style={s.sessionPill}>
+            <View style={[s.dot, sessionReady ? s.dotLive : s.dotOff]} />
+            <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
+          </View>
+        </View>
+
+        <View style={s.heading}>
+          <Text style={s.eyebrow}>NETWORK OPERATIONS / FIELD CONSOLE</Text>
+          <Text style={s.title}>MOVE WITH INTENT.</Text>
+          <Text style={s.subtitle}>
+            Operational views are backed by authenticated API requests. Your account permissions determine which queues you can access.
+          </Text>
+        </View>
+
+        <View style={s.tabs} accessibilityRole="tablist">
+          <Tab label="RUNNER" active={workspace === "runner"} onPress={() => setWorkspace("runner")} />
+          <Tab label="DISPATCH" active={workspace === "dispatch"} onPress={() => setWorkspace("dispatch")} />
+          <Tab label="TRUST" active={workspace === "trust"} onPress={() => setWorkspace("trust")} />
+        </View>
+
+        <View style={s.sectionHead}>
+          <View>
+            <Text style={s.sectionTitle}>{title}</Text>
+            <Text style={s.sectionSub}>SERVER-AUTHORITATIVE · NO DEMO RECORDS</Text>
+          </View>
+          <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
+            <Text style={s.refreshText}>↻ REFRESH</Text>
+          </Pressable>
+        </View>
+
+        {!sessionReady ? (
+          <View style={s.notice}>
+            <Text style={s.noticeTitle}>AUTHENTICATED SESSION REQUIRED</Text>
+            <Text style={s.body}>
+              No identity-provider session has been connected to this screen. Once the app's approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
+            </Text>
+            <Text style={s.noticeFoot}>SECURITY: USER IDENTITY AND ROLE ARE VERIFIED BY THE SERVER.</Text>
+          </View>
+        ) : loadState === "loading" ? (
+          <View style={s.empty}><Text style={s.emptyTitle}>CONNECTING TO THE NETWORK</Text><Text style={s.body}>Retrieving the latest authorized operational records…</Text></View>
+        ) : loadState === "error" ? (
+          <View style={s.errorBox}>
+            <Text style={s.errorTitle}>REQUEST NOT COMPLETED</Text>
+            <Text style={s.body}>{error ?? "An unexpected error occurred."}</Text>
+            <Text style={s.noticeFoot}>Access is controlled by your authenticated server-side role.</Text>
+          </View>
+        ) : workspace === "runner" ? (
+          offers.length ? offers.map(offer => (
+            <View key={offer.offerId} style={s.card}>
+              <View style={s.cardTop}>
+                <Text style={s.cardEyebrow}>MISSION OFFER · LEG {offer.legNumber}</Text>
+                <Text style={s.status}>{offer.status.toUpperCase()}</Text>
+              </View>
+              <Text style={s.cardTitle}>{offer.missionCategory.replaceAll("_", " ").toUpperCase()}</Text>
+              <View style={s.route}>
+                <View style={s.routeRail}><View style={s.routeDot} /><View style={s.routeStem} /><View style={[s.routeDot, s.routeDotEnd]} /></View>
+                <View style={s.routeLabels}>
+                  <Text style={s.place}>{placeLabel(offer.pickup)}</Text>
+                  <Text style={s.place}>{placeLabel(offer.destination)}</Text>
+                </View>
+              </View>
+              <View style={s.metaRow}>
+                <Text style={s.meta}>OFFER EXPIRES {timeLabel(offer.expiresAt)}</Text>
+                <Text style={s.meta}>MISSION {offer.missionId.slice(0, 8).toUpperCase()}</Text>
+              </View>
+              <View style={s.actions}>
+                <Pressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "decline")} style={s.secondaryButton}>
+                  <Text style={s.secondaryText}>DECLINE</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "accept")} style={s.primaryButton}>
+                  <Text style={s.primaryText}>{pendingOfferId === offer.offerId ? "SENDING…" : "ACCEPT OFFER ↗"}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />
+        ) : workspace === "dispatch" ? (
+          dispatchQueue.length ? dispatchQueue.map(item => (
+            <View key={item.legId} style={s.card}>
+              <View style={s.cardTop}>
+                <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
+                <Text style={[s.status, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.statusAlert]}>{item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
+              </View>
+              <Text style={s.cardTitle}>{item.category.replaceAll("_", " ").toUpperCase()}</Text>
+              <View style={s.route}>
+                <View style={s.routeRail}><View style={s.routeDot} /><View style={s.routeStem} /><View style={[s.routeDot, s.routeDotEnd]} /></View>
+                <View style={s.routeLabels}>
+                  <Text style={s.place}>{placeLabel(item.pickup)}</Text>
+                  <Text style={s.place}>{placeLabel(item.destination)}</Text>
+                </View>
+              </View>
+              <View style={s.metaRow}>
+                <Text style={s.meta}>LEG {item.legStatus.replaceAll("_", " ").toUpperCase()}</Text>
+                <Text style={s.meta}>{item.assignedRunnerId ? "RUNNER ASSIGNED" : "UNASSIGNED"}</Text>
+              </View>
+              <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
+              {item.runnerLocation ? <Text style={s.consent}>● CONSENTED LOCATION AVAILABLE · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>LOCATION NOT AVAILABLE OR NOT SHARED</Text>}
+            </View>
+          )) : <Empty title="DISPATCH QUEUE CLEAR" body="No active mission legs are currently visible to this dispatcher account." />
+        ) : (
+          incidents.length ? incidents.map(incident => (
+            <View key={incident.incidentId} style={s.card}>
+              <View style={s.cardTop}>
+                <Text style={s.cardEyebrow}>{incident.category.replaceAll("_", " ").toUpperCase()}</Text>
+                <Text style={[s.status, incident.severity === "critical" || incident.severity === "high" ? s.statusAlert : null]}>{incident.severity.toUpperCase()}</Text>
+              </View>
+              <Text style={s.cardTitle}>{incident.title}</Text>
+              <Text style={s.body}>{incident.description}</Text>
+              <View style={s.metaRow}>
+                <Text style={s.meta}>{incident.status.toUpperCase()}</Text>
+                <Text style={s.meta}>MISSION {incident.missionId.slice(0, 8).toUpperCase()}</Text>
+              </View>
+              <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
+            </View>
+          )) : <Empty title="NO OPEN INCIDENTS" body="No open, triaged or investigating incidents are currently visible to this trust-operator account." />
+        )}
+
+        {error && loadState !== "error" ? <Text accessibilityRole="alert" style={s.inlineError}>{error}</Text> : null}
+
+        <View style={s.footer}>
+          <Text style={s.footerBrand}>RUNNER® / OPERATIONS</Text>
+          <Text style={s.footerCopy}>VERIFIED CUSTODY. ACCOUNTABLE MOVEMENT.</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Tab(props: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="tab" accessibilityState={{ selected: props.active }} onPress={props.onPress} style={[s.tab, props.active && s.tabActive]}>
+      <Text style={[s.tabText, props.active && s.tabTextActive]}>{props.label}</Text>
+    </Pressable>
+  );
+}
+
+function Empty(props: { title: string; body: string }) {
+  return <View style={s.empty}><Text style={s.emptyTitle}>{props.title}</Text><Text style={s.body}>{props.body}</Text></View>;
+}
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.bg },
+  page: { paddingHorizontal: 22, paddingBottom: 44, maxWidth: 1000, width: "100%", alignSelf: "center" },
+  topbar: { minHeight: 76, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.border },
+  wordmark: { flexDirection: "row", alignItems: "center", gap: 11 },
+  mark: { width: 24, height: 24, borderWidth: 2, borderColor: C.orange, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" },
+  markCut: { width: 7, height: 7, backgroundColor: C.orange },
+  logo: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
+  orange: { color: C.orange },
+  sessionPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.border },
+  dot: { width: 6, height: 6, borderRadius: 4 },
+  dotLive: { backgroundColor: C.green },
+  dotOff: { backgroundColor: C.orange },
+  sessionText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  heading: { paddingTop: 38, paddingBottom: 30, gap: 11 },
+  eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 2 },
+  title: { color: C.text, fontSize: 38, lineHeight: 42, fontWeight: "900", letterSpacing: -1.5 },
+  subtitle: { color: C.muted, fontSize: 13, lineHeight: 21, maxWidth: 640 },
+  tabs: { flexDirection: "row", gap: 8, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 13 },
+  tab: { paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
+  tabActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
+  tabText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  tabTextActive: { color: C.orange },
+  sectionHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, paddingTop: 24, paddingBottom: 15 },
+  sectionTitle: { color: C.text, fontSize: 17, fontWeight: "900", letterSpacing: 0.2 },
+  sectionSub: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginTop: 6 },
+  refresh: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 10 },
+  refreshText: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  notice: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.orange, padding: 20, gap: 12 },
+  noticeTitle: { color: C.orange, fontSize: 12, fontWeight: "900", letterSpacing: 1 },
+  noticeFoot: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 0.9, lineHeight: 14 },
+  body: { color: C.muted, fontSize: 12, lineHeight: 20 },
+  empty: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 22, gap: 9 },
+  emptyTitle: { color: C.text, fontSize: 13, fontWeight: "900", letterSpacing: 1 },
+  errorBox: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.red, padding: 20, gap: 10 },
+  errorTitle: { color: C.red, fontSize: 12, fontWeight: "900", letterSpacing: 1 },
+  card: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, marginBottom: 12, gap: 14 },
+  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
+  cardEyebrow: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.3 },
+  status: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  statusAlert: { color: C.red },
+  cardTitle: { color: C.text, fontSize: 18, fontWeight: "900", letterSpacing: 0.2 },
+  route: { flexDirection: "row", gap: 12, minHeight: 48 },
+  routeRail: { width: 10, alignItems: "center", paddingTop: 4, paddingBottom: 4 },
+  routeDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange },
+  routeDotEnd: { backgroundColor: C.text },
+  routeStem: { flex: 1, width: 1, backgroundColor: C.border, marginVertical: 3 },
+  routeLabels: { flex: 1, justifyContent: "space-between", gap: 10 },
+  place: { color: C.muted, fontSize: 11, fontWeight: "600" },
+  metaRow: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12 },
+  meta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
+  smallMeta: { color: C.muted, fontSize: 8, letterSpacing: 0.5 },
+  consent: { color: C.green, fontSize: 8, fontWeight: "800", letterSpacing: 0.6 },
+  actions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
+  secondaryButton: { paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: C.border },
+  secondaryText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  primaryButton: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: C.orange },
+  primaryText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  inlineError: { color: C.red, fontSize: 11, marginTop: 10 },
+  footer: { borderTopWidth: 1, borderTopColor: C.border, marginTop: 40, paddingTop: 18, gap: 6 },
+  footerBrand: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 1.6 },
+  footerCopy: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1 },
+});
