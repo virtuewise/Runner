@@ -9,6 +9,14 @@ Status: PostgreSQL execution implementation exists in review branches; productio
 - An offer is not an assignment. Only an authenticated Runner acceptance command can assign a Runner.
 - Runner capacity reservations serialize on the authoritative Runner profile row. Eligibility is re-read after the lock is acquired.
 
+## Fair allocation policy
+
+- Candidate selection first enforces hard eligibility and current capacity; no fairness preference can override identity, qualification, capability, vehicle, jurisdiction, availability or capacity requirements.
+- Among eligible candidates, active assigned legs plus unexpired offers are minimized first.
+- Equal-workload candidates are ordered by the time of their most recent offer in the preceding 24 hours (least recently offered first), then stable Runner ID as a deterministic tie-breaker.
+- The fairness signal counts offers, not only accepted missions. Declining or allowing an offer to expire does not create a hidden reliability penalty; offer outcomes are measured separately for future transparent reliability reporting.
+- The 24-hour window prevents lifetime history from permanently disadvantaging established Runners. This is a deterministic allocation policy, not a reputation score.
+
 ## Custody invariants
 - Challenge tokens require a CSPRNG with at least 256 bits of entropy. Persist only SHA-256 digests.
 - Challenges bind mission, leg(s), releasing actor, receiving actor, purpose and expiry.
