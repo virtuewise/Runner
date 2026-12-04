@@ -92,6 +92,11 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
       generation += 1;
       clearScheduled();
     },
+    refresh(): void {
+      if (!active || !online) return;
+      clearScheduled();
+      void poll(generation);
+    },
     setOnline(isOnline: boolean): void {
       if (online === isOnline) return;
       online = isOnline;
