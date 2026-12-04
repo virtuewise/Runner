@@ -46,7 +46,7 @@ export function summarizeDispatcherQueue(
     if (PRIORITY_STATUSES.has(item.missionStatus)) priority++;
     if (!item.assignedRunnerId) unassigned++;
     if (item.activeOfferStatus === "offered") offersPending++;
-    if (item.assignedRunnerId && !item.runnerLocation) locationGaps++;
+    if (item.assignedRunnerId && !item.runnerLocation && !TERMINAL_LEG_STATUSES.has(item.legStatus)) locationGaps++;
     if (isOverdue(item, nowMs)) overdue++;
 
     const createdAt = Date.parse(item.missionCreatedAt);
@@ -87,7 +87,7 @@ export function filterDispatcherQueue(
     case "offer_pending":
       return items.filter(item => item.activeOfferStatus === "offered");
     case "location_gap":
-      return items.filter(item => Boolean(item.assignedRunnerId) && item.runnerLocation === null);
+      return items.filter(item => Boolean(item.assignedRunnerId) && item.runnerLocation === null && !TERMINAL_LEG_STATUSES.has(item.legStatus));
     case "overdue":
       return items.filter(item => isOverdue(item, nowMs));
   }
