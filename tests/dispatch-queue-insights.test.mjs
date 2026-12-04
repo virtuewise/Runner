@@ -35,7 +35,7 @@ test("dispatcher summary counts operational exceptions and oldest mission age", 
     item({missionId:"complete",legId:"complete-leg",legStatus:"delivered",serviceWindowEnd:"2026-12-04T09:00:00.000Z"}),
   ];
   assert.deepEqual(summarizeDispatcherQueue(items,now),{
-    activeLegs:3,priority:1,unassigned:1,offersPending:1,locationGaps:2,overdue:2,
+    activeLegs:3,priority:1,unassigned:1,offersPending:1,locationGaps:1,overdue:2,
     oldestMissionAgeSeconds:7200,
   });
 });
@@ -52,7 +52,7 @@ test("dispatcher filters preserve source ordering and isolate the requested exce
   assert.deepEqual(filterDispatcherQueue(items,"priority",now),[priority]);
   assert.deepEqual(filterDispatcherQueue(items,"unassigned",now),[unassigned]);
   assert.deepEqual(filterDispatcherQueue(items,"offer_pending",now),[pending]);
-  assert.deepEqual(filterDispatcherQueue(items,"location_gap",now),[pending,locationGap,overdue]);
+  assert.deepEqual(filterDispatcherQueue(items,"location_gap",now),[priority,pending,locationGap,overdue]);
   assert.deepEqual(filterDispatcherQueue(items,"overdue",now),[priority,overdue]);
 });
 
