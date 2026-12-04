@@ -3,6 +3,9 @@ import * as Location from "expo-location";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
 import { Platform } from "react-native";
+import type { AuthenticatedApiSession } from "../api/runner-operations-client.ts";
+import type { RunnerLocationSyncState } from "../api/runner-location-sync.ts";
+import { createRunnerLocationRuntime } from "./runner-location-runtime.ts";
 import {
   ForegroundRunnerLocationProvider,
   SqliteRunnerLocationOutbox,
@@ -48,3 +51,23 @@ export async function openEncryptedRunnerLocationOutbox(accountId: string): Prom
 const locationSdk = Location as unknown as ForegroundLocationSdk;
 export const runnerForegroundLocationProvider = new ForegroundRunnerLocationProvider(locationSdk);
 export const requestRunnerLocationPermission = () => requestRunnerForegroundLocationPermission(locationSdk);
+
+export async function getRunnerLocationPermissionStatus(): Promise<{ readonly granted: boolean; readonly canAskAgain: boolean }> {
+  const permission = await Location.getForegroundPermissionsAsync();
+  return { granted: permission.granted, canAskAgain: permission.canAskAgain };
+}
+
+/** One-call native composition root for the authenticated mobile host. */
+export function createExpoRunnerLocationRuntime(input: {
+  readonly accountId: string;
+  readonly session: AuthenticatedApiSession;
+  readonly onState?: (state: RunnerLocationSyncState) => void;
+}) {
+  return createRunnerLocationRuntime({
+    ...input,
+    provider: runnerForegroundLocationProvider,
+    openOutbox: openEncryptedRunnerLocationOutbox,
+    getPermission: getRunnerLocationPermissionStatus,
+    requestPermission: requestRunnerLocationPermission,
+  });
+}
