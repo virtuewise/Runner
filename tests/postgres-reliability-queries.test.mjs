@@ -7,8 +7,10 @@ test("PostgreSQL reliability query binds UTC range and maps event rows", async (
   const pool = { async query(sql, values) {
     captured = { sql, values };
     return { rows: [
-      { runner_id: "runner-a", event_type: "dispatch.offer_created", occurred_at: "2026-11-10T10:00:00.000Z" },
-      { runner_id: "runner-a", event_type: "dispatch.offer_accepted", occurred_at: "2026-11-10T10:01:00.000Z" },
+      { event_id: "event-1", runner_id: "runner-a", event_type: "dispatch.offer_created",
+        occurred_at: "2026-11-10T10:00:00.000Z", offer_id: "offer-1" },
+      { event_id: "event-2", runner_id: "runner-a", event_type: "dispatch.offer_accepted",
+        occurred_at: "2026-11-10T10:01:00.000Z", offer_id: "offer-1" },
     ] };
   } };
   const query = new PostgresRunnerReliabilityQueries(pool);
