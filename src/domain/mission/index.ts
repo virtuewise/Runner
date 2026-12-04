@@ -15,3 +15,4 @@ export * from "./postgres-reliability-queries.ts";
 export * from "./network-liquidity-insights.ts";
 export * from "./postgres-network-liquidity-queries.ts";
 export * from "./custody.ts";
+export * from "./postgres-custody-evidence-queries.ts";
