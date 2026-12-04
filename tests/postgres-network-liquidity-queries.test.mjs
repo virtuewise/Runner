@@ -8,7 +8,7 @@ test("PostgreSQL liquidity query binds time horizon and returns aggregate countr
     captured = { sql, values };
     return { rows: [{
       country_code: "ZA", bucket_start: "2026-12-04T10:00:00.000Z",
-      authorized_available_runners: "3", available_capacity_slots: "6", open_leg_demand: "4",
+      authorized_available_runners: "3", available_capacity_slots: "5", open_leg_demand: "4",
     }] };
   } });
   const result = await query.getNetworkLiquidity({
@@ -22,7 +22,7 @@ test("PostgreSQL liquidity query binds time horizon and returns aggregate countr
   assert.match(captured.sql, /public\.runner_availability_windows/);
   assert.match(captured.sql, /public\.mission_legs/);
   assert.equal(result[0].authorizedAvailableRunners, 3);
-  assert.equal(result[0].availableCapacitySlots, 6);
+  assert.equal(result[0].availableCapacitySlots, 5);
   assert.equal(result[0].openLegDemand, 4);
   assert.equal(result[0].status, "balanced");
 });
