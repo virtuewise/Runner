@@ -21,6 +21,7 @@ test("evidence read model requires authorized requester, assigned Runner or trus
   assert.equal("storageRef" in result[0], false);
   assert.equal("downloadUrl" in result[0], false);
   assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /\(l\.id = h\.from_leg_id or l\.id = h\.to_leg_id\)\s+and l\.assigned_runner_id = \$3/);
 });
 
 test("unauthorized evidence access returns null without querying evidence records", async () => {
