@@ -18,7 +18,7 @@ test("PostgreSQL reliability query binds UTC range and maps event rows", async (
     windowEnd: "2026-12-01T00:00:00.000Z",
   });
   assert.deepEqual(captured.values, ["2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z"]);
-  assert.match(captured.sql, /limit 50000/);
+  assert.match(captured.sql, /limit 50001/);
   assert.equal(result[0].offersReceived, 1);
   assert.equal(result[0].acceptanceRate, 1);
 });
@@ -35,4 +35,18 @@ test("reliability query rejects unauthorized roles and windows over 90 days", as
     windowStart: "2026-01-01T00:00:00.000Z",
     windowEnd: "2026-04-02T00:00:00.000Z",
   }), /Invalid or unauthorized/);
+});
+
+
+test("reliability query rejects truncated event windows instead of returning misleading metrics", async () => {
+  const rows = Array.from({ length: 50001 }, (_, index) => ({
+    event_id: String(index), runner_id: "runner-a", event_type: "dispatch.offer_created",
+    occurred_at: "2026-11-10T10:00:00.000Z",
+  }));
+  const query = new PostgresRunnerReliabilityQueries({ async query() { return { rows }; } });
+  await assert.rejects(query.getRunnerReliability({
+    authenticatedRole: "trust_operator",
+    windowStart: "2026-11-01T00:00:00.000Z",
+    windowEnd: "2026-12-01T00:00:00.000Z",
+  }), /exceeds the event limit/);
 });
