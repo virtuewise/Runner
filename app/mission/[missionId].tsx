@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import * as Network from "expo-network";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { MissionTrackingView } from "../../src/domain/mission/network-operations-queries.ts";
+import { createMissionTrackingFeed } from "../../src/api/mission-tracking-feed.ts";
+import { isRunnerNetworkAvailable } from "../../src/mobile/runner-network-state.ts";
 import {
   getRunnerOperationsClient,
   hasRunnerOperationsSession,
@@ -44,36 +47,118 @@ export default function MissionTrackingScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+  const [networkOnline, setNetworkOnline] = useState(false);
+  const [feedStatus, setFeedStatus] = useState<"connecting" | "live" | "offline" | "degraded">("connecting");
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const feedRef = useRef<ReturnType<typeof createMissionTrackingFeed> | null>(null);
 
-  const refresh = useCallback(async () => {
-    const client = getRunnerOperationsClient();
-    setSessionReady(Boolean(client));
-    if (!client || !missionId) {
+  useEffect(() => subscribeRunnerOperationsSession(() => {
+    const ready = hasRunnerOperationsSession();
+    setSessionReady(ready);
+    if (!ready) {
       setMission(null);
       setLoading(false);
       setError(null);
-      return;
+      setFeedStatus("offline");
+      setNetworkOnline(false);
     }
-    setLoading(true);
-    setError(null);
-    try {
-      setMission(await client.getMissionTracking(missionId));
-    } catch (cause) {
-      setMission(null);
-      setError(errorLabel(cause));
-    } finally {
-      setLoading(false);
-    }
-  }, [missionId]);
+  }), []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const client = getRunnerOperationsClient();
+    if (!sessionReady || !client || !missionId) {
+      setMission(null);
+      setLoading(false);
+      setError(null);
+      setNetworkOnline(false);
+      setFeedStatus("offline");
+      return;
+    }
 
-  useEffect(() => subscribeRunnerOperationsSession(() => {
-    setSessionReady(hasRunnerOperationsSession());
-    void refresh();
-  }), [refresh]);
+    let foreground = AppState.currentState === "active";
+    let disposed = false;
+    setLoading(true);
+    setError(null);
+    setLastSyncAt(null);
+    setFeedStatus("connecting");
+
+    const feed = createMissionTrackingFeed({
+      missionId,
+      read: async id => {
+        const activeClient = getRunnerOperationsClient();
+        if (!activeClient) throw new Error("SESSION_UNAVAILABLE");
+        return activeClient.getMissionTracking(id);
+      },
+      onUpdate: snapshot => {
+        if (disposed) return;
+        setMission(snapshot);
+        setLoading(false);
+        setError(null);
+        setLastSyncAt(new Date().toISOString());
+        setFeedStatus("live");
+      },
+      onError: cause => {
+        if (disposed) return;
+        setLoading(false);
+        setError(errorLabel(cause));
+        setFeedStatus("degraded");
+      },
+    });
+    feedRef.current = feed;
+    feed.setOnline(false);
+
+    const applyNetworkState = (state: Network.NetworkState) => {
+      const online = foreground && isRunnerNetworkAvailable(state);
+      feed.setOnline(online);
+      if (disposed) return;
+      setNetworkOnline(online);
+      if (!online) setFeedStatus("offline");
+      else setFeedStatus(current => current === "live" ? current : "connecting");
+    };
+
+    const networkSubscription = Network.addNetworkStateListener(applyNetworkState);
+    const appSubscription = AppState.addEventListener("change", state => {
+      foreground = state === "active";
+      if (!foreground) {
+        feed.setOnline(false);
+        setNetworkOnline(false);
+        setFeedStatus("offline");
+        return;
+      }
+      void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
+        feed.setOnline(false);
+        if (!disposed) {
+          setNetworkOnline(false);
+          setFeedStatus("offline");
+        }
+      });
+    });
+
+    feed.start();
+    void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
+      feed.setOnline(false);
+      if (!disposed) {
+        setNetworkOnline(false);
+        setFeedStatus("offline");
+      }
+    });
+
+    return () => {
+      disposed = true;
+      feed.stop();
+      if (feedRef.current === feed) feedRef.current = null;
+      networkSubscription.remove();
+      appSubscription.remove();
+    };
+  }, [missionId, sessionReady]);
+
+  const refresh = () => {
+    if (!feedRef.current || !networkOnline) return;
+    setError(null);
+    setFeedStatus("connecting");
+    setLoading(mission === null);
+    feedRef.current.refresh();
+  };
 
   return (
     <SafeAreaView style={s.safe}>
@@ -93,19 +178,25 @@ export default function MissionTrackingScreen() {
 
         <View style={s.sectionHead}>
           <Text style={s.sectionTitle}>MISSION {missionId ? missionId.slice(0, 8).toUpperCase() : "NOT FOUND"}</Text>
-          <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
-            <Text style={s.refreshText}>↻ REFRESH</Text>
+          <Pressable accessibilityRole="button" disabled={!sessionReady || !networkOnline} onPress={refresh} style={[s.refresh, (!sessionReady || !networkOnline) && s.refreshDisabled]}>
+            <Text style={s.refreshText}>↻ REFRESH NOW</Text>
           </Pressable>
+        </View>
+
+        <View style={s.syncRow}>
+          <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : feedStatus === "degraded" ? s.alert : null]}>{feedStatus === "live" ? "LIVE POLLING" : feedStatus === "offline" ? "OFFLINE · PAUSED" : feedStatus === "degraded" ? "SYNC DEGRADED" : "CONNECTING"}</Text>
+          <Text style={s.small}>5-SECOND CHECK · LAST SYNC {timeLabel(lastSyncAt)}</Text>
         </View>
 
         {!sessionReady ? (
           <Notice title="AUTHENTICATED SESSION REQUIRED" body="Connect the approved identity provider to retrieve authorized mission tracking." />
-        ) : loading ? (
+        ) : loading && !mission ? (
           <Notice title="RETRIEVING MISSION" body="Checking your authorization and loading the latest tracking projection…" />
-        ) : error ? (
+        ) : error && !mission ? (
           <Notice title="TRACKING UNAVAILABLE" body={error} alert />
         ) : mission ? (
           <>
+            {error ? <Notice title="LIVE SYNC DEGRADED" body={`Showing the last verified snapshot. ${error}`} alert /> : null}
             <View style={s.summary}>
               <Text style={s.status}>{mission.status.replaceAll("_", " ").toUpperCase()}</Text>
               <Text style={s.summaryMeta}>VERSION {mission.version} · UPDATED {timeLabel(mission.updatedAt)}</Text>
@@ -209,6 +300,10 @@ const s = StyleSheet.create({
   sectionTitle: { color: C.text, fontSize: 13, fontWeight: "900", letterSpacing: 0.8, marginTop: 22, marginBottom: 12 },
   refresh: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 9 },
   refreshText: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  refreshDisabled: { opacity: 0.4 },
+  syncRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, paddingBottom: 12 },
+  syncStatus: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  syncLive: { color: C.green },
   summary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 12 },
   status: { color: C.orange, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
   summaryMeta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
