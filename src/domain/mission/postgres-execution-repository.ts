@@ -321,11 +321,11 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     const duplicateRef=await this.client.query<{id:string}>(
       "select id from public.custody_evidence_records where storage_ref=$1",[evidence.storageRef]);
     if(duplicateRef.rows.length)return "conflict";
-    await this.client.query("insert into public.custody_evidence_records (id,challenge_id,mission_id,leg_id,actor_id,evidence_type,storage_ref,content_sha256,content_type,byte_size,captured_at,created_at,idempotency_key) values($1,$2,$3,$4,$5,$6,$7,decode($8,'hex'),$9,$10,$11,$12,$13)",
+    const inserted=await this.client.query<{id:string}>("insert into public.custody_evidence_records (id,challenge_id,mission_id,leg_id,actor_id,evidence_type,storage_ref,content_sha256,content_type,byte_size,captured_at,created_at,idempotency_key) values($1,$2,$3,$4,$5,$6,$7,decode($8,'hex'),$9,$10,$11,$12,$13) on conflict do nothing returning id",
       [evidence.id,evidence.challengeId,evidence.missionId,evidence.legId,evidence.actorId,
         evidence.evidenceType,evidence.storageRef,evidence.contentSha256,evidence.contentType,
         evidence.byteSize,evidence.capturedAt,evidence.createdAt,evidence.idempotencyKey]);
-    return "created";
+    return inserted.rows.length===1?"created":"conflict";
   }
   async loadChallengeForUpdate(id:string):Promise<CustodyChallenge|null>{
     const q=await this.client.query<CustodyRow>(`select challenge_id,mission_id,from_leg_id,to_leg_id,releasing_actor_id,
