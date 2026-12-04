@@ -6,6 +6,7 @@ import type {
   RunnerAvailabilityView,
   RunnerOfferInboxItem,
 } from "../domain/mission/network-operations-queries.ts";
+import type { RunnerLocationInput } from "../domain/mission/network-operations.ts";
 
 export interface AuthenticatedApiSession {
   get<T>(path: string): Promise<T>;
@@ -63,6 +64,21 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       await session.post("/v1/runner/offers/respond", {
         offerId: validatedId(offerId, "offer ID"), decision,
       });
+    },
+
+    async submitLocation(location: RunnerLocationInput): Promise<{
+      readonly status: "recorded" | "stale" | "sharing_disabled";
+    }> {
+      const capturedAt = Date.parse(location.capturedAt);
+      if (!Number.isFinite(capturedAt) ||
+          !Number.isFinite(location.latitude) || location.latitude < -90 || location.latitude > 90 ||
+          !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180 ||
+          !Number.isFinite(location.accuracyMetres) || location.accuracyMetres <= 0 || location.accuracyMetres > 100 ||
+          !Number.isSafeInteger(location.sequence) || location.sequence < 1 ||
+          (location.headingDegrees !== undefined && (!Number.isFinite(location.headingDegrees) || location.headingDegrees < 0 || location.headingDegrees >= 360)) ||
+          (location.speedMetresPerSecond !== undefined && (!Number.isFinite(location.speedMetresPerSecond) || location.speedMetresPerSecond < 0 || location.speedMetresPerSecond > 100)))
+        throw new Error("Invalid Runner location snapshot");
+      return await session.post<{ readonly status: "recorded" | "stale" | "sharing_disabled" }>("/v1/runner/location", location);
     },
 
     async getAvailability(): Promise<readonly RunnerAvailabilityView[]> {

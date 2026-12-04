@@ -118,6 +118,33 @@ paths:
         '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
+  /v1/runner/location:
+    post:
+      summary: Submit a fresh Runner location snapshot
+      description: Runner identity is derived from the verified bearer principal. The server rejects stale, future or inaccurate fixes and stores location only when active-mission consent is enabled. Coordinates are never accepted as proof of mission completion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [latitude, longitude, accuracyMetres, capturedAt, sequence]
+              properties:
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                accuracyMetres: { type: number, exclusiveMinimum: 0, maximum: 100 }
+                headingDegrees: { type: number, minimum: 0, exclusiveMaximum: 360 }
+                speedMetresPerSecond: { type: number, minimum: 0, maximum: 100 }
+                capturedAt: { type: string, format: date-time }
+                sequence: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Fresh location snapshot recorded }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '409': { description: Location was stale or sharing consent is disabled }
+        '422': { $ref: '#/components/responses/ApiError' }
   /v1/runner/availability:
     get:
       summary: Read the authenticated Runner's availability windows

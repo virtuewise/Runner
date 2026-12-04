@@ -1,6 +1,6 @@
 import { acceptDispatchOffer, declineDispatchOffer } from "../domain/mission/dispatch-lifecycle.ts";
-import { setRunnerLocationSharing, updateRunnerAvailability } from "../domain/mission/network-operations.ts";
-import type { NetworkOperationsRepository, RunnerAvailabilityInput } from "../domain/mission/network-operations.ts";
+import { ingestRunnerLocation, setRunnerLocationSharing, updateRunnerAvailability } from "../domain/mission/network-operations.ts";
+import type { NetworkOperationsRepository, RunnerAvailabilityInput, RunnerLocationInput } from "../domain/mission/network-operations.ts";
 import { placeMissionSafetyHold, reportMissionIncident, transitionMissionIncident } from "../domain/mission/incident-management.ts";
 import type { IncidentRepository, IncidentCategory, IncidentSeverity, IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { ExecutionRepository } from "../domain/mission/execution-persistence.ts";
@@ -125,6 +125,40 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         repository:deps.availabilityRepository,authenticatedRunnerId:principal.actorId,enabled,now:deps.now(),
       });
       return json({purpose:"active_mission",enabled});
+    },
+
+    async runnerLocation(request: Request): Promise<Response> {
+      if (request.method !== "POST") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      if (principal.role !== "runner") return forbidden();
+      let body: unknown;
+      try { body = await request.json(); } catch { return invalidRequest(); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return invalidRequest();
+      const input = body as Record<string, unknown>;
+      if (typeof input.latitude !== "number" || typeof input.longitude !== "number" ||
+          typeof input.accuracyMetres !== "number" || typeof input.capturedAt !== "string" ||
+          typeof input.sequence !== "number" || !Number.isSafeInteger(input.sequence) ||
+          (input.headingDegrees !== undefined && typeof input.headingDegrees !== "number") ||
+          (input.speedMetresPerSecond !== undefined && typeof input.speedMetresPerSecond !== "number"))
+        return invalidRequest();
+      const location: RunnerLocationInput = {
+        latitude: input.latitude,
+        longitude: input.longitude,
+        accuracyMetres: input.accuracyMetres,
+        capturedAt: input.capturedAt,
+        sequence: input.sequence,
+        ...(typeof input.headingDegrees === "number" ? { headingDegrees: input.headingDegrees } : {}),
+        ...(typeof input.speedMetresPerSecond === "number" ? { speedMetresPerSecond: input.speedMetresPerSecond } : {}),
+      };
+      const result = await ingestRunnerLocation({
+        repository: deps.availabilityRepository,
+        authenticatedRunnerId: principal.actorId,
+        location,
+        now: deps.now(),
+      });
+      if (!result.ok) return json({ error: result.reason }, 422);
+      return json({ status: result.value.status }, result.value.status === "recorded" ? 200 : 409);
     },
 
     async runnerAvailability(request: Request): Promise<Response> {
