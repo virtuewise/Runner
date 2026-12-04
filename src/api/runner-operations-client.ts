@@ -1,3 +1,4 @@
+import type { CustodyChallenge } from "../domain/mission/custody.ts";
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
@@ -15,6 +16,19 @@ export interface RunnerAvailabilityInput {
   readonly availableFrom: string;
   readonly availableUntil: string;
   readonly status: "available" | "unavailable";
+}
+
+export interface CustodyChallengeIssueInput {
+  readonly missionId: string;
+  readonly legId: string;
+  readonly receivingLegId?: string;
+  readonly purpose: "pickup" | "relay_handover" | "final_delivery";
+  readonly ttlSeconds?: number;
+}
+
+export interface CustodyChallengeIssueResult {
+  readonly challenge: CustodyChallenge;
+  readonly token: string;
 }
 
 export interface RunnerLocationSharing {
@@ -92,5 +106,31 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       );
       return result.mission;
     },
+    async issueCustodyChallenge(input: CustodyChallengeIssueInput): Promise<CustodyChallengeIssueResult> {
+      if (input.receivingLegId && input.receivingLegId === input.legId)
+        throw new Error("Receiving leg must differ from releasing leg");
+      if (input.purpose === "relay_handover" && !input.receivingLegId)
+        throw new Error("Relay handover requires a receiving leg");
+      if (input.purpose !== "relay_handover" && input.receivingLegId)
+        throw new Error("Receiving leg is only valid for relay handovers");
+      if (input.ttlSeconds !== undefined &&
+          (!Number.isSafeInteger(input.ttlSeconds) || input.ttlSeconds < 30 || input.ttlSeconds > 900))
+        throw new Error("Custody challenge TTL must be between 30 and 900 seconds");
+      return await session.post<CustodyChallengeIssueResult>("/v1/custody/challenges", {
+        ...input,
+        missionId: validatedId(input.missionId, "mission ID"),
+        legId: validatedId(input.legId, "leg ID"),
+        ...(input.receivingLegId ? { receivingLegId: validatedId(input.receivingLegId, "receiving leg ID") } : {}),
+      });
+    },
+
+    async confirmCustodyChallenge(challengeId: string, token: string): Promise<{ challenge: CustodyChallenge }> {
+      const id = resourceId(challengeId, "challenge ID");
+      if (!token || token.length > 512) throw new Error("Invalid custody token");
+      return await session.post<{ challenge: CustodyChallenge }>(
+        `/v1/custody/challenges/${id}/confirm`, { token },
+      );
+    },
+
   };
 }

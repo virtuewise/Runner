@@ -256,6 +256,59 @@ paths:
         '403': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
+  /v1/custody/challenges:
+    post:
+      summary: Issue a one-time verifiable custody challenge
+      description: The server derives the releasing actor from the verified principal and authorizes both participants against the mission and leg state. The plaintext token is returned once only; persisted challenge state stores its SHA-256 digest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [missionId, legId, purpose]
+              properties:
+                missionId: { type: string, format: uuid }
+                legId: { type: string, format: uuid }
+                receivingLegId: { type: string, format: uuid }
+                purpose: { type: string, enum: [pickup, relay_handover, final_delivery] }
+                ttlSeconds: { type: integer, minimum: 30, maximum: 900, default: 300 }
+      responses:
+        '201':
+          description: Challenge issued; plaintext token is returned once and must be delivered securely to the receiving party
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+  /v1/custody/challenges/{challengeId}/confirm:
+    parameters:
+      - name: challengeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Confirm one party's custody handover
+      description: Both authenticated participants must confirm the same unexpired challenge using its one-time token. Confirmation is atomic and replay-safe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 512 }
+      responses:
+        '200': { description: Party confirmation recorded or handover completed }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+        '410': { $ref: '#/components/responses/ApiError' }
+        '422': { $ref: '#/components/responses/ApiError' }
 components:
   securitySchemes:
     bearerAuth:
