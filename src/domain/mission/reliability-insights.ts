@@ -82,7 +82,7 @@ export function summarizeRunnerReliability(input: {
       acceptanceRate: resolved === 0 ? null : row.accepted / resolved,
       completedMissions: row.delivered, failedMissions: row.failed,
       confirmedHandovers: row.handovers,
-      evidenceLevel: resolved < 10 ? "insufficient" : resolved < 30 ? "early" : "established",
+      evidenceLevel: (resolved < 10 ? "insufficient" : resolved < 30 ? "early" : "established") as RunnerReliabilitySummary["evidenceLevel"],
       windowStart: input.windowStart, windowEnd: input.windowEnd,
     };
   }).sort((left, right) => left.runnerId.localeCompare(right.runnerId));
