@@ -99,3 +99,26 @@ test("feed ignores an in-flight response after stop", async () => {
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(updates, []);
 });
+
+
+test("manual refresh replaces the scheduled poll and immediately reads a newer snapshot", async () => {
+  const clock = scheduler();
+  let reads = 0;
+  const updates = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1", read: async () => { reads += 1; return snapshot(reads); },
+    onUpdate: value => updates.push(value.version), pollIntervalMs: 500,
+    setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, [1]);
+  assert.equal(clock.pending, 1);
+  feed.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  assert.deepEqual(updates, [1, 2]);
+  assert.equal(clock.pending, 1);
+  feed.stop();
+  assert.equal(clock.pending, 0);
+});
