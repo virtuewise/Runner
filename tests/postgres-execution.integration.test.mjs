@@ -290,7 +290,7 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       assert.equal(triaged.ok,true);
       const resolved=await transitionMissionIncident({repository:incidents,incidentId:incident.incident.id,
         actor:{actorId:dispatcher,role:"trust_operator"},expectedVersion:2,nextStatus:"resolved",
-        idempotencyKey:"incident-resolve-001",resolutionCode:"handover_verified",
+        idempotencyKey:"case-close",resolutionCode:"handover_verified",
         resolutionNote:"Custody evidence reviewed and parties contacted.",now:stamp});
       assert.equal(resolved.ok,true);
       assert.equal(resolved.incident.status,"resolved");
