@@ -302,6 +302,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     if(row.mission_id!==evidence.missionId ||
       (row.from_leg_id!==evidence.legId && row.to_leg_id!==evidence.legId))return "conflict";
     if((row.status!=="initiated" && row.status!=="confirmed") || row.invalidated_at!==null ||
+      (row.status==="initiated" && Date.parse(evidence.createdAt)>=Date.parse(iso(row.expires_at))) ||
       Date.parse(evidence.capturedAt)>Date.parse(iso(row.expires_at)) ||
       Date.parse(evidence.capturedAt)<Date.parse(iso(row.created_at))-5*60_000)return "not_active";
     const existing=await this.client.query<{id:string;storage_ref:string;digest:string;content_type:string;
