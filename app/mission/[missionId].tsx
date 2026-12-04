@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import type { MissionTrackingView } from "../../src/domain/mission/network-operations-queries.ts";
+import {
+  getRunnerOperationsClient,
+  hasRunnerOperationsSession,
+  subscribeRunnerOperationsSession,
+} from "../../src/api/operations-runtime.ts";
+
+const C = {
+  bg: "#090B0E", surface: "#11151A", border: "#252D36",
+  text: "#F4F6F8", muted: "#929DA8", orange: "#FF6A2A",
+  green: "#8DD7B0", red: "#FF827A",
+};
+
+function placeLabel(value: Readonly<Record<string, unknown>>): string {
+  for (const key of ["label", "name", "address", "formattedAddress", "city"]) {
+    const candidate = value[key];
+    if (typeof candidate === "string" && candidate.trim()) return candidate;
+  }
+  return "Location details restricted";
+}
+
+function timeLabel(value: string | null | undefined): string {
+  if (!value) return "Not scheduled";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Time pending"
+    : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function errorLabel(error: unknown): string {
+  if (error && typeof error === "object" && "code" in error &&
+      typeof error.code === "string") return error.code.replaceAll("_", " ");
+  return "The tracking service could not complete this request.";
+}
+
+export default function MissionTrackingScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ missionId: string }>();
+  const missionId = Array.isArray(params.missionId) ? params.missionId[0] : params.missionId;
+  const [mission, setMission] = useState<MissionTrackingView | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+
+  const refresh = useCallback(async () => {
+    const client = getRunnerOperationsClient();
+    setSessionReady(Boolean(client));
+    if (!client || !missionId) {
+      setMission(null);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      setMission(await client.getMissionTracking(missionId));
+    } catch (cause) {
+      setMission(null);
+      setError(errorLabel(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, [missionId]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => subscribeRunnerOperationsSession(() => {
+    setSessionReady(hasRunnerOperationsSession());
+    void refresh();
+  }), [refresh]);
+
+  return (
+    <SafeAreaView style={s.safe}>
+      <ScrollView contentContainerStyle={s.page}>
+        <View style={s.topbar}>
+          <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.back}>
+            <Text style={s.backText}>← OPERATIONS</Text>
+          </Pressable>
+          <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
+        </View>
+
+        <View style={s.heading}>
+          <Text style={s.eyebrow}>MISSION CONTROL / TRACKING</Text>
+          <Text style={s.title}>FOLLOW THE MISSION.</Text>
+          <Text style={s.subtitle}>A verified view of mission state, relay legs and recorded events.</Text>
+        </View>
+
+        <View style={s.sectionHead}>
+          <Text style={s.sectionTitle}>MISSION {missionId ? missionId.slice(0, 8).toUpperCase() : "NOT FOUND"}</Text>
+          <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
+            <Text style={s.refreshText}>↻ REFRESH</Text>
+          </Pressable>
+        </View>
+
+        {!sessionReady ? (
+          <Notice title="AUTHENTICATED SESSION REQUIRED" body="Connect the approved identity provider to retrieve authorized mission tracking." />
+        ) : loading ? (
+          <Notice title="RETRIEVING MISSION" body="Checking your authorization and loading the latest tracking projection…" />
+        ) : error ? (
+          <Notice title="TRACKING UNAVAILABLE" body={error} alert />
+        ) : mission ? (
+          <>
+            <View style={s.summary}>
+              <Text style={s.status}>{mission.status.replaceAll("_", " ").toUpperCase()}</Text>
+              <Text style={s.summaryMeta}>VERSION {mission.version} · UPDATED {timeLabel(mission.updatedAt)}</Text>
+              <View style={s.route}>
+                <View style={s.routeDot} />
+                <View style={s.routeText}>
+                  <Text style={s.place}>{placeLabel(mission.pickup)}</Text>
+                  <Text style={s.place}>{placeLabel(mission.destination)}</Text>
+                </View>
+                <View style={s.routeDotEnd} />
+              </View>
+            </View>
+
+            <Text style={s.sectionTitle}>RELAY EXECUTION</Text>
+            {mission.legs.map(leg => (
+              <View key={leg.legId} style={s.legCard}>
+                <View style={s.cardTop}>
+                  <Text style={s.legTitle}>LEG {leg.legNumber}</Text>
+                  <Text style={[s.legStatus, ["failed", "cancelled"].includes(leg.status) ? s.alert : null]}>{leg.status.replaceAll("_", " ").toUpperCase()}</Text>
+                </View>
+                <View style={s.routeText}>
+                  <Text style={s.place}>{placeLabel(leg.origin)}</Text>
+                  <Text style={s.place}>{placeLabel(leg.destination)}</Text>
+                </View>
+                <Text style={s.small}>SERVICE WINDOW · {timeLabel(leg.serviceWindowStart)} — {timeLabel(leg.serviceWindowEnd)}</Text>
+                <Text style={leg.location ? s.location : s.small}>
+                  {leg.location
+                    ? `● FRESH, CONSENTED LOCATION · CAPTURED ${timeLabel(leg.location.capturedAt)}`
+                    : "LOCATION NOT AVAILABLE OR NOT SHARED"}
+                </Text>
+              </View>
+            ))}
+
+            <Text style={s.sectionTitle}>MISSION EVENT TIMELINE</Text>
+            {mission.events.length ? (
+              <View style={s.timeline}>
+                {mission.events.map(event => (
+                  <View key={event.sequence} style={s.event} >
+                    <View style={s.eventMarker} />
+                    <View style={s.eventContent}>
+                      <Text style={s.eventType}>{event.type.replaceAll(".", " · ").replaceAll("_", " ").toUpperCase()}</Text>
+                      <Text style={s.small}>SEQUENCE {event.sequence} · {timeLabel(event.occurredAt)}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : <Notice title="NO RECORDED EVENTS" body="No mission events are available in this tracking projection yet." />}
+          </>
+        ) : (
+          <Notice title="MISSION NOT AVAILABLE" body="The mission may not exist, or your authenticated account may not have permission to view it." />
+        )}
+
+        <View style={s.footer}>
+          <Text style={s.footerBrand}>RUNNER® / VERIFIED MOVEMENT</Text>
+          <Text style={s.small}>Location appears only while the Runner's active-mission consent is enabled and the location snapshot is fresh.</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Notice(props: { title: string; body: string; alert?: boolean }) {
+  return (
+    <View style={[s.notice, props.alert && s.noticeAlert]}>
+      <Text style={[s.noticeTitle, props.alert && s.alert]}>{props.title}</Text>
+      <Text style={s.subtitle}>{props.body}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.bg },
+  page: { paddingHorizontal: 22, paddingBottom: 44, maxWidth: 900, width: "100%", alignSelf: "center" },
+  topbar: { minHeight: 72, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: 1, borderBottomColor: C.border },
+  back: { paddingVertical: 10, paddingRight: 14 },
+  backText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  brand: { color: C.text, fontSize: 17, fontWeight: "900", letterSpacing: 2 },
+  orange: { color: C.orange },
+  heading: { paddingTop: 38, paddingBottom: 28, gap: 10 },
+  eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 2 },
+  title: { color: C.text, fontSize: 34, fontWeight: "900", letterSpacing: -1.2 },
+  subtitle: { color: C.muted, fontSize: 12, lineHeight: 20 },
+  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 14 },
+  sectionTitle: { color: C.text, fontSize: 13, fontWeight: "900", letterSpacing: 0.8, marginTop: 22, marginBottom: 12 },
+  refresh: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 9 },
+  refreshText: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  summary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 12 },
+  status: { color: C.orange, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
+  summaryMeta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
+  route: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.border },
+  routeDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: C.orange },
+  routeDotEnd: { width: 8, height: 8, borderRadius: 5, backgroundColor: C.text },
+  routeText: { flex: 1, gap: 10 },
+  place: { color: C.text, fontSize: 11, fontWeight: "600" },
+  legCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 16, marginBottom: 10, gap: 12 },
+  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
+  legTitle: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+  legStatus: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  alert: { color: C.red },
+  small: { color: C.muted, fontSize: 8, lineHeight: 14, letterSpacing: 0.4 },
+  location: { color: C.green, fontSize: 8, fontWeight: "800", letterSpacing: 0.5 },
+  timeline: { borderLeftWidth: 1, borderLeftColor: C.border, marginLeft: 5, paddingLeft: 18, gap: 18 },
+  event: { flexDirection: "row", gap: 12, marginLeft: -23 },
+  eventMarker: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.orange, marginTop: 3 },
+  eventContent: { flex: 1, gap: 5 },
+  eventType: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 0.6 },
+  notice: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 20, gap: 10 },
+  noticeAlert: { borderColor: C.red },
+  noticeTitle: { color: C.orange, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+  footer: { borderTopWidth: 1, borderTopColor: C.border, marginTop: 38, paddingTop: 16, gap: 8 },
+  footerBrand: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+});

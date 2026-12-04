@@ -4,6 +4,7 @@ import {
   SafeAreaView,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
@@ -11,6 +12,7 @@ import { useRouter } from "expo-router";
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
+  RunnerAvailabilityView,
   RunnerOfferInboxItem,
 } from "../src/domain/mission/network-operations-queries.ts";
 import {
@@ -62,6 +64,10 @@ export default function OperationsScreen() {
   const [workspace, setWorkspace] = useState<Workspace>("runner");
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [offers, setOffers] = useState<readonly RunnerOfferInboxItem[]>([]);
+  const [availability, setAvailability] = useState<readonly RunnerAvailabilityView[]>([]);
+  const [locationSharing, setLocationSharing] = useState<boolean | null>(null);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [dispatchQueue, setDispatchQueue] = useState<readonly DispatcherQueueItem[]>([]);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +81,8 @@ export default function OperationsScreen() {
       setLoadState("idle");
       setError(null);
       setOffers([]);
+      setAvailability([]);
+      setLocationSharing(null);
       setDispatchQueue([]);
       setIncidents([]);
       return;
@@ -84,7 +92,12 @@ export default function OperationsScreen() {
     setError(null);
     try {
       if (workspace === "runner") {
-        setOffers(await client.getOffers());
+        const [nextOffers, nextAvailability, sharing] = await Promise.all([
+          client.getOffers(), client.getAvailability(), client.getLocationSharing(),
+        ]);
+        setOffers(nextOffers);
+        setAvailability(nextAvailability);
+        setLocationSharing(sharing.enabled);
       } else if (workspace === "dispatch") {
         setDispatchQueue(await client.getDispatcherQueue());
       } else {
@@ -120,6 +133,42 @@ export default function OperationsScreen() {
       setError(errorLabel(cause));
     } finally {
       setPendingOfferId(null);
+    }
+  };
+
+  const setAvailabilityForNextEightHours = async (status: "available" | "unavailable") => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setAvailabilityBusy(true);
+    setError(null);
+    try {
+      const start = new Date();
+      const end = new Date(start.getTime() + 8 * 60 * 60 * 1000);
+      await client.setAvailability({
+        availableFrom: start.toISOString(),
+        availableUntil: end.toISOString(),
+        status,
+      });
+      await refresh();
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setAvailabilityBusy(false);
+    }
+  };
+
+  const updateLocationSharing = async (enabled: boolean) => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setLocationBusy(true);
+    setError(null);
+    try {
+      const setting = await client.setLocationSharing(enabled);
+      setLocationSharing(setting.enabled);
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setLocationBusy(false);
     }
   };
 
@@ -182,7 +231,41 @@ export default function OperationsScreen() {
             <Text style={s.noticeFoot}>Access is controlled by your authenticated server-side role.</Text>
           </View>
         ) : workspace === "runner" ? (
-          offers.length ? offers.map(offer => (
+          <>
+          <View style={s.controlPanel}>
+            <Text style={s.controlTitle}>AVAILABILITY</Text>
+            <Text style={s.body}>Set an eight-hour availability window. The server records the window against your authenticated Runner account.</Text>
+            <View style={s.actions}>
+              <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
+                <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : "AVAILABLE · 8 HOURS"}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
+                <Text style={s.secondaryText}>UNAVAILABLE · 8 HOURS</Text>
+              </Pressable>
+            </View>
+            {availability.length ? availability.map(window => (
+              <View key={window.id} style={s.availabilityRow}>
+                <Text style={[s.status, window.status === "available" ? s.consent : s.statusAlert]}>{window.status.toUpperCase()}</Text>
+                <Text style={s.smallMeta}>{timeLabel(window.availableFrom)} — {timeLabel(window.availableUntil)}</Text>
+              </View>
+            )) : <Text style={s.smallMeta}>NO UPCOMING AVAILABILITY WINDOWS</Text>}
+            <View style={s.consentRow}>
+              <View style={s.consentCopy}>
+                <Text style={s.controlTitle}>ACTIVE-MISSION LOCATION SHARING</Text>
+                <Text style={s.body}>Allow fresh location updates only for active missions. You can withdraw this consent at any time.</Text>
+              </View>
+              <Switch
+                accessibilityLabel="Active mission location sharing"
+                value={locationSharing ?? false}
+                disabled={locationBusy || locationSharing === null}
+                onValueChange={updateLocationSharing}
+                trackColor={{ false: C.border, true: C.orange }}
+                thumbColor={C.text}
+              />
+            </View>
+            <Text style={s.smallMeta}>CONSENT SETTING ONLY · DEVICE LOCATION PERMISSION AND GPS INGESTION ARE SEPARATE</Text>
+          </View>
+          {offers.length ? offers.map(offer => (
             <View key={offer.offerId} style={s.card}>
               <View style={s.cardTop}>
                 <Text style={s.cardEyebrow}>MISSION OFFER · LEG {offer.legNumber}</Text>
@@ -209,10 +292,11 @@ export default function OperationsScreen() {
                 </Pressable>
               </View>
             </View>
-          )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />
+          )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />}
+          </>
         ) : workspace === "dispatch" ? (
           dispatchQueue.length ? dispatchQueue.map(item => (
-            <View key={item.legId} style={s.card}>
+            <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={s.card}>
               <View style={s.cardTop}>
                 <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                 <Text style={[s.status, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.statusAlert]}>{item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
@@ -231,7 +315,7 @@ export default function OperationsScreen() {
               </View>
               <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
               {item.runnerLocation ? <Text style={s.consent}>● CONSENTED LOCATION AVAILABLE · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>LOCATION NOT AVAILABLE OR NOT SHARED</Text>}
-            </View>
+            </Pressable>
           )) : <Empty title="DISPATCH QUEUE CLEAR" body="No active mission legs are currently visible to this dispatcher account." />
         ) : (
           incidents.length ? incidents.map(incident => (
@@ -310,6 +394,11 @@ const s = StyleSheet.create({
   emptyTitle: { color: C.text, fontSize: 13, fontWeight: "900", letterSpacing: 1 },
   errorBox: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.red, padding: 20, gap: 10 },
   errorTitle: { color: C.red, fontSize: 12, fontWeight: "900", letterSpacing: 1 },
+  controlPanel: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, marginBottom: 14, gap: 13 },
+  controlTitle: { color: C.text, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+  availabilityRow: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: C.border },
+  consentRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.border },
+  consentCopy: { flex: 1, gap: 6 },
   card: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, marginBottom: 12, gap: 14 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   cardEyebrow: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.3 },
