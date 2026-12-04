@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { createDispatchOffer } from "../src/domain/mission/dispatch.ts";
 import { acceptDispatchOffer, declineDispatchOffer, reassignDispatchLeg } from "../src/domain/mission/dispatch-lifecycle.ts";
-import { issueCustodyChallenge, confirmCustody, expireCustodyChallenges } from "../src/domain/mission/custody.ts";
+import { issueCustodyChallenge, confirmCustody, expireCustodyChallenges, recordCustodyEvidence } from "../src/domain/mission/custody.ts";
 import { productionCustodyCrypto } from "../src/domain/mission/production-custody-crypto.ts";
 import { createPostgresExecutionRepository, createPostgresDispatchRepository, createPostgresCustodyRepository, createPostgresOutboxStore } from "../src/domain/mission/postgres-execution-repository.ts";
 import { processOutboxBatch } from "../src/domain/mission/outbox-worker.ts";
@@ -23,7 +23,7 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const pool=new Pool({connectionString:databaseUrl,max:12});
     const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
     try {
-      for(const file of ["202611250001_mission_persistence.sql","202611260001_dispatch_custody.sql","202611260002_execution_infrastructure.sql","202611260003_live_network_ingestion.sql","202611260004_incident_management.sql"])
+      for(const file of ["202611250001_mission_persistence.sql","202611260001_dispatch_custody.sql","202611260002_execution_infrastructure.sql","202611260003_live_network_ingestion.sql","202611260004_incident_management.sql","202612040001_custody_evidence_integrity.sql"])
         await pool.query(await readFile(resolve(root,"database/migrations",file),"utf8"));
 
       const requester=randomUUID(),dispatcher=randomUUID(),runner=randomUUID(),runnerTwo=randomUUID(),mission=randomUUID();
@@ -184,6 +184,31 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
         challengeId:challenge.challenge.id,actorId:requester,token,now:stamp});
       assert.equal(receive.ok,true);
       assert.equal(receive.challenge.status,"confirmed");
+
+      const evidenceInput={repository:custody,evidenceId:randomUUID(),challengeId:challenge.challenge.id,
+        missionId:mission,legId:challenge.challenge.legId,actorId:runner,evidenceType:"handover_photo",
+        storageRef:"custody/"+challenge.challenge.id+"/photo-001",contentSha256:"a".repeat(64),
+        contentType:"image/jpeg",byteSize:2048,capturedAt:stamp,now:stamp,idempotencyKey:"evidence-photo-001"};
+      const evidence=await recordCustodyEvidence(evidenceInput);
+      assert.equal(evidence.ok,true);
+      assert.equal(evidence.replayed,false);
+      const evidenceReplay=await recordCustodyEvidence(evidenceInput);
+      assert.equal(evidenceReplay.ok,true);
+      assert.equal(evidenceReplay.replayed,true);
+      const evidenceConflict=await recordCustodyEvidence({...evidenceInput,contentSha256:"b".repeat(64)});
+      assert.deepEqual(evidenceConflict,{ok:false,reason:"CONFLICT"});
+      const forbiddenEvidence=await recordCustodyEvidence({...evidenceInput,evidenceId:randomUUID(),
+        actorId:runnerTwo,idempotencyKey:"evidence-forbidden"});
+      assert.deepEqual(forbiddenEvidence,{ok:false,reason:"FORBIDDEN"});
+      const evidenceRow=await pool.query("select encode(content_sha256,'hex') as digest,storage_ref from public.custody_evidence_records where id=$1",
+        [evidenceInput.evidenceId]);
+      assert.equal(evidenceRow.rows[0].digest,"a".repeat(64));
+      assert.equal(evidenceRow.rows[0].storage_ref,evidenceInput.storageRef);
+      const evidenceEvent=await pool.query("select event_type from public.mission_events where mission_id=$1 and event_type='custody.evidence_attached'",
+        [mission]);
+      assert.equal(evidenceEvent.rows.length,1);
+      await assert.rejects(pool.query("update public.custody_evidence_records set evidence_type='signature' where id=$1",
+        [evidenceInput.evidenceId]),/append-only/);
 
       const expiring=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
         challengeId:randomUUID(),missionId:mission,legId:winning.legId,releasingActorId:runner,
