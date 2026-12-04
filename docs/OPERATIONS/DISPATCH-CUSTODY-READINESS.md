@@ -45,4 +45,6 @@ Status: PostgreSQL execution implementation exists in review branches; productio
 Shadow evaluation → dispatcher-assisted offers → limited automation behind a feature flag → controlled zone expansion. Keep manual dispatch and trust-operator override available with immutable audit trails.
 
 ## Known limitations
-This is not a deployed dispatch service. The repository exposes injected PostgreSQL pool adapters; deployment configuration, identity-provider integration, worker supervision, notification-provider integration, rate limiting, production alerting and operational UAT remain outstanding. CI integration tests do not establish production load capacity, external delivery guarantees, physical proof of custody or jurisdictional approval.
+This is not a deployed dispatch service. The repository exposes injected PostgreSQL pool adapters. Deployment configuration, identity-provider integration, worker supervision, notification-provider integration, rate limiting, production alerting and operational UAT remain outstanding.
+
+CI integration tests do not establish production load capacity, external delivery guarantees, physical proof of custody or jurisdictional approval.
