@@ -54,7 +54,9 @@ export function summarizeRunnerReliability(input: {
     delivered: number; failed: number; handovers: number;
   }>();
 
-  for (const event of input.events) {
+  const orderedEvents = [...input.events].sort((left, right) =>
+    Date.parse(left.occurredAt) - Date.parse(right.occurredAt));
+  for (const event of orderedEvents) {
     const occurredAt = Date.parse(event.occurredAt);
     if (!event.runnerId || !Number.isFinite(occurredAt) || occurredAt < start || occurredAt >= end ||
         !eventTypes.has(event.eventType)) continue;
