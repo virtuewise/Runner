@@ -39,6 +39,9 @@ test("feed publishes initial and strictly newer mission versions, ignoring dupli
   assert.deepEqual(updates, [1]);
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, [1]);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(updates, [1, 2]);
   feed.stop();
   assert.equal(clock.pending, 0);
