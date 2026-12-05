@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  typecheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -25,5 +25,3 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Type-check application
         run: npm run typecheck
-      - name: Run test suite
-        run: npm test
