@@ -20,6 +20,7 @@ Proposed · Accepted · In progress · Implemented · Verified · Operational ·
 ## Index
 
 - Engineering governance: ENGINEERING-STANDARDS.md
+- Security: SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md
 
 - Product: PRODUCT/VISION.md, PRODUCT/PRD.md, PRODUCT/COMPETITIVE-RESEARCH.md, PRODUCT/METRICS-TELEMETRY.md, PRODUCT/UX-ACCESSIBILITY.md
 - Architecture: ARCHITECTURE.md, adr/, DATA-MODEL.md, API-CONTRACT.md, SECURITY-PRIVACY.md
