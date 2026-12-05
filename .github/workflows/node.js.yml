@@ -18,18 +18,10 @@ jobs:
         uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
-      - name: Install and validate application
-        shell: bash
-        run: |
-          if [[ ! -f package.json ]]; then
-            echo "No Node application is present on this ref yet; validation will run once the application foundation is integrated."
-            exit 0
-          fi
-          npm install --no-audit --no-fund
-          npm run build --if-present
-          npm run typecheck --if-present
-          if compgen -G "tests/*.test.mjs" > /dev/null; then
-            npm test
-          else
-            echo "No Node test files exist on this ref yet; test execution will activate when the suite is added."
-          fi
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Type-check application
+        run: npm run typecheck
+      - name: Run test suite
+        run: npm test
