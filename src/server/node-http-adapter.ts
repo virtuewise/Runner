@@ -38,7 +38,7 @@ const HOP_BY_HOP_HEADERS = new Set([
   "keep-alive",
   "proxy-authenticate",
   "proxy-authorization",
-  "te",
+  "te", // codespell:ignore te
   "trailer",
   "transfer-encoding",
   "upgrade",
@@ -69,7 +69,7 @@ function canonicalOrigin(value: string): URL {
   return origin;
 }
 
-function requestHeaders(incoming: IncomingMessage, origin: URL): Headers {
+function requestHeaders(incoming: IncomingMessage): Headers {
   const headers = new Headers();
   for (const [rawName, rawValue] of Object.entries(incoming.headers)) {
     if (rawValue === undefined) continue;
@@ -177,7 +177,7 @@ async function toFetchRequest(
     if (!outgoing.writableEnded) controller.abort();
   });
 
-  const headers = requestHeaders(incoming, origin);
+  const headers = requestHeaders(incoming);
   const body = await readRequestBody(incoming, method, maxBodyBytes);
   const init: RequestInit = { method, headers, signal: controller.signal };
   if (body !== undefined) init.body = body;
