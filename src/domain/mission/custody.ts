@@ -5,15 +5,32 @@ export interface CustodyChallenge {
   readonly expiresAt: string; readonly status: "pending" | "confirmed" | "expired" | "invalidated" | "disputed";
   readonly releaseConfirmedAt?: string; readonly receiveConfirmedAt?: string; readonly version: number;
 }
+export type CustodyEvidenceType = "handover_photo" | "package_condition" | "seal_scan" | "signature" | "operator_note";
+export interface CustodyEvidenceRecord {
+  readonly id: string;
+  readonly challengeId: string;
+  readonly missionId: string;
+  readonly legId: string;
+  readonly actorId: string;
+  readonly evidenceType: CustodyEvidenceType;
+  readonly storageRef: string;
+  readonly contentSha256: string;
+  readonly contentType: "image/jpeg" | "image/png" | "application/pdf" | "application/octet-stream";
+  readonly byteSize: number;
+  readonly capturedAt: string;
+  readonly createdAt: string;
+  readonly idempotencyKey: string;
+}
 export interface CustodyTransaction {
   createChallenge(challenge: CustodyChallenge): Promise<void>;
+  appendEvidence(evidence: CustodyEvidenceRecord): Promise<"created" | "replayed" | "not_found" | "forbidden" | "not_active" | "conflict">;
   loadChallengeForUpdate(challengeId: string): Promise<CustodyChallenge | null>;
   saveChallenge(challenge: CustodyChallenge, expectedVersion: number): Promise<boolean>;
   expireChallenges(now: string, limit: number): Promise<readonly CustodyChallenge[]>;
   appendCustodyEvent(input: { readonly challengeId: string; readonly missionId: string; readonly legId: string;
-    readonly actorId: string; readonly type: "custody.challenge_issued" | "custody.release_confirmed" |
+    readonly actorId: string; readonly type: "custody.challenge_issued" | "custody.evidence_attached" | "custody.release_confirmed" |
       "custody.receive_confirmed" | "custody.handover_confirmed" | "custody.challenge_invalidated" | "custody.challenge_expired";
-    readonly occurredAt: string }): Promise<void>;
+    readonly occurredAt: string; readonly evidenceId?: string; readonly evidenceType?: CustodyEvidenceType }): Promise<void>;
 }
 export interface CustodyRepository { transaction<T>(work: (tx: CustodyTransaction) => Promise<T>): Promise<T>; }
 export interface CustodyCrypto {
@@ -107,5 +124,82 @@ export async function expireCustodyChallenges(input: {
       missionId: challenge.missionId, legId: challenge.legId,
       actorId: "00000000-0000-0000-0000-000000000000", type: "custody.challenge_expired", occurredAt: input.now });
     return expired.length;
+  });
+}
+
+export type CustodyEvidenceResult =
+  | { readonly ok: true; readonly replayed: boolean; readonly evidence: {
+      readonly id: string; readonly challengeId: string; readonly evidenceType: CustodyEvidenceType;
+      readonly capturedAt: string; readonly createdAt: string;
+    } }
+  | { readonly ok: false; readonly reason: "NOT_FOUND" | "FORBIDDEN" | "NOT_ACTIVE" | "CONFLICT" };
+
+const allowedEvidenceTypes = new Set<CustodyEvidenceType>([
+  "handover_photo", "package_condition", "seal_scan", "signature", "operator_note",
+]);
+const allowedEvidenceContentTypes = new Set([
+  "image/jpeg", "image/png", "application/pdf", "application/octet-stream",
+]);
+
+/**
+ * Records metadata only after a trusted private-storage adapter has verified the uploaded object
+ * and its SHA-256 digest. Raw bytes and public URLs never enter the mission database.
+ */
+export async function recordCustodyEvidence(input: {
+  readonly repository: CustodyRepository;
+  readonly evidenceId: string;
+  readonly challengeId: string;
+  readonly missionId: string;
+  readonly legId: string;
+  readonly actorId: string;
+  readonly evidenceType: CustodyEvidenceType;
+  readonly storageRef: string;
+  readonly contentSha256: string;
+  readonly contentType: CustodyEvidenceRecord["contentType"];
+  readonly byteSize: number;
+  readonly capturedAt: string;
+  readonly now: string;
+  readonly idempotencyKey: string;
+}): Promise<CustodyEvidenceResult> {
+  const now = Date.parse(input.now), capturedAt = Date.parse(input.capturedAt);
+  if (!Number.isFinite(now) || !Number.isFinite(capturedAt) || !input.evidenceId ||
+      !input.challengeId || !input.missionId || !input.legId || !input.actorId ||
+      !input.idempotencyKey || input.idempotencyKey.length > 128 ||
+      !/^[A-Za-z0-9][A-Za-z0-9/_-]{0,511}$/.test(input.storageRef) ||
+      input.storageRef.includes("..") || !/^[a-f0-9]{64}$/i.test(input.contentSha256) ||
+      !allowedEvidenceTypes.has(input.evidenceType) || !allowedEvidenceContentTypes.has(input.contentType) ||
+      !Number.isSafeInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > 20 * 1024 * 1024 ||
+      capturedAt > now + 2 * 60_000 || capturedAt < now - 24 * 60 * 60_000) {
+    throw new Error("Invalid custody evidence metadata");
+  }
+  const evidence: CustodyEvidenceRecord = {
+    id: input.evidenceId, challengeId: input.challengeId, missionId: input.missionId,
+    legId: input.legId, actorId: input.actorId, evidenceType: input.evidenceType,
+    storageRef: input.storageRef, contentSha256: input.contentSha256.toLowerCase(),
+    contentType: input.contentType, byteSize: input.byteSize,
+    capturedAt: input.capturedAt, createdAt: input.now, idempotencyKey: input.idempotencyKey,
+  };
+  return input.repository.transaction(async tx => {
+    const outcome = await tx.appendEvidence(evidence);
+    if (outcome === "not_found" || outcome === "forbidden" ||
+        outcome === "not_active" || outcome === "conflict") {
+      return { ok: false, reason: outcome === "not_found" ? "NOT_FOUND" :
+        outcome === "forbidden" ? "FORBIDDEN" :
+          outcome === "not_active" ? "NOT_ACTIVE" : "CONFLICT" };
+    }
+    if (outcome === "created") {
+      await tx.appendCustodyEvent({
+        challengeId: evidence.challengeId, missionId: evidence.missionId, legId: evidence.legId,
+        actorId: evidence.actorId, type: "custody.evidence_attached", occurredAt: input.now,
+        evidenceId: evidence.id, evidenceType: evidence.evidenceType,
+      });
+    }
+    return {
+      ok: true, replayed: outcome === "replayed",
+      evidence: {
+        id: evidence.id, challengeId: evidence.challengeId, evidenceType: evidence.evidenceType,
+        capturedAt: evidence.capturedAt, createdAt: evidence.createdAt,
+      },
+    };
   });
 }
