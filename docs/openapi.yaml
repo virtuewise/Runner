@@ -6,6 +6,7 @@ info:
 servers:
   - url: https://api.example.invalid
     description: Placeholder only; no production endpoint is deployed.
+#checkov:skip=CKV_OPENAPI_5: GET /health is intentionally anonymous for liveness; all other operations inherit bearerAuth.
 security:
   - bearerAuth: []
 paths:
