@@ -1,0 +1,33 @@
+name: Dependency lockfile bootstrap
+
+on:
+  pull_request:
+    paths:
+      - "package.json"
+      - ".github/workflows/dependency-lockfile-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Generate lockfile from the committed manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify lockfile with clean installation
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Publish temporary lockfile artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: runner-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
