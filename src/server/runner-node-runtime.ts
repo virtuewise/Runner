@@ -31,6 +31,7 @@ export interface RunnerNodeRuntimeDependencies {
   readonly custody: Omit<CustodyHandlerDependencies, "authenticate" | "now" | "createId">;
   readonly now?: () => string;
   readonly createId?: () => string;
+  readonly readinessCheck?: () => Promise<boolean>;
 }
 
 /**
@@ -73,5 +74,29 @@ export function createRunnerNodeServer(
   });
 
   const router = createRunnerApiRouter({ missionApi, operations, custody });
-  return createNodeHttpServer(router, httpOptions);
+  const handler = async (request: Request): Promise<Response> => {
+    const url = new URL(request.url);
+    if (url.pathname === "/ready" && request.method === "GET") {
+      let ready = false;
+      try {
+        ready = await dependencies.readinessCheck?.() ?? false;
+      } catch (error) {
+        ready = false;
+        try {
+          httpOptions.onError?.(error);
+        } catch {
+          // A failing logger must not turn a readiness failure into a server failure.
+        }
+      }
+      return new Response(JSON.stringify({ status: ready ? "ready" : "not_ready" }), {
+        status: ready ? 200 : 503,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      });
+    }
+    return router(request);
+  };
+  return createNodeHttpServer(handler, httpOptions);
 }
