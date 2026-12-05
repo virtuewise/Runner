@@ -1,2 +1,5 @@
-# The OpenAPI contract is formatted and validated by Redocly; keep its compact schema notation.
+# OpenAPI uses compact schema notation and is validated semantically by Redocly.
 docs/openapi.yaml
+
+# The documentation index uses the aligned table style enforced by markdownlint.
+docs/README.md
