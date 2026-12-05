@@ -13,7 +13,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node --env-file-if-exists=.env --experimental-strip-types --test tests/*.test.mjs",
     "doctor": "expo-doctor"
   },
   "dependencies": {

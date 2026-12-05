@@ -24,9 +24,9 @@ Proposed · Accepted · In progress · Implemented · Verified · Operational ·
 - Product: PRODUCT/VISION.md, PRODUCT/PRD.md, PRODUCT/COMPETITIVE-RESEARCH.md, PRODUCT/METRICS-TELEMETRY.md, PRODUCT/UX-ACCESSIBILITY.md
 - Architecture: ARCHITECTURE.md, adr/, DATA-MODEL.md, API-CONTRACT.md, SECURITY-PRIVACY.md
 - Quality: QUALITY/TEST-STRATEGY.md, QUALITY/PERFORMANCE.md, QUALITY/UAT.md
-- Operations: OPERATIONS/CI-CD.md, OPERATIONS/INFRASTRUCTURE-DR.md, OPERATIONS/OBSERVABILITY.md, runbooks/
+- Operations: OPERATIONS/LOCAL-DEVELOPMENT.md, OPERATIONS/CI-CD.md, OPERATIONS/INFRASTRUCTURE-DR.md, OPERATIONS/OBSERVABILITY.md, runbooks/
 - Delivery: RELEASE.md, GO-LIVE.md, rfcs/, ../CONTRIBUTING.md, ../CHANGELOG.md, ../.env.example
 
 ## Current baseline
 
-Expo client foundation, mission domain engine, relay candidate planner, PostgreSQL persistence foundation and initial framework-neutral mission API. No production backend deployment is claimed.
+Expo client foundation, mission domain engine, relay candidate planner, PostgreSQL schema/repository adapter and initial Fetch-based mission API. Production deployment and external provider integrations remain pending.
