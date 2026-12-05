@@ -46,11 +46,10 @@ export function createRunnerNodeServer(
 ) {
   const now = dependencies.now ?? (() => new Date().toISOString());
   const createId = dependencies.createId ?? (() => globalThis.crypto.randomUUID());
-  const authenticate = createBearerAuthenticator(dependencies.accessTokenVerifier, {
-    ...dependencies.bearerAuthentication,
-    nowSeconds: dependencies.bearerAuthentication.nowSeconds ??
-      (() => Math.floor(Date.parse(now()) / 1000)),
-  });
+  const authenticate = createBearerAuthenticator(
+    dependencies.accessTokenVerifier,
+    dependencies.bearerAuthentication,
+  );
 
   const missionApi = createMissionApi({
     ...dependencies.mission,
