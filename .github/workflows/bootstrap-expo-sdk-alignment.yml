@@ -1,0 +1,54 @@
+name: Bootstrap Expo SDK dependency alignment
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: write
+
+jobs:
+  align:
+    if: >-
+      ${{ github.event.pull_request.head.ref == 'chore/expo-sdk-alignment-bootstrap' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.actor == 'virtuewise' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository-owned bootstrap branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          persist-credentials: true
+      - name: Set up supported Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install current dependency tree
+        run: npm ci --no-audit --no-fund
+      - name: Align Expo SDK and native peer dependencies
+        run: |
+          npx expo install --fix
+          npx expo install expo-constants expo-linking react-native-safe-area-context
+      - name: Verify generated lockfile with a clean install
+        run: npm ci --no-audit --no-fund
+      - name: Verify Expo SDK, app config and TypeScript
+        run: |
+          npm run doctor
+          npm run typecheck
+      - name: Commit the verified dependency alignment
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git diff --check
+          if git diff --quiet -- package.json package-lock.json app.json; then
+            echo "Expo dependencies are already aligned."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json app.json
+          git commit -m "build: align Expo SDK dependencies and native peers"
+          git push origin "HEAD:$BRANCH"
