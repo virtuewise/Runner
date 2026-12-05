@@ -18,21 +18,27 @@ import { createProductionRepositories } from "./repositories.ts";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const repositories = createProductionRepositories(pool);
-const server = createRunnerNodeServer({
-  accessTokenVerifier: createTrustedAccessTokenVerifier(),
-  bearerAuthentication: {
-    issuer: process.env.AUTH_ISSUER!,
-    audience: process.env.AUTH_AUDIENCE!,
+const server = createRunnerNodeServer(
+  {
+    accessTokenVerifier: createTrustedAccessTokenVerifier(),
+    bearerAuthentication: {
+      issuer: process.env.AUTH_ISSUER!,
+      audience: process.env.AUTH_AUDIENCE!,
+    },
+    mission: repositories.missionApi,
+    operations: repositories.operationsApi,
+    custody: repositories.custodyApi,
   },
-  mission: repositories.missionApi,
-  operations: repositories.operationsApi,
-  custody: repositories.custodyApi,
-}, {
-  publicOrigin: process.env.PUBLIC_ORIGIN!,
-  onError: error => logger.error({ error }, "RUNNER API request failed"),
-});
+  {
+    publicOrigin: process.env.PUBLIC_ORIGIN!,
+    onError: (error) => logger.error({ error }, "RUNNER API request failed"),
+  },
+);
 
-server.listen(Number(process.env.PORT ?? 3000), process.env.BIND_HOST ?? "127.0.0.1");
+server.listen(
+  Number(process.env.PORT ?? 3000),
+  process.env.BIND_HOST ?? "127.0.0.1",
+);
 ```
 
 The example shows the composition contract only. `createTrustedAccessTokenVerifier`, `createProductionRepositories` and `logger` are host implementations, not provided by this package. Never replace the verifier with a decoder that trusts unsigned JWT claims.
