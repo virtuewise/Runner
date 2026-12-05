@@ -66,7 +66,8 @@ function parseTerms(value: unknown): MissionTerms | null {
       typeof value.currency !== "string" || !/^[A-Z]{3}$/.test(value.currency) ||
       !Number.isSafeInteger(value.declaredValueMinor) || Number(value.declaredValueMinor) < 0 ||
       !Number.isSafeInteger(value.weightGrams) || Number(value.weightGrams) < 0 ||
-      !Array.isArray(value.requiredCapabilities) || value.requiredCapabilities.some((item) => typeof item !== "string" || item.length > 80) ||
+      !Array.isArray(value.requiredCapabilities) || value.requiredCapabilities.length > 20 ||
+      value.requiredCapabilities.some((item) => typeof item !== "string" || item.length > 80) ||
       (value.requiredVehicleClass !== undefined && (typeof value.requiredVehicleClass !== "string" || !vehicleClasses.includes(value.requiredVehicleClass)))) return null;
   return {
     category: value.category as MissionTerms["category"],
