@@ -4,6 +4,12 @@
 
 Preserve mission, assignment, custody and audit invariants. Keep domain boundaries explicit. Fail closed on identity, screening and eligibility. Never log secrets, addresses or sensitive manifests. Record material decisions in ADRs and complex work in RFCs. Do not claim deployment without evidence.
 
+## Toolchain
+
+- Use Node.js 24 as declared in `.nvmrc`; the package engine is enforced by npm.
+- Keep the npm lockfile committed and use `npm ci` for reproducible installs once the lockfile baseline is present.
+- Do not add deprecated GitHub Actions or unsupported runtimes. Dependabot proposes weekly updates; review compatibility and changelogs before merging.
+
 ## Workflow
 
 1. Branch from current integration branch using feat/, fix/, docs/ or ops/ prefixes.
