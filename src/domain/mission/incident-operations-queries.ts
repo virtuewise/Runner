@@ -69,7 +69,7 @@ export async function getIncidentTimeline(input:{
   if(!input.actor.actorId||!input.incidentId)throw new Error("Invalid incident timeline request");
   const client=await input.pool.connect();
   try{
-    const access=await client.query<{allowed:boolean}>("select ($2::text='trust_operator' or i.reporter_id=$1 or m.requester_id=$1 or exists(select 1 from public.mission_legs l where l.mission_id=i.mission_id and l.assigned_runner_id=$1)) as allowed from public.mission_incidents i join public.missions m on m.id=i.mission_id where i.id=$3",
+    const access=await client.query<{allowed:boolean}>("select ($2::text='trust_operator' or i.reporter_id=$1 or m.requester_id=$1 or exists(select 1 from public.mission_legs l where l.mission_id=i.mission_id and l.assigned_runner_id=$1 and (i.leg_id is null or l.id=i.leg_id))) as allowed from public.mission_incidents i join public.missions m on m.id=i.mission_id where i.id=$3",
       [input.actor.actorId,input.actor.role,input.incidentId]);
     if(!access.rows[0])return null;
     if(!access.rows[0].allowed)throw new Error("Forbidden");
