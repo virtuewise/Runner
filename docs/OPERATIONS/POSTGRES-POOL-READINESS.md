@@ -40,3 +40,5 @@ The host owns the pool and must call `pool.end()` during graceful shutdown after
 ## Production boundary
 
 This module does not provision a database, run migrations, create repositories, configure secrets or deploy a service. A production host still needs private networking, a managed secrets source, migration orchestration, backup/restore, monitoring and incident procedures.
+
+See the [PostgreSQL runtime composition guide](POSTGRES-RUNTIME-COMPOSITION.md) for the repository, API and worker composition around one shared pool.

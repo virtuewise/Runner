@@ -74,4 +74,4 @@ The example shows the composition contract only. `createTrustedAccessTokenVerifi
 - Rate limiting, TLS termination, private binding, background workers, metrics, alerts, backup/restore and operational runbooks.
 - Real-device, end-to-end, load, resilience and independent security testing.
 
-See the [go-live checklist](../GO-LIVE.md). The production gate remains NOT APPROVED.
+See the [PostgreSQL runtime composition guide](POSTGRES-RUNTIME-COMPOSITION.md) and the [go-live checklist](../GO-LIVE.md). The production gate remains NOT APPROVED.
