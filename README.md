@@ -14,7 +14,7 @@ Read the [documentation lifecycle](docs/README.md), [product vision](docs/PRODUC
 
 ## Prerequisites
 
-- Node.js 22.13+
+- Node.js 24 (see `.nvmrc`)
 - npm
 - Git
 - PostgreSQL only for database integration work
