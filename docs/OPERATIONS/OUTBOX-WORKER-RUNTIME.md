@@ -15,12 +15,22 @@ import { createNotificationPublisher } from "./notification-provider.ts";
 const worker = startRunnerOutboxWorker({
   pool,
   publisher: createNotificationPublisher(),
-  onError: error => logger.error({ error }, "RUNNER outbox worker failed"),
-  onBatch: result => metrics.recordOutboxBatch(result),
+  onError: (error) =>
+    logger.error({ error }, "RUNNER outbox worker failed"),
+  onBatch: (result) => metrics.recordOutboxBatch(result),
 });
 
-process.once("SIGTERM", () => void worker.stop());
-process.once("SIGINT", () => void worker.stop());
+const shutdown = async () => {
+  await worker.stop();
+  await pool.end();
+};
+
+process.once("SIGTERM", () => {
+  void shutdown();
+});
+process.once("SIGINT", () => {
+  void shutdown();
+});
 ```
 
 The publisher, logger, metrics and PostgreSQL pool are host implementations. The publisher must deduplicate using the outbox message ID: delivery is at-least-once, not exactly-once.
