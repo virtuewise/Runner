@@ -24,6 +24,18 @@ updates:
     labels:
       - dependencies
       - automated
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:15"
+      timezone: UTC
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - docker
+      - automated
   - package-ecosystem: github-actions
     directory: /
     schedule:
