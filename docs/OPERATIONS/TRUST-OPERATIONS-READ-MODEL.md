@@ -9,7 +9,7 @@ The incident operations read model gives trust operators a bounded, filterable q
 - Trust-operator role is required; dispatcher, requester and Runner roles cannot enumerate the global incident queue.
 - Filters are limited to known status, severity and category values.
 - Pages are capped at 100 records (30 by default).
-- Pagination uses a stable descending (created_at, id) cursor and fetches one extra row to determine whether another page exists.
+- Pagination uses a stable descending (created_at, ID) cursor and fetches one extra row to determine whether another page exists.
 - Queue ordering is newest first. The query is parameterized; caller values are never interpolated into SQL.
 
 ## Timeline access
