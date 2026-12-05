@@ -23,21 +23,7 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Align Expo SDK dependencies
-        run: |
-          npx expo install --fix
-          npx expo install expo-constants expo-linking react-native-safe-area-context
       - name: Validate Expo SDK and native configuration
         run: npm run doctor
-      - name: Upload verified Expo dependency manifest
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: expo-sdk-aligned
-          path: |
-            package.json
-            package-lock.json
-            app.json
-          if-no-files-found: error
-          retention-days: 1
       - name: Type-check application
         run: npm run typecheck
