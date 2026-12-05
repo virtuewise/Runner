@@ -45,13 +45,14 @@ export async function listTrustIncidents(input:{
   readonly pool:IncidentQueryPool;readonly actor:IncidentActor;readonly filter?:IncidentQueueFilter;
 }):Promise<IncidentQueuePage>{
   if(input.actor.role!=="trust_operator")throw new Error("Forbidden");
+  if(!input.actor.actorId)throw new Error("Invalid trust operator identity");
   const f=input.filter??{};
   if(f.status&&!statuses.includes(f.status))throw new Error("Invalid incident status filter");
   if(f.severity&&!severities.includes(f.severity))throw new Error("Invalid incident severity filter");
   if(f.category&&!categories.includes(f.category))throw new Error("Invalid incident category filter");
   const limit=f.limit??30;
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new Error("Invalid incident page size");
-  if(f.before&&(!Number.isFinite(Date.parse(f.before.createdAt))||!f.before.id))throw new Error("Invalid incident cursor");
+  if(f.before&&(!Number.isFinite(Date.parse(f.before.createdAt))||!/^\\w{8}-\\w{4}-\\w{4}-\\w{4}-\\w{12}$/.test(f.before.id)))throw new Error("Invalid incident cursor");
   const client=await input.pool.connect();
   try{
     const result=await client.query<IncidentRow>("select i.* from public.mission_incidents i where ($1::text is null or i.status=$1) and ($2::text is null or i.severity=$2) and ($3::text is null or i.category=$3) and ($4::timestamptz is null or (i.created_at,i.id)<($4,$5::uuid)) order by i.created_at desc,i.id desc limit $6",
