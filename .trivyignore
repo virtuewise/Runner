@@ -1,0 +1,6 @@
+# Scoped, expiring exceptions for the Expo SDK 58 build-tool dependency chain only.
+# Expo maintainers assessed these glob/minimatch resource-exhaustion advisories as not
+# exploitable in the application runtime; see docs/SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md
+# and https://github.com/expo/expo/issues/52735. Reassess by 2027-06-05.
+CVE-2026-118764 exp:2027-06-05
+CVE-2026-140006 exp:2027-06-05
