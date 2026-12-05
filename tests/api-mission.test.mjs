@@ -97,6 +97,17 @@ test("mission API creates a draft using server-derived requester identity", asyn
   assert.equal(response.headers.get("etag"), '"1"');
 });
 
+test("mission API rejects more than twenty required capabilities", async () => {
+  const { api, missions } = fixture();
+  const terms = {
+    ...validTerms,
+    requiredCapabilities: Array.from({ length: 21 }, (_, index) => `capability-${index}`),
+  };
+  const response = await api(post("/v1/missions", { terms }));
+  assert.equal(response.status, 400);
+  assert.equal(missions.size, 0);
+});
+
 test("mission API replays an identical idempotent create request", async () => {
   const { api, missions, events } = fixture();
   const payload = { terms: validTerms };
