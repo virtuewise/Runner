@@ -80,8 +80,13 @@ export function createRunnerNodeServer(
       let ready = false;
       try {
         ready = await dependencies.readinessCheck?.() ?? false;
-      } catch {
+      } catch (error) {
         ready = false;
+        try {
+          httpOptions.onError?.(error);
+        } catch {
+          // A failing logger must not turn a readiness failure into a server failure.
+        }
       }
       return new Response(JSON.stringify({ status: ready ? "ready" : "not_ready" }), {
         status: ready ? 200 : 503,
