@@ -1,0 +1,42 @@
+name: Commit verified dependency lockfile
+
+on:
+  workflow_run:
+    workflows: ["Dependency lockfile bootstrap"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  commit-lockfile:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Download the verified lockfile artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: runner-package-lock
+          path: ./lockfile-artifact
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Create a review branch with the generated lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s lockfile-artifact/package-lock.json
+          git switch -c chore/npm-lockfile
+          install -m 0644 lockfile-artifact/package-lock.json package-lock.json
+          git add package-lock.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore: commit reproducible npm dependency lockfile"
+          git push origin HEAD:chore/npm-lockfile
