@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import {
   createServer,
   type IncomingMessage,
@@ -103,7 +104,7 @@ async function readRequestBody(
   incoming: IncomingMessage,
   method: string,
   maxBodyBytes: number,
-): Promise<Uint8Array | undefined> {
+): Promise<ArrayBuffer | undefined> {
   const declaredLength = declaredContentLength(incoming);
   const hasTransferEncoding = incoming.headers["transfer-encoding"] !== undefined;
 
@@ -142,7 +143,7 @@ async function readRequestBody(
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return body;
+  return body.buffer;
 }
 
 async function toFetchRequest(
