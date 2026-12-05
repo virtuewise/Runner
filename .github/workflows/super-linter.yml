@@ -40,5 +40,6 @@ jobs:
           VALIDATE_SQLFLUFF: true
           SQLFLUFF_CONFIG_FILE: .sqlfluff
           VALIDATE_PYTHON_BLACK: false
+          VALIDATE_GIT_COMMITLINT: false
           SAVE_SUPER_LINTER_SUMMARY: true
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
