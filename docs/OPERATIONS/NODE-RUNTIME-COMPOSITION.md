@@ -11,12 +11,25 @@ This removes host-side wiring drift: all three API groups use the same issuer/au
 ## Host composition
 
 ```ts
-import { Pool } from "pg";
 import { createRunnerNodeServer } from "../../src/server/runner-node-runtime.ts";
+import {
+  createPostgresReadinessProbe,
+  createRunnerPostgresPool,
+} from "../../src/server/postgres-pool.ts";
 import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
 import { createProductionRepositories } from "./repositories.ts";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const onPostgresError = (error: Error) => {
+  logger.error({ error }, "RUNNER PostgreSQL pool error");
+};
+const pool = createRunnerPostgresPool({
+  connectionString: process.env.DATABASE_URL!,
+  ssl: process.env.DATABASE_SSL === undefined
+    ? undefined
+    : process.env.DATABASE_SSL === "true",
+  caCertificate: process.env.DATABASE_CA_PEM || undefined,
+  onError: onPostgresError,
+});
 const repositories = createProductionRepositories(pool);
 const server = createRunnerNodeServer(
   {
@@ -28,6 +41,7 @@ const server = createRunnerNodeServer(
     mission: repositories.missionApi,
     operations: repositories.operationsApi,
     custody: repositories.custodyApi,
+    readinessCheck: createPostgresReadinessProbe(pool, onPostgresError),
   },
   {
     publicOrigin: process.env.PUBLIC_ORIGIN!,
@@ -48,7 +62,7 @@ The example shows the composition contract only. `createTrustedAccessTokenVerifi
 - The injected verifier must validate the JWT signature using a fixed allowed algorithm and trusted issuer keys.
 - The shared authenticator validates issuer, audience, subject, expiry, not-before and the RUNNER role allowlist.
 - Client-supplied actor IDs and role fields are ignored; the authenticated principal is derived only from verified claims.
-- The public health endpoint does not require an access token and reveals no dependency or secret details.
+- The public `/health` liveness endpoint does not require an access token. The `/ready` endpoint returns only ready/not-ready status and fails closed when no readiness probe is configured.
 
 ## Still required before production
 
