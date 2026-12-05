@@ -8,7 +8,10 @@ export interface OutboxStore {
   scheduleRetry(input: { id: string; availableAt: string; errorCode: string }): Promise<void>;
   moveToDeadLetter(input: { id: string; failedAt: string; errorCode: string }): Promise<void>;
 }
-export interface OutboxPublisher { publish(message: OutboxMessage): Promise<void>; }
+export interface OutboxPublisher {
+  /** Delivery is at-least-once; implementations must deduplicate using message.id. */
+  publish(message: OutboxMessage): Promise<void>;
+}
 export interface OutboxPolicy {
   readonly batchSize: number; readonly leaseSeconds: number; readonly maxAttempts: number;
   readonly baseBackoffSeconds: number; readonly maxBackoffSeconds: number;
@@ -16,16 +19,21 @@ export interface OutboxPolicy {
 export interface OutboxBatchResult {
   readonly claimed: number; readonly published: number; readonly retried: number; readonly deadLettered: number;
 }
+export function validateOutboxPolicy(policy: OutboxPolicy): void {
+  if (!Number.isSafeInteger(policy.batchSize) || policy.batchSize < 1 || policy.batchSize > 500 ||
+      !Number.isSafeInteger(policy.leaseSeconds) || policy.leaseSeconds < 5 ||
+      !Number.isSafeInteger(policy.maxAttempts) || policy.maxAttempts < 1 ||
+      !Number.isSafeInteger(policy.baseBackoffSeconds) || policy.baseBackoffSeconds < 1 ||
+      !Number.isSafeInteger(policy.maxBackoffSeconds) || policy.maxBackoffSeconds < policy.baseBackoffSeconds)
+    throw new Error("Invalid outbox worker policy");
+}
+
 export async function processOutboxBatch(input: {
   store: OutboxStore; publisher: OutboxPublisher; policy: OutboxPolicy; now: string;
 }): Promise<OutboxBatchResult> {
   const now = Date.parse(input.now), p = input.policy;
-  if (!Number.isFinite(now) || !Number.isSafeInteger(p.batchSize) || p.batchSize < 1 || p.batchSize > 500 ||
-      !Number.isSafeInteger(p.leaseSeconds) || p.leaseSeconds < 5 ||
-      !Number.isSafeInteger(p.maxAttempts) || p.maxAttempts < 1 ||
-      !Number.isSafeInteger(p.baseBackoffSeconds) || p.baseBackoffSeconds < 1 ||
-      !Number.isSafeInteger(p.maxBackoffSeconds) || p.maxBackoffSeconds < p.baseBackoffSeconds)
-    throw new Error("Invalid outbox worker policy");
+  if (!Number.isFinite(now)) throw new Error("Invalid outbox worker timestamp");
+  validateOutboxPolicy(p);
   const messages = await input.store.claimBatch({ now: input.now, limit: p.batchSize, leaseSeconds: p.leaseSeconds });
   let published = 0, retried = 0, deadLettered = 0;
   for (const message of messages) {
