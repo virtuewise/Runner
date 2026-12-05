@@ -20,9 +20,14 @@ export interface NodeHttpAdapterOptions {
 export type FetchRequestHandler = (request: Request) => Promise<Response>;
 
 class AdapterFault extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
     super(code);
     this.name = "AdapterFault";
+    this.status = status;
+    this.code = code;
   }
 }
 
