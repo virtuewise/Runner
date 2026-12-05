@@ -84,8 +84,7 @@ function requestHeaders(incoming: IncomingMessage, origin: URL): Headers {
     }
   }
 
-  // Never let an untrusted Host header override the configured public origin.
-  headers.set("host", origin.host);
+  // Host is intentionally omitted; Request.url carries the configured public origin.
   return headers;
 }
 
@@ -215,7 +214,7 @@ async function writeFetchResponse(
   if (response.statusText) outgoing.statusMessage = response.statusText;
 
   response.headers.forEach((value, name) => {
-    if (name !== "set-cookie") outgoing.setHeader(name, value);
+    if (name !== "set-cookie" && !HOP_BY_HOP_HEADERS.has(name.toLowerCase())) outgoing.setHeader(name, value);
   });
 
   const getSetCookie = (response.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -225,6 +224,9 @@ async function writeFetchResponse(
   }
 
   if (requestMethod === "HEAD" || response.body === null) {
+    if (requestMethod === "HEAD" && response.body !== null) {
+      await response.body.cancel().catch(() => undefined);
+    }
     outgoing.end();
     return;
   }
