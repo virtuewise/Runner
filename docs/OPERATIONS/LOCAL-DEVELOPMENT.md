@@ -18,7 +18,8 @@ docker compose up -d postgres
 docker compose ps
 ```
 
-The database listens only on the local loopback interface. The named volume preserves the development database across container restarts.
+The database listens only on the local loopback interface. The named volume
+preserves the development database across container restarts.
 
 ## Install and validate
 
@@ -28,9 +29,15 @@ npm test
 npm run typecheck
 ```
 
-Node.js loads the optional `.env` file for the test command. The PostgreSQL integration test requires `DATABASE_URL`; it fails rather than silently skipping when the database is unavailable.
+Node.js loads the optional `.env` file for the test command. The PostgreSQL
+integration test requires `DATABASE_URL`; it fails rather than silently
+skipping when the database is unavailable.
 
-The integration test accepts only the local `runner_dev` or CI `runner_test` database. It creates a uniquely named `runner_integration_*` database, applies every migration, exercises dispatch, custody, evidence, incident and outbox behavior, then drops the temporary database. The configured base database is not used as the test schema and is not wiped.
+The integration test accepts only the local `runner_dev` or CI `runner_test`
+database. It creates a uniquely named `runner_integration_*` database, applies
+every migration, exercises dispatch, custody, evidence, incident and outbox
+behavior, then drops the temporary database. The configured base database is
+not used as the test schema and is not wiped.
 
 ## Database lifecycle
 
@@ -40,15 +47,24 @@ docker compose down
 ```
 
 - `docker compose down` stops the service and keeps the named data volume.
-- `docker compose down -v` also deletes the local database volume. Use it only when you intentionally want to reset local data.
-- If port 5432 is already occupied, change `POSTGRES_PORT` in `.env` and update the port in `DATABASE_URL` to match.
+- `docker compose down -v` also deletes the local database volume. Use it only
+  when you intentionally want to reset local data.
+- If port 5432 is occupied, change `POSTGRES_PORT` in `.env` and update the
+  port in `DATABASE_URL` to match.
 
-The development password in `.env.example` is a local convenience, not a production secret. Never reuse it outside a private development machine or commit `.env`.
+The development password in `.env.example` is a local convenience, not a
+production secret. Never reuse it outside a private development machine or
+commit `.env`.
 
 ## CI parity
 
-The Mission Engine workflow starts an ephemeral PostgreSQL 18.7 service, waits for its health check, validates the Compose definition and runs the same full test suite with a dedicated `runner_test` base database. CI does not depend on a paid database service or a persistent external environment.
+The Mission Engine workflow starts an ephemeral PostgreSQL 18.7 service, waits
+for its health check, validates the Compose definition and runs the same full
+test suite with a dedicated `runner_test` base database. CI does not depend on
+a paid database service or a persistent external environment.
 
 ## Production boundary
 
-This setup is only for local development and CI. Production PostgreSQL hosting, private networking, managed secrets, backup policy, point-in-time recovery, monitoring and restore exercises remain separate go-live decisions.
+This setup is only for local development and CI. Production PostgreSQL hosting,
+private networking, managed secrets, backup policy, point-in-time recovery,
+monitoring and restore exercises remain separate go-live decisions.
