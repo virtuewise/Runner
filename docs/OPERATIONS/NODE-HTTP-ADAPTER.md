@@ -8,6 +8,8 @@ RUNNER's API handlers use the Fetch `Request`/`Response` contract. The Node HTTP
 
 ## Example
 
+For a complete host composition that shares one verified authenticator across mission, operations and custody handlers, see the [Node runtime composition guide](NODE-RUNTIME-COMPOSITION.md).
+
 ```ts
 import { createNodeHttpServer } from "../../src/server/node-http-adapter.ts";
 import { createRunnerApiRouter } from "../../src/api/http-router.ts";
