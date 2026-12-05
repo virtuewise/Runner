@@ -98,4 +98,6 @@ All provider and authorization factories in this example are host implementation
 
 ## Still not production-ready
 
-This factory does not run migrations, provision PostgreSQL, implement an identity provider, implement the custody authorization adapter, configure pricing or screening providers, deploy background workers, or provide a notification service. Production still requires migration orchestration, private networking, secrets, TLS, backups/restore, metrics/alerts, rate limiting, provider timeouts and operational signoff.
+This factory does not run migrations, provision PostgreSQL, implement an identity provider, or implement the custody authorization adapter. It also does not configure pricing or screening providers, deploy background workers, or provide a notification service.
+
+Production still requires migration orchestration, private networking, secrets, TLS, backups/restore, metrics/alerts, rate limiting, provider timeouts and operational signoff.
