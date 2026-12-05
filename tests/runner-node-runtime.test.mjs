@@ -133,3 +133,23 @@ test("Node runtime composition rejects claims outside the configured issuer and 
     assert.equal(response.status, 401);
   });
 });
+
+test("Node runtime exposes non-sensitive readiness status", async () => {
+  await withServer(runtimeDependencies({
+    readinessCheck: async () => true,
+  }), async baseUrl => {
+    const ready = await fetch(`${baseUrl}/ready`);
+    assert.equal(ready.status, 200);
+    assert.deepEqual(await ready.json(), { status: "ready" });
+  });
+
+  await withServer(runtimeDependencies({
+    readinessCheck: async () => {
+      throw new Error("private database connection details");
+    },
+  }), async baseUrl => {
+    const unavailable = await fetch(`${baseUrl}/ready`);
+    assert.equal(unavailable.status, 503);
+    assert.deepEqual(await unavailable.json(), { status: "not_ready" });
+  });
+});
