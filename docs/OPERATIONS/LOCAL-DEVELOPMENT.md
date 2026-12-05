@@ -19,7 +19,9 @@ docker compose ps
 ```
 
 The database listens only on the local loopback interface. The named volume
-preserves the development database across container restarts.
+preserves the development database across container restarts. `DATABASE_SSL=false` is
+valid only for this loopback development database; remote PostgreSQL connections
+must use verified TLS.
 
 ## Install and validate
 
@@ -54,7 +56,8 @@ docker compose down
 
 The development password in `.env.example` is a local convenience, not a
 production secret. Never reuse it outside a private development machine or
-commit `.env`.
+commit `.env`. Set `DATABASE_CA_PEM` only when a remote database requires a
+private trusted CA certificate.
 
 ## CI parity
 
