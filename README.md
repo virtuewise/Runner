@@ -17,23 +17,27 @@ Read the [documentation lifecycle](docs/README.md), [product vision](docs/PRODUC
 - Node.js 24 (see `.nvmrc`)
 - npm
 - Git
-- PostgreSQL only for database integration work
+- Docker Engine with Docker Compose v2
 
 ## Quickstart
 
 ```bash
 git clone https://github.com/virtuewise/Runner.git
 cd Runner
-npm install
+cp .env.example .env
+docker compose up -d postgres
+npm ci
 npm test
 npm run typecheck
 ```
+
+The test suite includes PostgreSQL integration coverage. It creates and drops a temporary database inside the local development database, so it needs the local PostgreSQL service running. See [local development](docs/OPERATIONS/LOCAL-DEVELOPMENT.md) for details.
 
 Use the scripts in package.json to start Expo. Native builds and device testing remain required before app release.
 
 ## Environment
 
-Copy .env.example to .env. API dependencies are injected; identity and provider variables are placeholders, not configured services. Never commit secrets.
+Copy .env.example to .env. The Compose database password is a local-only development credential; replace it if the machine is shared. API dependencies are injected; identity and provider variables are placeholders, not configured services. Never commit .env or real credentials.
 
 ## Repository map
 
@@ -41,7 +45,7 @@ Copy .env.example to .env. API dependencies are injected; identity and provider 
 - src/domain/mission/ — domain, pricing, relay and persistence
 - src/api/ — framework-neutral API handlers
 - database/migrations/ — PostgreSQL schema
-- tests/ — automated tests
+- tests/ — automated unit and PostgreSQL integration tests
 - docs/ — product, architecture, security, quality and operations
 
 Read CONTRIBUTING.md. Material decisions belong in docs/adr/; complex plans in docs/rfcs/.
