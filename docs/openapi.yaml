@@ -443,39 +443,11 @@ components:
         evidenceRefs:
           type: array
           maxItems: 20
-          items: { type: string, minLength: 1, maxLength: 128, pattern: '^[^\\s]+      type: object
-      additionalProperties: false
-      required: [availableFrom, availableUntil, status]
-      properties:
-        availableFrom: { type: string, format: date-time }
-        availableUntil: { type: string, format: date-time }
-        status: { type: string, enum: [available, unavailable] }
-    RunnerOfferDecision:
-      type: object
-      additionalProperties: false
-      required: [offerId, decision]
-      properties:
-        offerId: { type: string, format: uuid }
-        decision: { type: string, enum: [accept, decline] }
-    ApiError:
-      type: object
-      required: [error]
-      properties:
-        error:
-          type: object
-          required: [code, message, requestId]
-          properties:
-            code: { type: string }
-            message: { type: string }
-            requestId: { type: string }
-  responses:
-    ApiError:
-      description: Structured API error
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ApiError'
- }
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            pattern: '^[^\s]+$'
     IncidentTransition:
       type: object
       additionalProperties: false
