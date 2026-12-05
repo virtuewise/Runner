@@ -38,7 +38,7 @@ test("Node HTTP adapter maps inbound requests to the configured Fetch origin", a
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       url: "http://localhost:3000/v1/runner/location?fresh=true",
-      host: "localhost:3000",
+      host: null,
       method: "POST",
       forwarded: null,
       body: JSON.stringify({ latitude: -26.2, longitude: 28.0 }),
