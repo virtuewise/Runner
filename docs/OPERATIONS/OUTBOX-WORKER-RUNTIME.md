@@ -15,8 +15,7 @@ import { createNotificationPublisher } from "./notification-provider.ts";
 const worker = startRunnerOutboxWorker({
   pool,
   publisher: createNotificationPublisher(),
-  onError: (error) =>
-    logger.error({ error }, "RUNNER outbox worker failed"),
+  onError: (error) => logger.error({ error }, "RUNNER outbox worker failed"),
   onBatch: (result) => metrics.recordOutboxBatch(result),
 });
 
