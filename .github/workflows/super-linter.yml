@@ -32,12 +32,10 @@ jobs:
           VALIDATE_ALL_CODEBASE: false
           DEFAULT_BRANCH: "main"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VALIDATE_TYPESCRIPT_ES: true
           VALIDATE_TYPESCRIPT_PRETTIER: false
           VALIDATE_BIOME_FORMAT: false
           VALIDATE_BIOME_LINT: false
           VALIDATE_JSCPD: false
-          VALIDATE_SQLFLUFF: true
           SQLFLUFF_CONFIG_FILE: .sqlfluff
           VALIDATE_PYTHON_BLACK: false
           VALIDATE_GIT_COMMITLINT: false
