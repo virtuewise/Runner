@@ -18,7 +18,10 @@ const server = createNodeHttpServer(router, {
   maxBodyBytes: 1_048_576,
 });
 
-server.listen(Number(process.env.PORT ?? 3000), process.env.BIND_HOST ?? "127.0.0.1");
+server.listen(
+  Number(process.env.PORT ?? 3000),
+  process.env.BIND_HOST ?? "127.0.0.1",
+);
 ```
 
 The example's `dependencies` must be composed by the host with a verified identity provider, PostgreSQL repositories, pricing and screening providers, and operations/custody handlers. Never derive an authenticated principal from a request body or client-supplied account identifier.
