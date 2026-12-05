@@ -122,16 +122,19 @@ async function readRequestBody(
 
   const chunks: Buffer[] = [];
   let totalBytes = 0;
+  let exceededLimit = false;
   for await (const chunk of incoming) {
+    if (exceededLimit) continue;
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     totalBytes += bytes.byteLength;
     if (totalBytes > maxBodyBytes) {
-      incoming.resume();
-      throw new AdapterFault(413, "PAYLOAD_TOO_LARGE");
+      exceededLimit = true;
+      chunks.length = 0;
+      continue;
     }
     chunks.push(bytes);
   }
-
+  if (exceededLimit) throw new AdapterFault(413, "PAYLOAD_TOO_LARGE");
   if (totalBytes === 0) return undefined;
   const body = new Uint8Array(totalBytes);
   let offset = 0;
@@ -160,7 +163,7 @@ async function toFetchRequest(
   } catch {
     throw new AdapterFault(400, "INVALID_REQUEST_TARGET");
   }
-  if (url.origin !== origin.origin) throw new AdapterFault(400, "INVALID_REQUEST_TARGET");
+  if (url.origin !== origin.origin || url.hash) throw new AdapterFault(400, "INVALID_REQUEST_TARGET");
 
   const controller = new AbortController();
   incoming.once("aborted", () => controller.abort());
