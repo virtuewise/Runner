@@ -35,5 +35,8 @@ jobs:
         uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
       - name: Lint OpenAPI
         run: npx --yes @redocly/cli@1.34.5 lint docs/openapi.yaml
