@@ -37,6 +37,7 @@ function runtimePool() {
 
 test("PostgreSQL runtime composes repositories, shared auth, readiness and graceful shutdown", async () => {
   const pool = runtimePool();
+  const errors = [];
   const runtime = createRunnerPostgresRuntime({
     pool,
     accessTokenVerifier: {
@@ -68,7 +69,7 @@ test("PostgreSQL runtime composes repositories, shared auth, readiness and grace
     outboxPollIntervalMs: 5,
     now: () => new Date(2_000_000).toISOString(),
     createId: () => "runtime-request-id",
-    onError: error => { throw error; },
+    onError: error => errors.push(error),
   }, {
     publicOrigin: "http://localhost:3000",
   });
@@ -103,5 +104,6 @@ test("PostgreSQL runtime composes repositories, shared auth, readiness and grace
 
   await runtime.close();
   assert.equal(pool.wasEnded(), true);
+  assert.deepEqual(errors, []);
   await runtime.close();
 });
