@@ -5,11 +5,11 @@ Documentation is part of the engineering system. Each artifact must state status
 ## Lifecycle
 
 | Phase | Required artifacts | Exit evidence |
-|---|---|---|
+| --- | --- | --- |
 | Discovery | Vision, personas, competitive research, PRD, KPIs, UX research | Validated problem and measurable outcomes |
 | Architecture | C4 views, ADRs, data model, API contracts, threat model | Reviewed boundaries and recorded decisions |
 | Implementation | RFCs, code, tests, developer docs, migrations | CI green and review approved |
-| Verification | Test plan, integration/E2E, performance, UAT | Acceptance criteria and defects dispositioned |
+| Verification | Test plan, integration and end-to-end tests, performance, UAT | Acceptance criteria and defects dispositioned |
 | Operations | CI/CD, IaC, observability, runbooks, DR | Operational readiness and rollback evidence |
 | Release | Changelog, user guides, API portal, go-live checklist | Named sign-offs and monitored rollout |
 
@@ -21,7 +21,6 @@ Proposed · Accepted · In progress · Implemented · Verified · Operational ·
 
 - Engineering governance: ENGINEERING-STANDARDS.md
 - Security: SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md
-
 - Product: PRODUCT/VISION.md, PRODUCT/PRD.md, PRODUCT/COMPETITIVE-RESEARCH.md, PRODUCT/METRICS-TELEMETRY.md, PRODUCT/UX-ACCESSIBILITY.md
 - Architecture: ARCHITECTURE.md, adr/, DATA-MODEL.md, API-CONTRACT.md, SECURITY-PRIVACY.md
 - Quality: QUALITY/TEST-STRATEGY.md, QUALITY/PERFORMANCE.md, QUALITY/UAT.md
