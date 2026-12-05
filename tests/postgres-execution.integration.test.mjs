@@ -17,13 +17,34 @@ import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHol
 import { createPostgresIncidentRepository } from "../src/domain/mission/postgres-incident-repository.ts";
 import { PostgresCustodyEvidenceQueries } from "../src/domain/mission/postgres-custody-evidence-queries.ts";
 
-const databaseUrl=process.env.DATABASE_URL;
-test("PostgreSQL execution integration: migrations, concurrent dispatch, offer lifecycle, custody and outbox",
-  {skip:!databaseUrl},async(t)=>{
-    const {Pool}=await import("pg");
-    const pool=new Pool({connectionString:databaseUrl,max:12});
-    const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
-    try {
+const databaseUrl = process.env.DATABASE_URL;
+test("PostgreSQL execution integration: migrations, concurrent dispatch, offer lifecycle, custody and outbox", async () => {
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL is required; start the local PostgreSQL service or use the CI PostgreSQL service.");
+  }
+
+  const adminUrl = new URL(databaseUrl);
+  const baseDatabase = decodeURIComponent(adminUrl.pathname.slice(1));
+  if (!["runner_dev", "runner_test"].includes(baseDatabase)) {
+    throw new Error("DATABASE_URL must target runner_dev or runner_test; integration tests create and drop an isolated database.");
+  }
+  if (!["localhost", "127.0.0.1", "::1", "[::1]", "postgres"].includes(adminUrl.hostname)) {
+    throw new Error("PostgreSQL integration tests are restricted to local or CI service hosts.");
+  }
+
+  const { Pool } = await import("pg");
+  const adminPool = new Pool({ connectionString: databaseUrl, max: 1 });
+  const isolatedDatabase = `runner_integration_${randomUUID().replaceAll("-", "")}`;
+  let pool;
+  let databaseCreated = false;
+
+  try {
+    await adminPool.query(`create database "${isolatedDatabase}"`);
+    databaseCreated = true;
+    const isolatedUrl = new URL(databaseUrl);
+    isolatedUrl.pathname = `/${isolatedDatabase}`;
+    pool = new Pool({ connectionString: isolatedUrl.toString(), max: 12 });
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
       for(const file of ["202611250001_mission_persistence.sql","202611260001_dispatch_custody.sql","202611260002_execution_infrastructure.sql","202611260003_live_network_ingestion.sql","202611260004_incident_management.sql","202612040001_custody_evidence_integrity.sql"])
         await pool.query(await readFile(resolve(root,"database/migrations",file),"utf8"));
 
@@ -306,5 +327,11 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       assert.deepEqual(safetyHoldReplay,{ok:true,replayed:true});
       const heldMission=await pool.query("select status from public.missions where id=$1",[mission]);
       assert.equal(heldMission.rows[0].status,"safety_hold");
-    } finally { await pool.end(); }
-  });
+  } finally {
+    if (pool) await pool.end();
+    if (databaseCreated) {
+      await adminPool.query(`drop database "${isolatedDatabase}" with (force)`);
+    }
+    await adminPool.end();
+  }
+});
