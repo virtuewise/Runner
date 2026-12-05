@@ -57,12 +57,12 @@ interface RuntimePgPool {
 function adaptPool(pool: Pool): RuntimePgPool {
   return {
     query: <Row = Record<string, unknown>>(sql: string, values?: readonly unknown[]) =>
-      pool.query(sql, values === undefined ? undefined : [...values]) as unknown as Promise<PgQueryResult<Row>>,
+      pool.query(sql, values === undefined ? undefined : [...values]) as unknown as unknown as Promise<PgQueryResult<Row>>,
     connect: async () => {
       const client = await pool.connect();
       return {
         query: <Row = Record<string, unknown>>(sql: string, values?: readonly unknown[]) =>
-          client.query(sql, values === undefined ? undefined : [...values]) as Promise<PgQueryResult<Row>>,
+          client.query(sql, values === undefined ? undefined : [...values]) as unknown as Promise<PgQueryResult<Row>>,
         release: () => client.release(),
       };
     },
