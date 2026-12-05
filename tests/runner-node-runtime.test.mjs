@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createRunnerNodeServer } from "../src/server/runner-node-runtime.ts";
+
+const ACCESS_TOKEN = "runner-test-token-12345678901234567890";
+
+function runtimeDependencies(overrides = {}) {
+  return {
+    accessTokenVerifier: {
+      async verify() {
+        return {
+          sub: "runner-1",
+          iss: "https://identity.runner.test",
+          aud: "runner-api",
+          exp: 3_000,
+          role: "runner",
+        };
+      },
+    },
+    bearerAuthentication: {
+      issuer: "https://identity.runner.test",
+      audience: "runner-api",
+      nowSeconds: () => 2_000,
+    },
+    mission: {
+      repository: {},
+      pricingPolicy: () => ({}),
+      estimateDistanceMetres: async () => 1_000,
+      screenManifest: async () => true,
+      pricingServiceActorId: "pricing-service",
+    },
+    operations: {
+      executionRepository: {},
+      availabilityRepository: {
+        async getLocationSharing() { return false; },
+      },
+      incidentRepository: {},
+      queries: {
+        async getRunnerAvailability() { return null; },
+        async getRunnerOfferInbox() { return []; },
+        async getMissionTracking() { return null; },
+        async getDispatcherQueue() { return []; },
+        async getIncidentQueue() { return []; },
+      },
+    },
+    custody: {
+      authorization: { async authorizeIssue() { return null; } },
+      repository: {},
+      crypto: {},
+    },
+    now: () => new Date(2_000_000).toISOString(),
+    createId: () => "test-request-id",
+    ...overrides,
+  };
+}
+
+async function withServer(dependencies, run) {
+  const server = createRunnerNodeServer(dependencies, {
+    publicOrigin: "http://localhost:3000",
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    const closed = new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+    });
+    server.closeAllConnections();
+    await closed;
+  }
+}
+
+test("Node runtime composition exposes health without requiring an identity token", async () => {
+  let verificationCalls = 0;
+  const dependencies = runtimeDependencies({
+    accessTokenVerifier: {
+      async verify() {
+        verificationCalls += 1;
+        throw new Error("should not be called for health");
+      },
+    },
+  });
+  await withServer(dependencies, async baseUrl => {
+    const response = await fetch(`${baseUrl}/health`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      data: { status: "ok" },
+      requestId: "test-request-id",
+    });
+    assert.equal(verificationCalls, 0);
+  });
+});
+
+test("Node runtime composition applies one verified bearer authenticator to operations routes", async () => {
+  await withServer(runtimeDependencies(), async baseUrl => {
+    const anonymous = await fetch(`${baseUrl}/v1/runner/location-sharing`);
+    assert.equal(anonymous.status, 401);
+    assert.deepEqual(await anonymous.json(), { error: "UNAUTHENTICATED" });
+
+    const authenticated = await fetch(`${baseUrl}/v1/runner/location-sharing`, {
+      headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+    });
+    assert.equal(authenticated.status, 200);
+    assert.deepEqual(await authenticated.json(), {
+      purpose: "active_mission",
+      enabled: false,
+    });
+  });
+});
+
+test("Node runtime composition rejects claims outside the configured issuer and audience", async () => {
+  const dependencies = runtimeDependencies({
+    accessTokenVerifier: {
+      async verify() {
+        return {
+          sub: "runner-1",
+          iss: "https://attacker.invalid",
+          aud: "other-api",
+          exp: 3_000,
+          role: "runner",
+        };
+      },
+    },
+  });
+  await withServer(dependencies, async baseUrl => {
+    const response = await fetch(`${baseUrl}/v1/runner/location-sharing`, {
+      headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+    });
+    assert.equal(response.status, 401);
+  });
+});
