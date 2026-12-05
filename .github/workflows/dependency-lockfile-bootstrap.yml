@@ -21,7 +21,6 @@ jobs:
         uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
       - name: Generate lockfile from the committed manifest
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Verify lockfile with clean installation
