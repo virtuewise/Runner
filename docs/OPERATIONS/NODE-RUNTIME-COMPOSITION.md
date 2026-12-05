@@ -24,9 +24,10 @@ const onPostgresError = (error: Error) => {
 };
 const pool = createRunnerPostgresPool({
   connectionString: process.env.DATABASE_URL!,
-  ssl: process.env.DATABASE_SSL === undefined
-    ? undefined
-    : process.env.DATABASE_SSL === "true",
+  ssl:
+    process.env.DATABASE_SSL === undefined
+      ? undefined
+      : process.env.DATABASE_SSL === "true",
   caCertificate: process.env.DATABASE_CA_PEM || undefined,
   onError: onPostgresError,
 });
