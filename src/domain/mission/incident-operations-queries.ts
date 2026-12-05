@@ -24,7 +24,7 @@ export interface IncidentTimelineEntry {
 }
 interface IncidentRow {
   id:string;mission_id:string;leg_id:string|null;reporter_id:string;reporter_role:Incident["reporterRole"];
-  category:Incident["category"];severity:Incident["severity];status:Incident["status"];
+  category:Incident["category"];severity:Incident["severity"];status:Incident["status"];
   title:string;description:string;evidence_refs:string[];assigned_operator_id:string|null;
   resolution_code:string|null;resolution_note:string|null;created_at:Date|string;updated_at:Date|string;
   resolved_at:Date|string|null;version:number;
