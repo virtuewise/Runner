@@ -57,7 +57,7 @@ interface RuntimePgPool {
 function adaptPool(pool: Pool): RuntimePgPool {
   return {
     query: <Row = Record<string, unknown>>(sql: string, values?: readonly unknown[]) =>
-      pool.query(sql, values === undefined ? undefined : [...values]) as Promise<PgQueryResult<Row>>,
+      pool.query(sql, values === undefined ? undefined : [...values]) as unknown as Promise<PgQueryResult<Row>>,
     connect: async () => {
       const client = await pool.connect();
       return {
@@ -161,11 +161,13 @@ export function createRunnerPostgresRuntime(
   const outboxWorker = startOutboxWorker({
     store: repositories.outbox,
     publisher: dependencies.outboxPublisher,
-    policy: dependencies.outboxPolicy,
-    pollIntervalMs: dependencies.outboxPollIntervalMs,
     now,
     onError: dependencies.onError,
-    onBatch: dependencies.onBatch,
+    ...(dependencies.outboxPolicy === undefined ? {} : { policy: dependencies.outboxPolicy }),
+    ...(dependencies.outboxPollIntervalMs === undefined
+      ? {}
+      : { pollIntervalMs: dependencies.outboxPollIntervalMs }),
+    ...(dependencies.onBatch === undefined ? {} : { onBatch: dependencies.onBatch }),
   });
 
   let closePromise: Promise<void> | undefined;
