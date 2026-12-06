@@ -26,3 +26,15 @@ if (!connectionString) {
     applicationName: "runner-migrations",
     onError: error => console.error("PostgreSQL migration pool error:", error.message),
   });
+
+  try {
+    const result = await runRunnerMigrations(pool, migrations);
+    console.info("Database migrations complete: " + result.applied.length + " applied, " + result.skipped.length + " already current.");
+    for (const name of result.applied) console.info("Applied " + name);
+  } catch {
+    console.error("Database migration failed. No migration is marked successful unless its SQL transaction committed.");
+    process.exitCode = 1;
+  } finally {
+    await pool.end();
+  }
+}
