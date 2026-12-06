@@ -14,7 +14,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env --experimental-strip-types --test tests/*.test.mjs",
-    "doctor": "npx --yes expo-doctor@1.21.9"
+    "doctor": "npx --yes expo-doctor@1.21.9",
+    "db:migrate": "node --env-file-if-exists=.env --experimental-strip-types scripts/migrate.mjs"
   },
   "dependencies": {
     "expo": "~58.1.1",
