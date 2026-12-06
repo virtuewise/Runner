@@ -62,6 +62,17 @@ server.listen(
 
 The example shows the composition contract. `createPostgresCustodyAuthorization` is provided here: it resolves the requester, assigned Runner and consecutive relay-leg participants from PostgreSQL. `createTrustedAccessTokenVerifier`, `createProductionRepositories` and `logger` remain host implementations. Never replace the verifier with a decoder that trusts unsigned JWT claims.
 
+## Custody authorization
+
+The PostgreSQL custody authorization adapter derives both handover participants from persisted mission ownership and leg assignments:
+
+- Pickup: the authenticated requester releases to the Runner assigned to the first leg.
+- Relay: the authenticated Runner on one assigned leg releases to the different Runner assigned to the immediately following leg.
+- Final delivery: the authenticated Runner assigned to the final leg releases to the mission requester.
+- Missing assignments, non-consecutive relay legs, mismatched principals, and terminal or held missions fail closed.
+
+The recipient is never accepted from the request body. The adapter reads the authoritative recipient from PostgreSQL before the custody challenge is created.
+
 ## Authentication contract
 
 - The injected verifier must validate the JWT signature using a fixed allowed algorithm and trusted issuer keys.
