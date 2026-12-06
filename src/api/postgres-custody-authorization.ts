@@ -1,5 +1,3 @@
-import type { CustodyChallenge } from "../domain/mission/custody.ts";
-import type { OperationsPrincipal } from "../domain/mission/network-operations-queries.ts";
 import type { AuthorizedCustodyIssue, CustodyAuthorization } from "./custody-handlers.ts";
 
 interface CustodyAuthorizationRow {
