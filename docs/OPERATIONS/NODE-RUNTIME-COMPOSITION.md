@@ -17,8 +17,13 @@ import {
   createRunnerPostgresPool,
 } from "../../src/server/postgres-pool.ts";
 import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
-import { createPostgresCustodyAuthorization } from "../../src/api/postgres-custody-authorization.ts";
-import { createProductionRepositories } from "./repositories.ts";
+import { createRunnerPostgresComposition } from "../../src/server/postgres-composition.ts";
+import {
+  pricingPolicy,
+  estimateDistanceMetres,
+  screenManifest,
+  pricingServiceActorId,
+} from "./mission-policies.ts";
 
 const onPostgresError = (error: Error) => {
   logger.error({ error }, "RUNNER PostgreSQL pool error");
@@ -49,10 +54,7 @@ const server = createRunnerNodeServer(
     },
     mission: repositories.missionApi,
     operations: repositories.operationsApi,
-    custody: {
-      ...repositories.custodyApi,
-      authorization: createPostgresCustodyAuthorization(pool),
-    },
+    custody: repositories.custodyApi,
     readinessCheck: createPostgresReadinessProbe(pool, onPostgresError),
   },
   {
