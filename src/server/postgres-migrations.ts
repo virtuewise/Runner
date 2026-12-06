@@ -64,13 +64,12 @@ export async function runRunnerMigrations(
   try {
     await client.query("SELECT pg_advisory_lock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
     locked = true;
-    await client.query(\`
-      CREATE TABLE IF NOT EXISTS public.runner_schema_migrations (
-        name text PRIMARY KEY,
-        checksum_sha256 char(64) NOT NULL CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'),
-        applied_at timestamptz NOT NULL DEFAULT now()
-      )
-    \`);
+    await client.query(
+      "CREATE TABLE IF NOT EXISTS public.runner_schema_migrations (" +
+      "name text PRIMARY KEY, " +
+      "checksum_sha256 char(64) NOT NULL CHECK (checksum_sha256 ~ '^[0-9a-f]{64}$'), " +
+      "applied_at timestamptz NOT NULL DEFAULT now())",
+    );
     const appliedRows = await client.query(
       "SELECT name, checksum_sha256 FROM public.runner_schema_migrations ORDER BY name",
     );
