@@ -13,7 +13,7 @@ The command loads sorted database/migrations/*.sql files and uses one PostgreSQL
 
 ## Safety guarantees
 
-- Acquires a PostgreSQL session advisory lock so concurrent deploy jobs cannot apply the same migration simultaneously.
+- Acquires a PostgreSQL session advisory lock with a non-blocking attempt. If another deploy owns the lock, the command fails immediately instead of waiting indefinitely.
 - Validates migration filenames and applies them in lexical timestamp order.
 - Creates public.runner_schema_migrations as the migration history.
 - Computes SHA-256 over each original migration file and stores the checksum with its applied record.
