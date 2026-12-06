@@ -32,7 +32,14 @@ const pool = createRunnerPostgresPool({
   caCertificate: process.env.DATABASE_CA_PEM || undefined,
   onError: onPostgresError,
 });
-const repositories = createProductionRepositories(pool);
+const repositories = createRunnerPostgresComposition(pool, {
+  mission: {
+    pricingPolicy,
+    estimateDistanceMetres,
+    screenManifest,
+    pricingServiceActorId,
+  },
+});
 const server = createRunnerNodeServer(
   {
     accessTokenVerifier: createTrustedAccessTokenVerifier(),
@@ -60,7 +67,7 @@ server.listen(
 );
 ```
 
-The example shows the composition contract. `createPostgresCustodyAuthorization` is provided here: it resolves the requester, assigned Runner and consecutive relay-leg participants from PostgreSQL. `createTrustedAccessTokenVerifier`, `createProductionRepositories` and `logger` remain host implementations. Never replace the verifier with a decoder that trusts unsigned JWT claims.
+The example uses the built-in PostgreSQL repository composition. `createTrustedAccessTokenVerifier`, the four mission policy providers and `logger` remain host implementations. Never replace the verifier with a decoder that trusts unsigned JWT claims.
 
 ## Custody authorization
 
@@ -83,7 +90,7 @@ The recipient is never accepted from the request body. The adapter reads the aut
 ## Still required before production
 
 - A supported identity provider and key-rotation/JWKS implementation.
-- Concrete PostgreSQL repositories, pool lifecycle, migration orchestration and readiness checks.
+- A configured identity verifier, pricing/distance/screening policies, pool lifecycle, migration orchestration and readiness checks.
 - Private custody object storage, key management and malware/content validation.
 - Pricing, distance, manifest-screening and notification provider implementations.
 - Rate limiting, TLS termination, private binding, background workers, metrics, alerts, backup/restore and operational runbooks.
