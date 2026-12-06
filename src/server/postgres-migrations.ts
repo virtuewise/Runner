@@ -62,6 +62,8 @@ export async function runRunnerMigrations(
   const client = await pool.connect();
   let locked = false;
   let primaryFailure: unknown;
+  let cleanupFailure: unknown;
+  let result: MigrationRunResult = { applied: [], skipped: [] };
   try {
     await client.query("SELECT pg_advisory_lock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
     locked = true;
@@ -114,17 +116,23 @@ export async function runRunnerMigrations(
         throw new MigrationError("Failed to apply migration: " + migration.name, migration.name);
       }
     }
-    return { applied, skipped };
+    result = { applied, skipped };
   } catch (error) {
     primaryFailure = error;
-    throw error;
-  } finally {
+  }
+  if (locked) {
     try {
-      if (locked) await client.query("SELECT pg_advisory_unlock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
-    } catch (unlockError) {
-      if (primaryFailure === undefined) throw unlockError;
-    } finally {
-      client.release();
+      await client.query("SELECT pg_advisory_unlock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
+    } catch (error) {
+      cleanupFailure = error;
     }
   }
+  try {
+    client.release();
+  } catch (error) {
+    cleanupFailure ??= error;
+  }
+  if (primaryFailure !== undefined) throw primaryFailure;
+  if (cleanupFailure !== undefined) throw cleanupFailure;
+  return result;
 }
