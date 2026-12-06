@@ -17,7 +17,9 @@ import {
   createRunnerPostgresPool,
 } from "../../src/server/postgres-pool.ts";
 import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
-import { createRunnerPostgresComposition } from "../../src/server/postgres-composition.ts";
+import {
+  createRunnerPostgresComposition,
+} from "../../src/server/postgres-composition.ts";
 import {
   pricingPolicy,
   estimateDistanceMetres,
