@@ -45,12 +45,13 @@ function validateMigrations(migrations: readonly RunnerSqlMigration[]): RunnerSq
   return [...migrations].sort((left, right) => left.name.localeCompare(right.name));
 }
 function migrationBody(sql: string): string {
-  const withoutBegin = sql.replace(/^\s*BEGIN\s*;\s*/im, "");
-  const withoutCommit = withoutBegin.replace(/\s*COMMIT\s*;\s*$/, "");
-  if (withoutCommit === sql) {
+  const beginStatements = sql.match(/^\s*BEGIN\s*;\s*$/gim) ?? [];
+  const commitStatements = sql.match(/^\s*COMMIT\s*;\s*$/gim) ?? [];
+  if (beginStatements.length !== 1 || commitStatements.length !== 1) {
     throw new MigrationError("Migration must have one outer BEGIN and COMMIT transaction wrapper");
   }
-  return withoutCommit.trim();
+  const withoutBegin = sql.replace(/^\s*BEGIN\s*;\s*/im, "");
+  return withoutBegin.replace(/\s*COMMIT\s*;\s*$/, "").trim();
 }
 /** Applies ordered SQL migrations under a session-level PostgreSQL advisory lock. */
 export async function runRunnerMigrations(
@@ -98,9 +99,10 @@ export async function runRunnerMigrations(
         skipped.push(migration.name);
         continue;
       }
+      const body = migrationBody(migration.sql);
       await client.query("BEGIN");
       try {
-        await client.query(migrationBody(migration.sql));
+        await client.query(body);
         await client.query(
           "INSERT INTO public.runner_schema_migrations (name, checksum_sha256) VALUES ($1, $2)",
           [migration.name, checksum],
