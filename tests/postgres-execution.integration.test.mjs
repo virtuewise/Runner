@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -16,6 +16,7 @@ import { createPostgresNetworkOperationsQueries } from "../src/domain/mission/ne
 import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHold } from "../src/domain/mission/incident-management.ts";
 import { createPostgresIncidentRepository } from "../src/domain/mission/postgres-incident-repository.ts";
 import { PostgresCustodyEvidenceQueries } from "../src/domain/mission/postgres-custody-evidence-queries.ts";
+import { runRunnerMigrations } from "../src/server/postgres-migrations.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 test("PostgreSQL execution integration: migrations, concurrent dispatch, offer lifecycle, custody and outbox", async () => {
@@ -45,8 +46,20 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     isolatedUrl.pathname = `/${isolatedDatabase}`;
     pool = new Pool({ connectionString: isolatedUrl.toString(), max: 12 });
     const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-    for(const file of ["202611250001_mission_persistence.sql","202611260001_dispatch_custody.sql","202611260002_execution_infrastructure.sql","202611260003_live_network_ingestion.sql","202611260004_incident_management.sql","202612040001_custody_evidence_integrity.sql"])
-      await pool.query(await readFile(resolve(root,"database/migrations",file),"utf8"));
+    const migrationDirectory = resolve(root, "database/migrations");
+    const migrationFiles = (await readdir(migrationDirectory))
+      .filter(file => file.endsWith(".sql"))
+      .sort();
+    const migrations = await Promise.all(migrationFiles.map(async name => ({
+      name,
+      sql: await readFile(resolve(migrationDirectory, name), "utf8"),
+    })));
+    const migrationRun = await runRunnerMigrations(pool, migrations);
+    assert.equal(migrationRun.applied.length, migrationFiles.length,
+      "the migration runner applies every checked-in migration to a clean PostgreSQL database");
+    const replayedMigrationRun = await runRunnerMigrations(pool, migrations);
+    assert.equal(replayedMigrationRun.skipped.length, migrationFiles.length,
+      "a second migration run verifies checksums and safely skips unchanged migrations");
 
     const requester=randomUUID(),dispatcher=randomUUID(),runner=randomUUID(),runnerTwo=randomUUID(),mission=randomUUID();
     const legOne=randomUUID(),legTwo=randomUUID();
