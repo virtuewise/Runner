@@ -16,11 +16,12 @@ const migrationB = {
 function checksum(sql) {
   return createHash("sha256").update(sql, "utf8").digest("hex");
 }
-function fakePool({ existing = [], failOn = null, lockAvailable = true } = {}) {
+function fakePool({ existing = [], failOn = null, lockAvailable = true, unlockFails = false } = {}) {
   const state = {
     history: new Map(existing.map(([name, hash]) => [name, hash])),
     calls: [],
     releases: 0,
+    releaseError: undefined,
     inTransaction: false,
   };
   const client = {
@@ -28,7 +29,10 @@ function fakePool({ existing = [], failOn = null, lockAvailable = true } = {}) {
       state.calls.push({ sql: sql.trim(), values });
       const normalized = sql.trim();
       if (normalized.startsWith("SELECT pg_try_advisory_lock")) return { rows: [{ locked: lockAvailable }] };
-      if (normalized.startsWith("SELECT pg_advisory_unlock")) return { rows: [] };
+      if (normalized.startsWith("SELECT pg_advisory_unlock")) {
+        if (unlockFails) throw new Error("simulated advisory unlock failure");
+        return { rows: [] };
+      }
       if (normalized.startsWith("CREATE TABLE IF NOT EXISTS")) return { rows: [] };
       if (normalized.startsWith("SELECT name, checksum_sha256")) {
         return { rows: [...state.history].map(([name, checksum_sha256]) => ({ name, checksum_sha256 })) };
@@ -43,7 +47,7 @@ function fakePool({ existing = [], failOn = null, lockAvailable = true } = {}) {
       if (failOn && normalized.includes(failOn)) throw new Error("simulated DDL failure");
       return { rows: [] };
     },
-    release() { state.releases += 1; },
+    release(error) { state.releases += 1; state.releaseError = error; },
   };
   return { state, pool: { async connect() { return client; } } };
 }
@@ -113,4 +117,11 @@ test("migration lock contention fails fast and releases the database client", as
   assert.equal(state.calls.some(call => call.sql === "BEGIN"), false);
   assert.equal(state.calls.some(call => call.sql.startsWith("SELECT pg_advisory_unlock")), false);
   assert.equal(state.releases, 1);
+});
+
+test("a failed advisory unlock destroys the client instead of returning a locked session to the pool", async () => {
+  const { pool, state } = fakePool({ unlockFails: true });
+  await assert.rejects(runRunnerMigrations(pool, []), /simulated advisory unlock failure/);
+  assert.equal(state.releases, 1);
+  assert.match(state.releaseError.message, /simulated advisory unlock failure/);
 });
