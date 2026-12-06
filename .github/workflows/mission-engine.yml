@@ -45,6 +45,8 @@ jobs:
         env:
           POSTGRES_PASSWORD: runner_ci_only
         run: docker compose config --quiet
+      - name: Apply schema migrations with the production migration runner
+        run: npm run db:migrate
       - name: Run unit and PostgreSQL integration tests
         run: npm test
       - name: Type-check domain and application
