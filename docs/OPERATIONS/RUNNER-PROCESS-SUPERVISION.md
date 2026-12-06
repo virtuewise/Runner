@@ -16,13 +16,16 @@ const processRuntime = await startRunnerProcess({
   server,
   host: process.env.BIND_HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 3000),
-  startOutboxWorker: () => startRunnerOutboxWorker({
-    pool,
-    publisher: notificationPublisher,
-    onError: (error) => logger.error({ error }, "RUNNER outbox worker failed"),
-  }),
+  startOutboxWorker: () =>
+    startRunnerOutboxWorker({
+      pool,
+      publisher: notificationPublisher,
+      onError: (error) =>
+        logger.error({ error }, "RUNNER outbox worker failed"),
+    }),
   closeDatabase: () => pool.end(),
-  onError: (error) => logger.error({ error }, "RUNNER shutdown failed"),
+  onError: (error) =>
+    logger.error({ error }, "RUNNER shutdown failed"),
 });
 ```
 
