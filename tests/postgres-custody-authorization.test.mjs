@@ -149,3 +149,14 @@ test("pickup is restricted to the first leg and final delivery to the last leg",
     missionId: "mission-1", legId: "leg-1", purpose: "final_delivery",
   }), null);
 });
+
+test("custody authorization permits every active custody-capable leg state", async () => {
+  for (const legStatus of ["assigned", "runner_en_route", "at_pickup", "in_custody", "en_route_to_handover", "handover_pending"]) {
+    const authorization = createPostgresCustodyAuthorization(fakePool({ ...baseRow, leg_status: legStatus }).pool);
+    const result = await authorization.authorizeIssue({
+      principal: { actorId: "runner-1", role: "runner" },
+      missionId: "mission-1", legId: "leg-1", purpose: "final_delivery",
+    });
+    assert.ok(result, "custody-capable leg state should be accepted: " + legStatus);
+  }
+});
