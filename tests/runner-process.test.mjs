@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { once } from "node:events";
 import { startRunnerProcess } from "../src/server/runner-process.ts";
 
 function fakeWorker(events, stopError = null) {
