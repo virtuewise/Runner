@@ -13,6 +13,7 @@ interface CustodyAuthorizationRow {
   readonly receiving_leg_number: number | null;
   readonly receiving_leg_status: string | null;
   readonly receiving_runner_id: string | null;
+  readonly has_following_leg: boolean;
 }
 interface QueryResult<Row> { readonly rows: readonly Row[]; }
 export interface CustodyAuthorizationPool {
@@ -41,7 +42,9 @@ export function createPostgresCustodyAuthorization(
         "SELECT m.requester_id, m.status AS mission_status, " +
         "l.id AS leg_id, l.leg_number, l.status AS leg_status, l.assigned_runner_id, " +
         "rl.id AS receiving_leg_id, rl.leg_number AS receiving_leg_number, " +
-        "rl.status AS receiving_leg_status, rl.assigned_runner_id AS receiving_runner_id " +
+        "rl.status AS receiving_leg_status, rl.assigned_runner_id AS receiving_runner_id, " +
+        "EXISTS (SELECT 1 FROM public.mission_legs next_leg WHERE next_leg.mission_id = m.id " +
+        "AND next_leg.leg_number > l.leg_number) AS has_following_leg " +
         "FROM public.missions m " +
         "JOIN public.mission_legs l ON l.mission_id = m.id " +
         "LEFT JOIN public.mission_legs rl ON rl.id = $3 AND rl.mission_id = m.id " +
@@ -55,7 +58,7 @@ export function createPostgresCustodyAuthorization(
 
       if (input.purpose === "pickup") {
         if (input.principal.role !== "requester" || row.requester_id !== input.principal.actorId ||
-            !row.assigned_runner_id) return null;
+            row.leg_number !== 1 || !row.assigned_runner_id) return null;
         return {
           missionId: input.missionId,
           legId: input.legId,
@@ -66,7 +69,8 @@ export function createPostgresCustodyAuthorization(
       }
 
       if (input.purpose === "final_delivery") {
-        if (input.principal.role !== "runner" || row.assigned_runner_id !== input.principal.actorId) {
+        if (input.principal.role !== "runner" || row.assigned_runner_id !== input.principal.actorId ||
+            row.has_following_leg) {
           return null;
         }
         return {
