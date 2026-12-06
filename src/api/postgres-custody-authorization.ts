@@ -20,6 +20,10 @@ export interface CustodyAuthorizationPool {
   query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>;
 }
 
+const CUSTODY_CAPABLE_LEG_STATUSES = new Set([
+  "assigned", "runner_en_route", "at_pickup", "in_custody", "en_route_to_handover", "handover_pending",
+]);
+
 const TERMINAL_MISSION_STATUSES = new Set([
   "delivered", "closed", "cancelled", "expired", "failed", "disputed", "safety_hold", "customs_hold",
 ]);
@@ -52,7 +56,7 @@ export function createPostgresCustodyAuthorization(
         [input.missionId, input.legId, input.receivingLegId ?? null],
       );
       const row = result.rows[0];
-      if (!row || TERMINAL_MISSION_STATUSES.has(row.mission_status) || row.leg_status !== "assigned") {
+      if (!row || TERMINAL_MISSION_STATUSES.has(row.mission_status) || !CUSTODY_CAPABLE_LEG_STATUSES.has(row.leg_status)) {
         return null;
       }
 
@@ -84,7 +88,7 @@ export function createPostgresCustodyAuthorization(
 
       if (input.principal.role !== "runner" || row.assigned_runner_id !== input.principal.actorId ||
           !row.receiving_leg_id || row.receiving_leg_id !== input.receivingLegId ||
-          row.receiving_leg_status !== "assigned" || !row.receiving_runner_id ||
+          !CUSTODY_CAPABLE_LEG_STATUSES.has(row.receiving_leg_status ?? "") || !row.receiving_runner_id ||
           row.receiving_runner_id === row.assigned_runner_id ||
           row.receiving_leg_number !== row.leg_number + 1) return null;
 
