@@ -17,6 +17,7 @@ import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHol
 import { createPostgresIncidentRepository } from "../src/domain/mission/postgres-incident-repository.ts";
 import { PostgresCustodyEvidenceQueries } from "../src/domain/mission/postgres-custody-evidence-queries.ts";
 import { runRunnerMigrations } from "../src/server/postgres-migrations.ts";
+import { createPostgresCustodyAuthorization } from "../src/api/postgres-custody-authorization.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 test("PostgreSQL execution integration: migrations, concurrent dispatch, offer lifecycle, custody and outbox", async () => {
@@ -151,6 +152,31 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const accepted=await acceptDispatchOffer({repository:execution,offerId:winning.id,authenticatedRunnerId:runner,now:stamp});
     assert.equal(accepted.ok,true);
     assert.equal(accepted.offer.status,"accepted");
+    await pool.query("update public.mission_legs set status='assigned',assigned_runner_id=$1 where id=$2",[runnerTwo,legTwo]);
+    const custodyAuthorization=createPostgresCustodyAuthorization(pool);
+    const pickupAuthorization=await custodyAuthorization.authorizeIssue({
+      principal:{actorId:requester,role:"requester"},missionId:mission,legId:winning.legId,purpose:"pickup",
+    });
+    assert.deepEqual(pickupAuthorization,{
+      missionId:mission,legId:winning.legId,releasingActorId:requester,receivingActorId:runner,purpose:"pickup",
+    });
+    const finalDeliveryAuthorization=await custodyAuthorization.authorizeIssue({
+      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:legTwo,purpose:"final_delivery",
+    });
+    assert.deepEqual(finalDeliveryAuthorization,{
+      missionId:mission,legId:legTwo,releasingActorId:runnerTwo,receivingActorId:requester,purpose:"final_delivery",
+    });
+    const relayAuthorization=await custodyAuthorization.authorizeIssue({
+      principal:{actorId:runner,role:"runner"},missionId:mission,legId:winning.legId,
+      receivingLegId:legTwo,purpose:"relay_handover",
+    });
+    assert.deepEqual(relayAuthorization,{
+      missionId:mission,legId:winning.legId,receivingLegId:legTwo,
+      releasingActorId:runner,receivingActorId:runnerTwo,purpose:"relay_handover",
+    });
+    assert.equal(await custodyAuthorization.authorizeIssue({
+      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:winning.legId,purpose:"final_delivery",
+    }),null,"a Runner not assigned to the releasing leg cannot issue custody");
     const acceptedReplay=await acceptDispatchOffer({repository:execution,offerId:winning.id,authenticatedRunnerId:runner,now:stamp});
     assert.equal(acceptedReplay.ok,true);
     assert.equal(acceptedReplay.replayed,true);
