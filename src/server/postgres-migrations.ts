@@ -8,7 +8,7 @@ export interface MigrationQueryResult {
   readonly rows: readonly Record<string, unknown>[];
 }
 export interface MigrationClient {
-  query(sql: string, values?: readonly unknown[]): Promise<MigrationQueryResult>;
+  query(sql: string, values?: unknown[]): Promise<MigrationQueryResult>;
   release(error?: Error | boolean): void;
 }
 export interface MigrationPool {
