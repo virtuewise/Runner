@@ -26,6 +26,7 @@ const baseRow = {
   receiving_leg_number: null,
   receiving_leg_status: null,
   receiving_runner_id: null,
+  has_following_leg: false,
 };
 
 test("pickup custody authorization derives the assigned Runner from PostgreSQL", async () => {
@@ -81,6 +82,7 @@ test("relay handover requires consecutive assigned legs and distinct authenticat
     receiving_leg_number: 2,
     receiving_leg_status: "assigned",
     receiving_runner_id: "runner-2",
+    has_following_leg: true,
   };
   const authorization = createPostgresCustodyAuthorization(fakePool(relayRow).pool);
   const result = await authorization.authorizeIssue({
@@ -128,5 +130,22 @@ test("pickup and final delivery reject relay-only leg input", async () => {
   assert.equal(await authorization.authorizeIssue({
     principal: { actorId: "requester-1", role: "requester" },
     missionId: "mission-1", legId: "leg-1", receivingLegId: "leg-2", purpose: "pickup",
+  }), null);
+});
+
+test("pickup is restricted to the first leg and final delivery to the last leg", async () => {
+  const middleLegPickup = createPostgresCustodyAuthorization(fakePool({
+    ...baseRow, leg_number: 2, has_following_leg: false,
+  }).pool);
+  const firstLegFinal = createPostgresCustodyAuthorization(fakePool({
+    ...baseRow, has_following_leg: true,
+  }).pool);
+  assert.equal(await middleLegPickup.authorizeIssue({
+    principal: { actorId: "requester-1", role: "requester" },
+    missionId: "mission-1", legId: "leg-2", purpose: "pickup",
+  }), null);
+  assert.equal(await firstLegFinal.authorizeIssue({
+    principal: { actorId: "runner-1", role: "runner" },
+    missionId: "mission-1", legId: "leg-1", purpose: "final_delivery",
   }), null);
 });
