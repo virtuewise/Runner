@@ -6,9 +6,9 @@
 
 Set DATABASE_URL to the target PostgreSQL connection string, then run:
 
-\`\`\`sh
+
 npm run db:migrate
-\`\`\`
+
 
 For a remote database, set DATABASE_SSL=true and provide DATABASE_CA_PEM when the provider uses a private CA. The CLI does not silently disable certificate verification. Plaintext connections must be explicitly selected with DATABASE_SSL=false and should be limited to local development.
 
