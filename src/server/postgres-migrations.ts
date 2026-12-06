@@ -63,6 +63,7 @@ export async function runRunnerMigrations(
   let locked = false;
   let primaryFailure: unknown;
   let cleanupFailure: unknown;
+  let releaseError: Error | undefined;
   let result: MigrationRunResult = { applied: [], skipped: [] };
   try {
     const lockResult = await client.query(
@@ -131,10 +132,13 @@ export async function runRunnerMigrations(
       await client.query("SELECT pg_advisory_unlock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
     } catch (error) {
       cleanupFailure = error;
+      releaseError = error instanceof Error
+        ? error
+        : new Error("Failed to release PostgreSQL migration advisory lock");
     }
   }
   try {
-    client.release();
+    client.release(releaseError);
   } catch (error) {
     cleanupFailure ??= error;
   }
