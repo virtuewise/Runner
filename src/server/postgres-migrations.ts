@@ -63,9 +63,16 @@ export async function runRunnerMigrations(
   let locked = false;
   let primaryFailure: unknown;
   let cleanupFailure: unknown;
+  let releaseError: Error | undefined;
   let result: MigrationRunResult = { applied: [], skipped: [] };
   try {
-    await client.query("SELECT pg_advisory_lock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
+    const lockResult = await client.query(
+      "SELECT pg_try_advisory_lock($1, $2) AS locked",
+      [LOCK_NAMESPACE, LOCK_RESOURCE],
+    );
+    if (lockResult.rows[0]?.locked !== true) {
+      throw new MigrationError("Another migration process holds the PostgreSQL migration lock");
+    }
     locked = true;
     await client.query(
       "CREATE TABLE IF NOT EXISTS public.runner_schema_migrations (" +
@@ -125,10 +132,13 @@ export async function runRunnerMigrations(
       await client.query("SELECT pg_advisory_unlock($1, $2)", [LOCK_NAMESPACE, LOCK_RESOURCE]);
     } catch (error) {
       cleanupFailure = error;
+      releaseError = error instanceof Error
+        ? error
+        : new Error("Failed to release PostgreSQL migration advisory lock");
     }
   }
   try {
-    client.release();
+    client.release(releaseError);
   } catch (error) {
     cleanupFailure ??= error;
   }

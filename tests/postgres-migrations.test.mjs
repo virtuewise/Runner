@@ -16,19 +16,23 @@ const migrationB = {
 function checksum(sql) {
   return createHash("sha256").update(sql, "utf8").digest("hex");
 }
-function fakePool({ existing = [], failOn = null } = {}) {
+function fakePool({ existing = [], failOn = null, lockAvailable = true, unlockFails = false } = {}) {
   const state = {
     history: new Map(existing.map(([name, hash]) => [name, hash])),
     calls: [],
     releases: 0,
+    releaseError: undefined,
     inTransaction: false,
   };
   const client = {
     async query(sql, values = []) {
       state.calls.push({ sql: sql.trim(), values });
       const normalized = sql.trim();
-      if (normalized.startsWith("SELECT pg_advisory_lock")) return { rows: [] };
-      if (normalized.startsWith("SELECT pg_advisory_unlock")) return { rows: [] };
+      if (normalized.startsWith("SELECT pg_try_advisory_lock")) return { rows: [{ locked: lockAvailable }] };
+      if (normalized.startsWith("SELECT pg_advisory_unlock")) {
+        if (unlockFails) throw new Error("simulated advisory unlock failure");
+        return { rows: [] };
+      }
       if (normalized.startsWith("CREATE TABLE IF NOT EXISTS")) return { rows: [] };
       if (normalized.startsWith("SELECT name, checksum_sha256")) {
         return { rows: [...state.history].map(([name, checksum_sha256]) => ({ name, checksum_sha256 })) };
@@ -43,7 +47,7 @@ function fakePool({ existing = [], failOn = null } = {}) {
       if (failOn && normalized.includes(failOn)) throw new Error("simulated DDL failure");
       return { rows: [] };
     },
-    release() { state.releases += 1; },
+    release(error) { state.releases += 1; state.releaseError = error; },
   };
   return { state, pool: { async connect() { return client; } } };
 }
@@ -56,7 +60,7 @@ test("migrations apply in filename order and atomically record checksums", async
   assert.equal(state.history.get(migrationB.name), checksum(migrationB.sql));
   assert.equal(state.calls.filter(call => call.sql === "BEGIN").length, 2);
   assert.equal(state.calls.filter(call => call.sql === "COMMIT").length, 2);
-  assert.equal(state.calls.filter(call => call.sql.startsWith("SELECT pg_advisory_lock")).length, 1);
+  assert.equal(state.calls.filter(call => call.sql.startsWith("SELECT pg_try_advisory_lock")).length, 1);
   assert.equal(state.calls.filter(call => call.sql.startsWith("SELECT pg_advisory_unlock")).length, 1);
   assert.equal(state.releases, 1);
 });
@@ -102,4 +106,22 @@ test("all checked-in PostgreSQL migrations have supported names and transaction 
   const result = await runRunnerMigrations(pool, migrations);
   assert.equal(result.applied.length, names.length);
   assert.deepEqual(result.skipped, []);
+});
+
+test("migration lock contention fails fast and releases the database client", async () => {
+  const { pool, state } = fakePool({ lockAvailable: false });
+  await assert.rejects(
+    runRunnerMigrations(pool, [migrationA]),
+    error => error instanceof MigrationError && /Another migration process holds/.test(error.message),
+  );
+  assert.equal(state.calls.some(call => call.sql === "BEGIN"), false);
+  assert.equal(state.calls.some(call => call.sql.startsWith("SELECT pg_advisory_unlock")), false);
+  assert.equal(state.releases, 1);
+});
+
+test("a failed advisory unlock destroys the client instead of returning a locked session to the pool", async () => {
+  const { pool, state } = fakePool({ unlockFails: true });
+  await assert.rejects(runRunnerMigrations(pool, []), /simulated advisory unlock failure/);
+  assert.equal(state.releases, 1);
+  assert.match(state.releaseError.message, /simulated advisory unlock failure/);
 });
