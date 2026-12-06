@@ -1,4 +1,6 @@
 import test from "node:test";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { MigrationError, runRunnerMigrations } from "../src/server/postgres-migrations.ts";
@@ -87,4 +89,17 @@ test("migration names and transaction wrappers are validated", async () => {
   await assert.rejects(runRunnerMigrations(pool, [{ name: "bad.sql", sql: migrationA.sql }]), /Invalid migration filename/);
   await assert.rejects(runRunnerMigrations(pool, [{ ...migrationA, sql: "CREATE TABLE unsafe (id integer);" }]),
     /outer BEGIN and COMMIT/);
+});
+
+test("all checked-in PostgreSQL migrations have supported names and transaction wrappers", async () => {
+  const directory = join(process.cwd(), "database", "migrations");
+  const names = (await readdir(directory)).filter(name => name.endsWith(".sql")).sort();
+  const migrations = await Promise.all(names.map(async name => ({
+    name,
+    sql: await readFile(join(directory, name), "utf8"),
+  })));
+  const { pool } = fakePool();
+  const result = await runRunnerMigrations(pool, migrations);
+  assert.equal(result.applied.length, names.length);
+  assert.deepEqual(result.skipped, []);
 });
