@@ -4,30 +4,15 @@
 
 ## Host integration
 
-Compose the Node API server, PostgreSQL pool and outbox publisher, then pass them to the process supervisor:
+The host composes the Node API server, PostgreSQL pool and outbox publisher, then passes them to `startRunnerProcess` from `src/server/runner-process.ts`.
 
-```ts
-import { createRunnerNodeServer } from "../../src/server/runner-node-runtime.ts";
-import { startRunnerOutboxWorker } from "../../src/server/outbox-worker-runtime.ts";
-import { startRunnerProcess } from "../../src/server/runner-process.ts";
+Configure the supervisor with:
 
-const server = createRunnerNodeServer(apiDependencies, httpOptions);
-const processRuntime = await startRunnerProcess({
-  server,
-  host: process.env.BIND_HOST ?? "127.0.0.1",
-  port: Number(process.env.PORT ?? 3000),
-  startOutboxWorker: () =>
-    startRunnerOutboxWorker({
-      pool,
-      publisher: notificationPublisher,
-      onError: (error) =>
-        logger.error({ error }, "RUNNER outbox worker failed"),
-    }),
-  closeDatabase: () => pool.end(),
-  onError: (error) =>
-    logger.error({ error }, "RUNNER shutdown failed"),
-});
-```
+- `server`: the result of `createRunnerNodeServer`
+- `host` and `port`: the private bind interface and configured HTTP port
+- `startOutboxWorker`: a factory that calls `startRunnerOutboxWorker` with the PostgreSQL pool and notification publisher
+- `closeDatabase`: a callback that closes the PostgreSQL pool, normally `pool.end()`
+- `onError`: the host's structured error logger
 
 The identity verifier, concrete repositories, publisher, logger and metrics remain host dependencies.
 
