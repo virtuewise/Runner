@@ -50,7 +50,12 @@ export async function startRunnerProcess(options: RunnerProcessOptions): Promise
     const onListening = () => { cleanup(); resolve(); };
     options.server.once("error", onError);
     options.server.once("listening", onListening);
-    options.server.listen(options.port, options.host);
+    try {
+      options.server.listen(options.port, options.host);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
 
   let worker: OutboxWorkerHandle;
