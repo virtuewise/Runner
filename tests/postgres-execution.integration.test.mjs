@@ -161,10 +161,10 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       missionId:mission,legId:winning.legId,releasingActorId:requester,receivingActorId:runner,purpose:"pickup",
     });
     const finalDeliveryAuthorization=await custodyAuthorization.authorizeIssue({
-      principal:{actorId:runner,role:"runner"},missionId:mission,legId:winning.legId,purpose:"final_delivery",
+      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:legTwo,purpose:"final_delivery",
     });
     assert.deepEqual(finalDeliveryAuthorization,{
-      missionId:mission,legId:winning.legId,releasingActorId:runner,receivingActorId:requester,purpose:"final_delivery",
+      missionId:mission,legId:legTwo,releasingActorId:runnerTwo,receivingActorId:requester,purpose:"final_delivery",
     });
     const relayAuthorization=await custodyAuthorization.authorizeIssue({
       principal:{actorId:runner,role:"runner"},missionId:mission,legId:winning.legId,
