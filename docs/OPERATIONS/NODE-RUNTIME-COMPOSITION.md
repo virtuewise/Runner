@@ -17,6 +17,7 @@ import {
   createRunnerPostgresPool,
 } from "../../src/server/postgres-pool.ts";
 import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
+import { createPostgresCustodyAuthorization } from "../../src/api/postgres-custody-authorization.ts";
 import { createProductionRepositories } from "./repositories.ts";
 
 const onPostgresError = (error: Error) => {
@@ -41,7 +42,10 @@ const server = createRunnerNodeServer(
     },
     mission: repositories.missionApi,
     operations: repositories.operationsApi,
-    custody: repositories.custodyApi,
+    custody: {
+      ...repositories.custodyApi,
+      authorization: createPostgresCustodyAuthorization(pool),
+    },
     readinessCheck: createPostgresReadinessProbe(pool, onPostgresError),
   },
   {
@@ -56,7 +60,7 @@ server.listen(
 );
 ```
 
-The example shows the composition contract only. `createTrustedAccessTokenVerifier`, `createProductionRepositories` and `logger` are host implementations, not provided by this package. Never replace the verifier with a decoder that trusts unsigned JWT claims.
+The example shows the composition contract. `createPostgresCustodyAuthorization` is provided here: it resolves the requester, assigned Runner and consecutive relay-leg participants from PostgreSQL. `createTrustedAccessTokenVerifier`, `createProductionRepositories` and `logger` remain host implementations. Never replace the verifier with a decoder that trusts unsigned JWT claims.
 
 ## Authentication contract
 
