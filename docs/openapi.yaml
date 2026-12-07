@@ -291,6 +291,17 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
         '400': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/dispatch-capacity:
+    get:
+      security:
+        - bearerAuth: []
+      summary: Read an aggregate declared Runner availability and capacity snapshot
+      description: Requires a server-authorized dispatcher or trust-operator principal. Returns aggregate counts only; availability is not route-eligible supply or a dispatch guarantee.
+      responses:
+        '200':
+          description: Aggregate availability and declared active-leg capacity with snapshot timestamp
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
   /v1/operations/incidents:
     get:
       security:
