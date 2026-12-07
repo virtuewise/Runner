@@ -49,6 +49,12 @@ function runtimeDependencies(overrides = {}) {
       repository: {},
       crypto: {},
     },
+    outboxOperations: {
+      async listDeadLetters() { return []; },
+      async getMetrics() { return { pending: 0, leased: 0, deadLettered: 0, published: 0,
+        oldestPendingAgeSeconds: null, averageDeliveryLatencySeconds: null }; },
+      async replayDeadLetter() { return "not_found"; },
+    },
     now: () => new Date(2_000_000).toISOString(),
     createId: () => "test-request-id",
     ...overrides,
@@ -151,5 +157,44 @@ test("Node runtime exposes non-sensitive readiness status", async () => {
     const unavailable = await fetch(`${baseUrl}/ready`);
     assert.equal(unavailable.status, 503);
     assert.deepEqual(await unavailable.json(), { status: "not_ready" });
+  });
+});
+
+
+test("Node runtime protects outbox inspection with dispatcher and trust-operator authorization", async () => {
+  const dependencies = runtimeDependencies({
+    accessTokenVerifier: {
+      async verify(token) {
+        return {
+          sub: "operator-1",
+          iss: "https://identity.runner.test",
+          aud: "runner-api",
+          exp: 3_000,
+          role: token.startsWith("dispatcher") ? "dispatcher" : "runner",
+        };
+      },
+    },
+    outboxOperations: {
+      async listDeadLetters() { return []; },
+      async getMetrics() { return { pending: 3, leased: 1, deadLettered: 0, published: 8,
+        oldestPendingAgeSeconds: 12, averageDeliveryLatencySeconds: 1.5 }; },
+      async replayDeadLetter() { return "not_found"; },
+    },
+  });
+  await withServer(dependencies, async baseUrl => {
+    const anonymous = await fetch(`${baseUrl}/v1/operations/outbox/dead-letters`);
+    assert.equal(anonymous.status, 401);
+    const runner = await fetch(`${baseUrl}/v1/operations/outbox/dead-letters`, {
+      headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+    });
+    assert.equal(runner.status, 403);
+    const dispatcher = await fetch(`${baseUrl}/v1/operations/outbox/dead-letters`, {
+      headers: { authorization: "Bearer dispatcher-test-token-1234567890" },
+    });
+    assert.equal(dispatcher.status, 200);
+    assert.deepEqual((await dispatcher.json()).metrics, {
+      pending: 3, leased: 1, deadLettered: 0, published: 8,
+      oldestPendingAgeSeconds: 12, averageDeliveryLatencySeconds: 1.5,
+    });
   });
 });

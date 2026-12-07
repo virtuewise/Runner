@@ -16,6 +16,8 @@ import {
   type NetworkOperationsHandlerDependencies,
 } from "../api/network-operations-handlers.ts";
 import { createRunnerApiRouter } from "../api/http-router.ts";
+import { createOutboxOperationsHandlers } from "../api/outbox-operations-handlers.ts";
+import type { OutboxOperationsStore } from "../domain/mission/outbox-operations.ts";
 import type { OperationsPrincipal } from "../domain/mission/network-operations-queries.ts";
 import type { ProviderHealthReport } from "./provider-runtime.ts";
 import {
@@ -30,6 +32,7 @@ export interface RunnerNodeRuntimeDependencies {
   readonly mission: Omit<MissionApiDependencies, "authenticate" | "now" | "newId">;
   readonly operations: Omit<NetworkOperationsHandlerDependencies, "authenticate" | "now">;
   readonly custody: Omit<CustodyHandlerDependencies, "authenticate" | "now" | "createId">;
+  readonly outboxOperations: OutboxOperationsStore;
   readonly now?: () => string;
   readonly createId?: () => string;
   readonly readinessCheck?: () => Promise<boolean>;
@@ -75,7 +78,10 @@ export function createRunnerNodeServer(
     createId,
   });
 
-  const router = createRunnerApiRouter({ missionApi, operations, custody });
+  const outboxOperations = createOutboxOperationsHandlers({
+    store: dependencies.outboxOperations, authenticate, now,
+  });
+  const router = createRunnerApiRouter({ missionApi, operations, custody, outboxOperations });
   const handler = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     if (url.pathname === "/v1/operations/provider-health" && request.method === "GET") {

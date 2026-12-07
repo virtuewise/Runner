@@ -82,6 +82,7 @@ export async function startRunnerPostgresProcess(
       mission: composition.missionApi,
       operations: composition.operationsApi,
       custody: composition.custodyApi,
+      outboxOperations: composition.outboxOperationsStore,
       readinessCheck: async () => {
         const [databaseReady, providers] = await Promise.all([
           createPostgresReadinessProbe(options.pool, options.onError)(),

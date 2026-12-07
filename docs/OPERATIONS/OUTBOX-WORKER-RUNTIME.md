@@ -43,6 +43,17 @@ The publisher, logger, metrics and PostgreSQL pool are host implementations. The
 - Requires an error callback and isolates callback failures from the worker loop.
 - `stop()` cancels future polling and waits for the active batch. The host must also configure bounded timeouts in its publisher and database driver.
 
+## Operational control plane
+
+The supervised PostgreSQL composition exposes authenticated dead-letter inspection and replay endpoints:
+
+- `GET /v1/operations/outbox/dead-letters?limit=50` returns bounded metadata-only results and aggregate pending, leased, dead-lettered, published, oldest-pending-age and average-delivery-latency metrics.
+- `POST /v1/operations/outbox/dead-letters/{messageId}/replay` requires an operator reason and idempotency key. Only currently dead-lettered, unpublished messages can be replayed.
+- Replay and its audit record commit in one transaction. Operator identity is derived from the verified bearer principal; event payloads are never included in operational responses.
+- Dispatchers and trust operators may inspect and replay. Other roles are denied.
+
+Replay retains the original outbox message ID. External consumers must remain idempotent because delivery is at-least-once and a provider may have accepted a side effect before a worker lost its lease.
+
 ## Production boundary
 
 This runtime does not deploy, supervise or schedule a worker process. Production still requires a durable process supervisor, provider credentials, idempotent provider adapters, dead-letter review, delivery metrics, alerting, and operational replay procedures. Do not claim notifications are delivered until a real provider is configured and end-to-end delivery is verified.
