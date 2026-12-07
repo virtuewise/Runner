@@ -7,8 +7,7 @@ Environments: local synthetic data; isolated CI; production-like staging with
 masked data; production with managed secrets, backups and monitoring.
 
 Pipeline target: lint/format → typecheck → unit → PostgreSQL integration →
-contract → security scans → native build → staging → smoke/E2E → approval →
-canary → promotion.
+contract → security scans → native build → staging → smoke/end-to-end → approval → canary → promotion.
 
 The Android native workflow runs Expo doctor, clean Android prebuild and
 Gradle debug compilation. It verifies and publishes a commit-specific debug
