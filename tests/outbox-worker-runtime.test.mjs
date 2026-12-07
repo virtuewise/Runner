@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { startOutboxWorker } from "../src/server/outbox-worker-runtime.ts";
+import { processOutboxBatch } from "../src/domain/mission/outbox-worker.ts";
 
 const policy = {
   batchSize: 5,
@@ -130,6 +131,44 @@ test("outbox runtime reports store failures and resumes polling", async () => {
   await worker.stop();
   assert.equal(errors.length, 1);
   assert.match(errors[0].message, /temporary database failure/);
+});
+
+test("outbox worker does not acknowledge a message after its lease has been reclaimed", async () => {
+  let markInput;
+  const result = await processOutboxBatch({
+    store: {
+      async claimBatch() { return [message("stale-lease")]; },
+      async markPublished(input) { markInput = input; return false; },
+      async scheduleRetry() { return false; },
+      async moveToDeadLetter() { return false; },
+    },
+    publisher: { async publish() {} },
+    policy,
+    now: new Date(2_000_000).toISOString(),
+  });
+  assert.equal(markInput.leaseToken, "lease-stale-lease");
+  assert.equal(result.published, 0);
+  assert.equal(result.leaseLost, 1);
+});
+
+test("outbox retries use stable bounded jitter and carry the active lease token", async () => {
+  let retryInput;
+  const result = await processOutboxBatch({
+    store: {
+      async claimBatch() { return [message("retry-jitter")]; },
+      async markPublished() { return false; },
+      async scheduleRetry(input) { retryInput = input; return true; },
+      async moveToDeadLetter() { return false; },
+    },
+    publisher: { async publish() { throw new Error("provider unavailable"); } },
+    policy,
+    now: new Date(2_000_000).toISOString(),
+  });
+  const delay = (Date.parse(retryInput.availableAt) - 2_000_000) / 1000;
+  assert.equal(retryInput.leaseToken, "lease-retry-jitter");
+  assert.ok(delay >= 1 && delay <= policy.baseBackoffSeconds);
+  assert.equal(result.retried, 1);
+  assert.equal(result.leaseLost, 0);
 });
 
 test("outbox runtime rejects unsafe polling and retry policies before starting", () => {
