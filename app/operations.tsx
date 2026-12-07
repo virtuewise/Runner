@@ -618,29 +618,30 @@ function IncidentCard(props: {
           </View>
         </View>
       ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD ACTIVE · INCIDENT RESOLUTION DOES NOT RELEASE IT</Text>}
-      {incident.missionStatus === "safety_hold" && !safetyHoldReleased ? (
-      {!safetyHoldReleased ? (
-        <View style={s.resolutionPanel}>
-          <Text style={s.controlTitle}>SAFETY-HOLD RECOVERY</Text>
-          <Text style={s.body}>A Trust Operator must verify that the hazard is mitigated before restoring the mission. Release checks the latest mission version and restores its pre-hold status; resolving this incident never releases the hold.</Text>
-          <TextInput
-            accessibilityLabel="Mission safety-hold release justification"
-            value={safetyReleaseJustification}
-            onChangeText={setSafetyReleaseJustification}
-            placeholder="Document the independent safety review and why movement can resume"
-            placeholderTextColor={C.muted}
-            maxLength={1000}
-            multiline
-            textAlignVertical="top"
-            style={[s.resolutionInput, s.resolutionNote]}
-          />
-          <View style={s.actions}>
-            <Pressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
-              <Text style={s.primaryText}>{props.safetyReleaseBusy ? "VERIFYING & RELEASING…" : "AUTHORIZE SAFETY-HOLD RELEASE"}</Text>
-            </Pressable>
+      {incident.missionStatus === "safety_hold" ? (
+        !safetyHoldReleased ? (
+          <View style={s.resolutionPanel}>
+            <Text style={s.controlTitle}>SAFETY-HOLD RECOVERY</Text>
+            <Text style={s.body}>A Trust Operator must verify that the hazard is mitigated before restoring the mission. Release checks the latest mission version and restores its pre-hold status; resolving this incident never releases the hold.</Text>
+            <TextInput
+              accessibilityLabel="Mission safety-hold release justification"
+              value={safetyReleaseJustification}
+              onChangeText={setSafetyReleaseJustification}
+              placeholder="Document the independent safety review and why movement can resume"
+              placeholderTextColor={C.muted}
+              maxLength={1000}
+              multiline
+              textAlignVertical="top"
+              style={[s.resolutionInput, s.resolutionNote]}
+            />
+            <View style={s.actions}>
+              <Pressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
+                <Text style={s.primaryText}>{props.safetyReleaseBusy ? "VERIFYING & RELEASING…" : "AUTHORIZE SAFETY-HOLD RELEASE"}</Text>
+              </Pressable>
+            </View>
           </View>
-        </View>
-      ) : incident.missionStatus === "safety_hold" ? <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text> : null}
+        ) : <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text>
+      ) : null}
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>
