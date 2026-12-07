@@ -116,6 +116,22 @@ polling. No live production endpoint is deployed.
   treating SSE as production-ready. Replay-aware polling remains active as the
   authoritative recovery fallback.
 
+## Dispatcher location freshness
+
+- The dispatcher queue distinguishes `fresh`, `stale`, `not_shared` and
+  `unavailable` location states for assigned Runners.
+- Only an explicitly enabled `active_mission` sharing consent allows a
+  location snapshot to participate in the dispatcher read model.
+- Expired snapshots can signal that a fix is stale, but their latitude,
+  longitude, accuracy and capture timestamp are not returned as a location.
+  The UI shows the expiry time as operational freshness metadata only.
+- A Runner who has disabled sharing is shown as `not_shared`; no coordinates
+  are exposed. An unassigned Runner or one without a snapshot is
+  `unavailable`.
+- The dispatcher location-gap filter continues to include every queue item
+  without a fresh location. This is an operational exception signal, not
+  permission to request or infer background location.
+
 ## User-visible behavior
 
 - The screen identifies successful synchronization as live event sync, not push.
