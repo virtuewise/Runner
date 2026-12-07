@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -48,9 +48,10 @@ export function RunnerMotionPressable({
   };
 
   return (
-    <Animated.View style={[{ transform: [{ scale }] }, style]}>
+    <Animated.View style={{ transform: [{ scale }] }}>
       <Pressable
         {...props}
+        style={style}
         disabled={disabled}
         onPressIn={event => {
           if (!disabled) animateTo(RunnerTheme.motion.pressScale, RunnerTheme.motion.pressInMs);
