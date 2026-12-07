@@ -7,11 +7,13 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
 import * as Network from "expo-network";
+import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import type {
@@ -79,6 +81,7 @@ export default function OperationsScreen() {
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
+  const [pendingIncidentId, setPendingIncidentId] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const refreshInFlight = useRef(false);
 
@@ -189,6 +192,35 @@ export default function OperationsScreen() {
       setError(errorLabel(cause));
     } finally {
       setPendingOfferId(null);
+    }
+  };
+
+  const transitionIncident = async (
+    incident: IncidentQueueItem,
+    nextStatus: IncidentStatus,
+    resolutionCode?: string,
+    resolutionNote?: string,
+  ) => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setPendingIncidentId(incident.incidentId);
+    setError(null);
+    try {
+      await client.transitionIncident(incident.incidentId, {
+        expectedVersion: incident.version,
+        nextStatus,
+        idempotencyKey: `incident:${incident.incidentId}:${incident.version}:${nextStatus}:${Date.now()}`,
+        ...(resolutionCode ? { resolutionCode } : {}),
+        ...(resolutionNote ? { resolutionNote } : {}),
+      });
+      await refresh();
+    } catch (cause) {
+      setError(errorLabel(cause));
+      if (cause && typeof cause === "object" && "status" in cause && cause.status === 409) {
+        await refresh();
+      }
+    } finally {
+      setPendingIncidentId(null);
     }
   };
 
@@ -422,19 +454,12 @@ export default function OperationsScreen() {
           </>
         ) : (
           incidents.length ? incidents.map(incident => (
-            <View key={incident.incidentId} style={s.card}>
-              <View style={s.cardTop}>
-                <Text style={s.cardEyebrow}>{incident.category.replaceAll("_", " ").toUpperCase()}</Text>
-                <Text style={[s.status, incident.severity === "critical" || incident.severity === "high" ? s.statusAlert : null]}>{incident.severity.toUpperCase()}</Text>
-              </View>
-              <Text style={s.cardTitle}>{incident.title}</Text>
-              <Text style={s.body}>{incident.description}</Text>
-              <View style={s.metaRow}>
-                <Text style={s.meta}>{incident.status.toUpperCase()}</Text>
-                <Text style={s.meta}>MISSION {incident.missionId.slice(0, 8).toUpperCase()}</Text>
-              </View>
-              <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
-            </View>
+            <IncidentCard
+              key={incident.incidentId}
+              incident={incident}
+              busy={pendingIncidentId === incident.incidentId}
+              onTransition={transitionIncident}
+            />
           )) : <Empty title="NO OPEN INCIDENTS" body="No open, triaged or investigating incidents are currently visible to this trust-operator account." />
         )}
 
@@ -446,6 +471,86 @@ export default function OperationsScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function IncidentCard(props: {
+  incident: IncidentQueueItem;
+  busy: boolean;
+  onTransition: (
+    incident: IncidentQueueItem,
+    nextStatus: IncidentStatus,
+    resolutionCode?: string,
+    resolutionNote?: string,
+  ) => void;
+}) {
+  const [resolutionCode, setResolutionCode] = useState("");
+  const [resolutionNote, setResolutionNote] = useState("");
+  const incident = props.incident;
+  const canResolve = incident.status === "investigating";
+  const terminalReady = resolutionCode.trim().length >= 2 && resolutionNote.trim().length >= 3;
+  return (
+    <View style={s.card}>
+      <View style={s.cardTop}>
+        <Text style={s.cardEyebrow}>{incident.category.replaceAll("_", " ").toUpperCase()}</Text>
+        <Text style={[s.status, incident.severity === "critical" || incident.severity === "high" ? s.statusAlert : null]}>{incident.severity.toUpperCase()}</Text>
+      </View>
+      <Text style={s.cardTitle}>{incident.title}</Text>
+      <Text style={s.body}>{incident.description}</Text>
+      <View style={s.metaRow}>
+        <Text style={s.meta}>{incident.status.toUpperCase()} · V{incident.version}</Text>
+        <Text style={s.meta}>MISSION {incident.missionId.slice(0, 8).toUpperCase()}</Text>
+      </View>
+      <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
+      {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
+      {!props.busy && incident.status === "open" ? (
+        <View style={s.actions}>
+          <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "triaged")} style={s.primaryButton}>
+            <Text style={s.primaryText}>MARK TRIAGED</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {!props.busy && incident.status === "triaged" ? (
+        <View style={s.actions}>
+          <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "investigating")} style={s.primaryButton}>
+            <Text style={s.primaryText}>START INVESTIGATION</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {!props.busy && canResolve ? (
+        <View style={s.resolutionPanel}>
+          <Text style={s.controlTitle}>RESOLUTION RECORD</Text>
+          <TextInput
+            accessibilityLabel="Incident resolution code"
+            value={resolutionCode}
+            onChangeText={setResolutionCode}
+            placeholder="Resolution code"
+            placeholderTextColor={C.muted}
+            maxLength={80}
+            style={s.resolutionInput}
+          />
+          <TextInput
+            accessibilityLabel="Incident resolution note"
+            value={resolutionNote}
+            onChangeText={setResolutionNote}
+            placeholder="Document the outcome and evidence reviewed"
+            placeholderTextColor={C.muted}
+            maxLength={1000}
+            multiline
+            textAlignVertical="top"
+            style={[s.resolutionInput, s.resolutionNote]}
+          />
+          <View style={s.actions}>
+            <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "dismissed", resolutionCode, resolutionNote)} style={[s.secondaryButton, !terminalReady && s.disabledButton]}>
+              <Text style={s.secondaryText}>DISMISS</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "resolved", resolutionCode, resolutionNote)} style={[s.primaryButton, !terminalReady && s.disabledButton]}>
+              <Text style={s.primaryText}>RESOLVE INCIDENT</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -545,6 +650,10 @@ const s = StyleSheet.create({
   secondaryText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   primaryButton: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: C.orange },
   primaryText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  resolutionPanel: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 14, gap: 10 },
+  resolutionInput: { borderWidth: 1, borderColor: C.border, backgroundColor: C.raised, color: C.text, paddingHorizontal: 12, paddingVertical: 11, fontSize: 12 },
+  resolutionNote: { minHeight: 84 },
+  disabledButton: { opacity: 0.4 },
   inlineError: { color: C.red, fontSize: 11, marginTop: 10 },
   footer: { borderTopWidth: 1, borderTopColor: C.border, marginTop: 40, paddingTop: 18, gap: 6 },
   footerBrand: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 1.6 },
