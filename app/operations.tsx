@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AppState,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -9,6 +10,8 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
+import * as Network from "expo-network";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import type {
@@ -77,8 +80,11 @@ export default function OperationsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+  const refreshInFlight = useRef(false);
 
   const refresh = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     const client = getRunnerOperationsClient();
     setSessionReady(Boolean(client));
     if (!client) {
@@ -89,6 +95,7 @@ export default function OperationsScreen() {
       setLocationSharing(null);
       setDispatchQueue([]);
       setIncidents([]);
+      refreshInFlight.current = false;
       return;
     }
 
@@ -111,11 +118,56 @@ export default function OperationsScreen() {
     } catch (cause) {
       setLoadState("error");
       setError(errorLabel(cause));
+    } finally {
+      refreshInFlight.current = false;
     }
   }, [workspace]);
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    let foreground = AppState.currentState === "active";
+    let online = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const synchronize = () => {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+      if (!foreground || !online) return;
+      void refresh();
+      timer = setInterval(() => void refresh(), 15_000);
+    };
+
+    const applyNetworkState = (state: Network.NetworkState) => {
+      online = isRunnerNetworkAvailable(state);
+      synchronize();
+    };
+
+    const networkSubscription = Network.addNetworkStateListener(applyNetworkState);
+    const appSubscription = AppState.addEventListener("change", state => {
+      foreground = state === "active";
+      if (!foreground) {
+        synchronize();
+        return;
+      }
+      void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
+        online = false;
+        synchronize();
+      });
+    });
+
+    void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
+      online = false;
+      synchronize();
+    });
+
+    return () => {
+      if (timer !== null) clearInterval(timer);
+      networkSubscription.remove();
+      appSubscription.remove();
+    };
   }, [refresh]);
 
   useEffect(() => {
