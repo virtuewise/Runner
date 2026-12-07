@@ -44,7 +44,12 @@ export function resolveDispatcherMapStyleUrl(value: unknown): string | null {
   }
 
   const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  // URL normalizes the default HTTPS port (:443) to an empty parsed.port.
+  // Inspect the original authority so every explicitly supplied port is rejected.
+  const authority = /^https:\/\/([^/?#]*)/i.exec(candidate)?.[1];
   if (
+    authority === undefined ||
+    authority.includes(":") ||
     parsed.protocol !== "https:" ||
     !isValidDnsHostname(hostname) ||
     isIpLiteral(hostname) ||
