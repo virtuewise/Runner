@@ -4,6 +4,7 @@ import * as Network from "expo-network";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { MissionTrackingView } from "../../src/domain/mission/network-operations-queries.ts";
 import { createMissionTrackingFeed } from "../../src/api/mission-tracking-feed.ts";
+import { createMissionEventStreamWatcher } from "../../src/api/mission-event-stream-watcher.ts";
 import { isRunnerNetworkAvailable } from "../../src/mobile/runner-network-state.ts";
 import {
   getRunnerOperationsClient,
@@ -47,12 +48,15 @@ export default function MissionTrackingScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+  const [sessionRevision, setSessionRevision] = useState(0);
   const [networkOnline, setNetworkOnline] = useState(false);
+  const [streamingEnabled, setStreamingEnabled] = useState(false);
   const [feedStatus, setFeedStatus] = useState<"connecting" | "live" | "offline" | "degraded">("connecting");
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const feedRef = useRef<ReturnType<typeof createMissionTrackingFeed> | null>(null);
 
   useEffect(() => subscribeRunnerOperationsSession(() => {
+    setSessionRevision(revision => revision + 1);
     const ready = hasRunnerOperationsSession();
     setSessionReady(ready);
     if (!ready) {
@@ -67,6 +71,7 @@ export default function MissionTrackingScreen() {
   useEffect(() => {
     const client = getRunnerOperationsClient();
     if (!sessionReady || !client || !missionId) {
+      setStreamingEnabled(false);
       setMission(null);
       setLoading(false);
       setError(null);
@@ -75,6 +80,7 @@ export default function MissionTrackingScreen() {
       return;
     }
 
+    setStreamingEnabled(client.supportsEventStreaming);
     let foreground = AppState.currentState === "active";
     let disposed = false;
     setLoading(true);
@@ -111,10 +117,19 @@ export default function MissionTrackingScreen() {
     });
     feedRef.current = feed;
     feed.setOnline(false);
+    const streamWatcher = client.supportsEventStreaming
+      ? createMissionEventStreamWatcher({
+          acknowledgedSequence: () => Math.max(0, feed.state().lastEventSequence),
+          open: (afterSequence, signal) => client.openMissionEventStream(missionId, signal, afterSequence),
+          onEvent: () => feed.refresh(),
+        })
+      : null;
+    streamWatcher?.setOnline(false);
 
     const applyNetworkState = (state: Network.NetworkState) => {
       const online = foreground && isRunnerNetworkAvailable(state);
       feed.setOnline(online);
+      streamWatcher?.setOnline(online);
       if (disposed) return;
       setNetworkOnline(online);
       if (!online) setFeedStatus("offline");
@@ -126,12 +141,14 @@ export default function MissionTrackingScreen() {
       foreground = state === "active";
       if (!foreground) {
         feed.setOnline(false);
+        streamWatcher?.setOnline(false);
         setNetworkOnline(false);
         setFeedStatus("offline");
         return;
       }
       void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
         feed.setOnline(false);
+        streamWatcher?.setOnline(false);
         if (!disposed) {
           setNetworkOnline(false);
           setFeedStatus("offline");
@@ -140,8 +157,10 @@ export default function MissionTrackingScreen() {
     });
 
     feed.start();
+    streamWatcher?.start();
     void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
       feed.setOnline(false);
+      streamWatcher?.setOnline(false);
       if (!disposed) {
         setNetworkOnline(false);
         setFeedStatus("offline");
@@ -151,11 +170,12 @@ export default function MissionTrackingScreen() {
     return () => {
       disposed = true;
       feed.stop();
+      streamWatcher?.stop();
       if (feedRef.current === feed) feedRef.current = null;
       networkSubscription.remove();
       appSubscription.remove();
     };
-  }, [missionId, sessionReady]);
+  }, [missionId, sessionReady, sessionRevision]);
 
   const refresh = () => {
     if (!feedRef.current || !networkOnline) return;
@@ -189,8 +209,8 @@ export default function MissionTrackingScreen() {
         </View>
 
         <View style={s.syncRow}>
-          <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : feedStatus === "degraded" ? s.alert : null]}>{feedStatus === "live" ? "LIVE · EVENT REPLAY" : feedStatus === "offline" ? "OFFLINE · PAUSED" : feedStatus === "degraded" ? "SYNC DEGRADED" : "CONNECTING"}</Text>
-          <Text style={s.small}>EVENT CHECK 5S · SNAPSHOT 30S · LAST SYNC {timeLabel(lastSyncAt)}</Text>
+          <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : feedStatus === "degraded" ? s.alert : null]}>{feedStatus === "live" ? "LIVE · EVENT SYNC" : feedStatus === "offline" ? "OFFLINE · PAUSED" : feedStatus === "degraded" ? "SYNC DEGRADED" : "CONNECTING"}</Text>
+          <Text style={s.small}>{streamingEnabled ? "STREAM WAKE-UP · SNAPSHOT 30S" : "EVENT POLL 5S · SNAPSHOT 30S"} · LAST SYNC {timeLabel(lastSyncAt)}</Text>
         </View>
 
         {!sessionReady ? (

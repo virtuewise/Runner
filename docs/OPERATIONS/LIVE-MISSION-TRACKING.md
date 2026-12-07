@@ -1,12 +1,13 @@
 # Live Mission Tracking
 
 Status: Durable mission replay is available over authenticated HTTP. The bounded
-Server-Sent Events endpoint is available on the server, and an incremental,
-transport-neutral mobile frame decoder is covered by tests. An Expo SDK 58
-streaming Fetch adapter and explicit mobile API-session factory are supplied
-for Android and iOS. They are not yet connected to the mission tracking feed,
-so the mission screen continues to use replay-aware polling. No live production
-endpoint is deployed.
+Server-Sent Events endpoint, transport-neutral frame decoder, Expo SDK 58
+streaming Fetch adapter and explicit mobile API-session factory are implemented.
+The mission screen now starts a lifecycle-bound SSE wake-up watcher when its
+installed authenticated session provides streaming. SSE frames only trigger a
+replay read; replay plus a fresh tracking snapshot remain authoritative for
+sequence acknowledgement. Sessions without streaming retain replay-aware
+polling. No live production endpoint is deployed.
 
 ## Replay API
 
@@ -42,6 +43,9 @@ endpoint is deployed.
 
 - The mission screen creates one feed for the current mission and authenticated
   app session.
+- The feed reads through the typed operations client; the optional SSE watcher
+  is started only when the installed session advertises a streaming transport.
+  It is stopped on background, offline, sign-out, mission change and unmount.
 - The feed reads through the typed operations client; it never sends actor
   identity or role supplied by the screen.
 - The initial read is immediate. Subsequent reads default to a five-second
@@ -73,7 +77,8 @@ endpoint is deployed.
 - The stream is opened only through an explicitly injected host adapter. The
   session validates HTTP 200 and the SSE content type, preserves numeric
   `Retry-After` guidance for server capacity responses, and passes through the
-  caller's abort signal.
+  caller's abort signal. The mobile watcher validates each metadata payload and
+  requires its SSE ID to match its sequence; frames are wake-up hints only.
 - The typed operations client exposes a mission-scoped stream method. It
   validates the mission ID and non-negative safe-integer cursor, supplies the
   cursor as both the initial `after` query and `Last-Event-ID` header, and
@@ -84,14 +89,15 @@ endpoint is deployed.
 - The Expo SDK 58 streaming Fetch adapter is implemented in
   `src/api/fetch-event-stream-adapter.ts` and exposed through
   `src/mobile/expo-api-session.ts`; it avoids a custom Kotlin/OkHttp bridge.
-  It is not yet wired into the mission tracking feed. Android native runtime,
-  real-device lifecycle and cancellation behavior must be verified before SSE
-  is enabled. Replay-aware polling remains the active mobile transport and
+  It is used by the mission screen only when the installed authenticated
+  session explicitly provides this transport. Android native runtime,
+  real-device lifecycle and cancellation behavior must be verified before
+  treating SSE as production-ready. Replay-aware polling remains active as the
   authoritative recovery fallback.
 
 ## User-visible behavior
 
-- The screen identifies its current transport as live polling, not push.
+- The screen identifies successful synchronization as live event sync, not push.
 - The last successful synchronization time is shown.
 - During transient failures, the last verified snapshot remains visible with a
   degraded-sync notice rather than being replaced with fabricated or empty data.
