@@ -252,6 +252,29 @@ export default function OperationsScreen() {
     }
   };
 
+  const releaseSafetyHold = async (missionId: string, justification: string): Promise<boolean> => {
+    const client = getRunnerOperationsClient();
+    if (!client) return false;
+    setPendingSafetyMissionId(missionId);
+    setError(null);
+    try {
+      const mission = await client.getMissionTracking(missionId);
+      if (mission.status !== "safety_hold") throw new Error("MISSION_IS_NOT_ON_SAFETY_HOLD");
+      await client.releaseMissionSafetyHold(missionId, {
+        expectedVersion: mission.version,
+        justification,
+        idempotencyKey: `safety-release:${missionId}:${Date.now()}`,
+      });
+      await refresh();
+      return true;
+    } catch (cause) {
+      setError(errorLabel(cause));
+      return false;
+    } finally {
+      setPendingSafetyMissionId(null);
+    }
+  };
+
   const setAvailabilityForNextEightHours = async (status: "available" | "unavailable") => {
     const client = getRunnerOperationsClient();
     if (!client) return;
@@ -490,8 +513,10 @@ export default function OperationsScreen() {
               onLoadTimeline={loadIncidentTimeline}
               safetyHoldBusy={pendingSafetyMissionId === incident.missionId}
               onPlaceSafetyHold={placeSafetyHold}
+              safetyReleaseBusy={pendingSafetyMissionId === incident.missionId}
+              onReleaseSafetyHold={releaseSafetyHold}
             />
-          )) : <Empty title="NO OPEN INCIDENTS" body="No open, triaged or investigating incidents are currently visible to this trust-operator account." />
+          )) : <Empty title="NO OPEN INCIDENTS OR SAFETY HOLDS" body="No active incidents or held missions currently require Trust review or recovery." />
         )}
 
         {error && loadState !== "error" ? <Text accessibilityRole="alert" style={s.inlineError}>{error}</Text> : null}
@@ -511,6 +536,8 @@ function IncidentCard(props: {
   onLoadTimeline: (incidentId: string) => Promise<readonly IncidentTimelineEntry[]>;
   safetyHoldBusy: boolean;
   onPlaceSafetyHold: (missionId: string, reason: string) => Promise<boolean>;
+  safetyReleaseBusy: boolean;
+  onReleaseSafetyHold: (missionId: string, justification: string) => Promise<boolean>;
   onTransition: (
     incident: IncidentQueueItem,
     nextStatus: IncidentStatus,
@@ -525,6 +552,8 @@ function IncidentCard(props: {
   const [timelineError, setTimelineError] = useState<string | null>(null);
   const [safetyHoldReason, setSafetyHoldReason] = useState("");
   const [safetyHoldPlaced, setSafetyHoldPlaced] = useState(false);
+  const [safetyReleaseJustification, setSafetyReleaseJustification] = useState("");
+  const [safetyHoldReleased, setSafetyHoldReleased] = useState(false);
   const incident = props.incident;
   const canResolve = incident.status === "investigating";
   const terminalReady = resolutionCode.trim().length >= 2 && resolutionNote.trim().length >= 3;
@@ -567,7 +596,7 @@ function IncidentCard(props: {
           )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
         </View>
       ) : null}
-      {!safetyHoldPlaced ? (
+      {incident.missionStatus !== "safety_hold" && !safetyHoldPlaced ? (
         <View style={s.resolutionPanel}>
           <Text style={s.controlTitle}>MISSION-LEVEL SAFETY CONTROL</Text>
           <Text style={s.body}>Pause this mission immediately while the safety concern is reviewed. This action is audited and cannot be automatically reversed when the incident is resolved.</Text>
@@ -588,7 +617,31 @@ function IncidentCard(props: {
             </Pressable>
           </View>
         </View>
-      ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD PLACED · TRUST REVIEW REQUIRED FOR ANY RELEASE</Text>}
+      ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD ACTIVE · INCIDENT RESOLUTION DOES NOT RELEASE IT</Text>}
+      {incident.missionStatus === "safety_hold" ? (
+        !safetyHoldReleased ? (
+          <View style={s.resolutionPanel}>
+            <Text style={s.controlTitle}>SAFETY-HOLD RECOVERY</Text>
+            <Text style={s.body}>A Trust Operator must verify that the hazard is mitigated before restoring the mission. Release checks the latest mission version and restores its pre-hold status; resolving this incident never releases the hold.</Text>
+            <TextInput
+              accessibilityLabel="Mission safety-hold release justification"
+              value={safetyReleaseJustification}
+              onChangeText={setSafetyReleaseJustification}
+              placeholder="Document the independent safety review and why movement can resume"
+              placeholderTextColor={C.muted}
+              maxLength={1000}
+              multiline
+              textAlignVertical="top"
+              style={[s.resolutionInput, s.resolutionNote]}
+            />
+            <View style={s.actions}>
+              <Pressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
+                <Text style={s.primaryText}>{props.safetyReleaseBusy ? "VERIFYING & RELEASING…" : "AUTHORIZE SAFETY-HOLD RELEASE"}</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text>
+      ) : null}
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>

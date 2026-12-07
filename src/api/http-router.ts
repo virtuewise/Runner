@@ -15,6 +15,7 @@ export interface OperationsApiHandlers {
   transitionIncident(request: Request, incidentId?: string): Promise<Response>;
   incidentTimeline(request: Request, incidentId?: string): Promise<Response>;
   placeSafetyHold(request: Request, missionId?: string): Promise<Response>;
+  releaseSafetyHold(request: Request, missionId?: string): Promise<Response>;
   missionTracking(request: Request, missionId: string): Promise<Response>;
 }
 export interface OutboxOperationsApiHandlers {
@@ -43,6 +44,7 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
   const missionCommand = new RegExp(`^/v1/missions/(${UUID})/(quote|publish)$`);
   const tracking = new RegExp(`^/v1/missions/(${UUID})/tracking$`);
   const safetyHold = new RegExp(`^/v1/missions/(${UUID})/safety-hold$`);
+  const safetyHoldRelease = new RegExp(`^/v1/missions/(${UUID})/safety-hold/release$`);
   const incidentTransition = new RegExp(`^/v1/incidents/(${UUID})/transition$`);
   const incidentTimeline = new RegExp(`^/v1/incidents/(${UUID})/timeline$`);
   const custodyConfirm = new RegExp(`^/v1/custody/challenges/(${UUID})/confirm$`);
@@ -55,6 +57,8 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
 
     const missionTrackingMatch = pathname.match(tracking);
     if (missionTrackingMatch) return deps.operations.missionTracking(request, missionTrackingMatch[1]!);
+    const safetyHoldReleaseMatch = pathname.match(safetyHoldRelease);
+    if (safetyHoldReleaseMatch) return deps.operations.releaseSafetyHold(request, safetyHoldReleaseMatch[1]!);
     const safetyHoldMatch = pathname.match(safetyHold);
     if (safetyHoldMatch) return deps.operations.placeSafetyHold(request, safetyHoldMatch[1]!);
     const incidentMatch = pathname.match(incidentTransition);

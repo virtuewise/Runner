@@ -83,7 +83,7 @@ test("Runner availability query is scoped to authenticated identity and excludes
 test("incident queue is trust-operator only and prioritizes highest severity",async()=>{
   let sql,values;
   const queries=createPostgresNetworkOperationsQueries({async query(q,args){sql=q;values=args;return {rows:[{
-    incident_id:"incident",mission_id:"mission",leg_id:null,category:"safety",severity:"critical",status:"open",
+    incident_id:"incident",mission_id:"mission",mission_status:"safety_hold",mission_version:8,leg_id:null,category:"safety",severity:"critical",status:"open",
     title:"Immediate risk",description:"Risk requires review.",reporter_role:"runner",created_at:"2026-11-26T12:00:00Z",
     updated_at:"2026-11-26T12:00:00Z",version:1,assigned_operator_id:null,evidence_refs:["ref_001"],
   }]};}});
@@ -91,4 +91,7 @@ test("incident queue is trust-operator only and prioritizes highest severity",as
   const items=await queries.getIncidentQueue({principal:{actorId:"trust",role:"trust_operator"},now:"2026-11-26T12:00:00Z",limit:10});
   assert.ok(sql.includes("when 'critical' then 0"));
   assert.equal(values[0],10);assert.equal(items[0].severity,"critical");
+  assert.equal(items[0].missionStatus,"safety_hold");assert.equal(items[0].missionVersion,8);
+  assert.match(sql,/join public\.missions m on m\.id=i\.mission_id/);
+  assert.match(sql,/or m\.status='safety_hold'/,"held missions remain recoverable after their incident is closed");
 });

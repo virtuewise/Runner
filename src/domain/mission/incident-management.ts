@@ -31,6 +31,10 @@ export interface IncidentTransaction {
     readonly missionId: string; readonly actor: IncidentActor; readonly reason: string;
     readonly idempotencyKey: string; readonly now: string;
   }): Promise<"placed" | "replayed" | "not_found" | "terminal" | "conflict">;
+  releaseMissionSafetyHold(input: {
+    readonly missionId: string; readonly actor: IncidentActor; readonly expectedVersion: number;
+    readonly justification: string; readonly idempotencyKey: string; readonly now: string;
+  }): Promise<"released" | "replayed" | "not_found" | "not_held" | "conflict">;
 }
 export interface IncidentRepository { transaction<T>(work: (tx: IncidentTransaction) => Promise<T>): Promise<T>; }
 export type IncidentCommandResult =
@@ -132,4 +136,26 @@ export async function placeMissionSafetyHold(input: {
   if (result === "placed") return {ok:true};
   if (result === "replayed") return {ok:true,replayed:true};
   return {ok:false,reason:result==="not_found"?"NOT_FOUND":result==="terminal"?"TERMINAL":"CONFLICT"};
+}
+
+
+/** Explicit Trust-operator release. Incident resolution never invokes this command. */
+export async function releaseMissionSafetyHold(input: {
+  readonly repository: IncidentRepository; readonly missionId: string; readonly actor: IncidentActor;
+  readonly expectedVersion: number; readonly justification: string; readonly idempotencyKey: string;
+  readonly now: string;
+}): Promise<{readonly ok:true;readonly replayed?:boolean}|{readonly ok:false;readonly reason:"FORBIDDEN"|"NOT_FOUND"|"NOT_HELD"|"CONFLICT"}> {
+  if (input.actor.role !== "trust_operator") return {ok:false,reason:"FORBIDDEN"};
+  if (!input.missionId || !input.actor.actorId || !Number.isSafeInteger(input.expectedVersion) ||
+      input.expectedVersion < 1 || !validText(input.justification,10,1000) ||
+      !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey) ||
+      !Number.isFinite(Date.parse(input.now))) throw new Error("Invalid safety hold release");
+  const result = await input.repository.transaction(tx => tx.releaseMissionSafetyHold({
+    missionId:input.missionId,actor:input.actor,expectedVersion:input.expectedVersion,
+    justification:input.justification.trim(),idempotencyKey:input.idempotencyKey,
+    now:new Date(Date.parse(input.now)).toISOString(),
+  }));
+  if (result === "released") return {ok:true};
+  if (result === "replayed") return {ok:true,replayed:true};
+  return {ok:false,reason:result === "not_found" ? "NOT_FOUND" : result === "not_held" ? "NOT_HELD" : "CONFLICT"};
 }

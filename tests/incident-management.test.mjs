@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHold } from "../src/domain/mission/incident-management.ts";
+import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHold, releaseMissionSafetyHold } from "../src/domain/mission/incident-management.ts";
 const now="2026-11-26T12:00:00.000Z";
 function fixture(initial){
-  let incident=initial??null;const events=[];let hold="placed";
+  let incident=initial??null;const events=[];let hold="placed";let release="released";
   const repository={async transaction(work){return work({
     async createIncident(input){if(incident)return{incident,replayed:true};incident={id:input.id,missionId:input.missionId,legId:input.legId,
       reporterId:input.actor.actorId,reporterRole:input.actor.role,category:input.category,severity:input.severity,status:"open",
@@ -14,8 +14,9 @@ function fixture(initial){
     async saveIncident(input){if(incident.version!==input.expectedVersion)return false;incident=input.incident;return true;},
     async appendIncidentEvent(event){events.push(event);},
     async placeMissionSafetyHold(){return hold;},
+    async releaseMissionSafetyHold(input){events.push({eventType:"mission.safety_hold_released",...input});return release;},
   });}};
-  return{repository,events,get incident(){return incident;},set hold(value){hold=value;}};
+  return{repository,events,get incident(){return incident;},set hold(value){hold=value;},set release(value){release=value;}};
 }
 test("report incident stores opaque evidence references and emits audit event",async()=>{
  const f=fixture();const result=await reportMissionIncident({repository:f.repository,id:"i1",missionId:"m1",
@@ -70,4 +71,28 @@ test("safety hold is restricted to trust operators and supports idempotent repla
 test("safety hold rejects malformed idempotency keys before repository access",async()=>{
  const f=fixture();
  await assert.rejects(()=>placeMissionSafetyHold({repository:f.repository,missionId:"m1",actor:{actorId:"trust",role:"trust_operator"},reason:"Safety review required",idempotencyKey:"short",now}),/Invalid safety hold/);
+});
+
+test("safety-hold release is trust-operator-only, justified, versioned and replayable",async()=>{
+ const f=fixture();
+ const denied=await releaseMissionSafetyHold({repository:f.repository,missionId:"m1",
+  actor:{actorId:"dispatcher",role:"dispatcher"},expectedVersion:3,justification:"Safety review completed successfully.",
+  idempotencyKey:"safety-release-test-001",now});
+ assert.deepEqual(denied,{ok:false,reason:"FORBIDDEN"});
+ const released=await releaseMissionSafetyHold({repository:f.repository,missionId:"m1",
+  actor:{actorId:"trust",role:"trust_operator"},expectedVersion:3,justification:"Safety review completed successfully.",
+  idempotencyKey:"safety-release-test-001",now});
+ assert.deepEqual(released,{ok:true});
+ assert.equal(f.events[0].eventType,"mission.safety_hold_released");
+ f.release="replayed";
+ const replay=await releaseMissionSafetyHold({repository:f.repository,missionId:"m1",
+  actor:{actorId:"trust",role:"trust_operator"},expectedVersion:3,justification:"Safety review completed successfully.",
+  idempotencyKey:"safety-release-test-001",now});
+ assert.deepEqual(replay,{ok:true,replayed:true});
+});
+test("safety-hold release rejects weak justification and malformed idempotency key",async()=>{
+ const f=fixture();
+ await assert.rejects(()=>releaseMissionSafetyHold({repository:f.repository,missionId:"m1",
+  actor:{actorId:"trust",role:"trust_operator"},expectedVersion:1,justification:"ok",
+  idempotencyKey:"short",now}),/Invalid safety hold release/);
 });
