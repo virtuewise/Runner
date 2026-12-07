@@ -37,7 +37,13 @@ A separate dispatcher-only API snapshot aggregates currently available Runner pr
 - Uncommitted capacity slots subtract occupied active legs from each profile's declared maximum, floored at zero.
 - Runners at declared capacity count included profiles whose occupied assignments meet or exceed their configured maximum.
 
-The snapshot is global to the records in the database; it is not filtered by mission geography, route, vehicle requirement, capability match, or jurisdiction. It is therefore a declared availability and workload indicator, not a count of dispatchable candidates or a guarantee that an offer can be accepted. Availability windows are operator/Runner declarations and can change after the snapshot. Every actual dispatch must continue to revalidate identity, qualification, active status, capability, vehicle, jurisdiction, service window and capacity inside the authoritative transaction.
+The snapshot is global to the records in the database; it is not filtered by mission geography,
+route, vehicle requirement, capability match, or jurisdiction. It is therefore a declared
+availability and workload indicator, not a count of dispatchable candidates or a guarantee
+that an offer can be accepted. Availability windows are operator/Runner declarations and can
+change after the snapshot. Every actual dispatch must continue to revalidate identity,
+qualification, active status, capability, vehicle, jurisdiction, service window and capacity
+inside the authoritative transaction.
 
 The endpoint is available only to dispatcher and trust-operator principals. It returns aggregate counts and an asOf timestamp, never Runner IDs, locations or contact details. Zero values mean no matching eligible profiles were found in the snapshot, not that the wider network has no Runners.
 
