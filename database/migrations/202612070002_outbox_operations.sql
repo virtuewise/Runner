@@ -13,11 +13,7 @@ create index outbox_replay_audit_message_idx
   on public.outbox_replay_audit (outbox_id, replayed_at desc);
 
 create function public.reject_outbox_replay_audit_mutation()
-returns trigger language plpgsql as $
-begin
-  raise exception 'outbox_replay_audit is append-only';
-end;
-$;
+returns trigger language plpgsql as 'BEGIN RAISE EXCEPTION ''outbox_replay_audit is append-only''; END;';
 create trigger outbox_replay_audit_no_update
   before update or delete on public.outbox_replay_audit
   for each row execute function public.reject_outbox_replay_audit_mutation();
