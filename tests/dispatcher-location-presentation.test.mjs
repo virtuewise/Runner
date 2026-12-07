@@ -31,8 +31,9 @@ test("fails closed for missing or invalid coordinate and timestamp data", () => 
   assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, expiresAt: "2026-12-07T12:00:30.000Z" } }, now), null);
 });
 
-test("clamps future capture timestamps to zero age and formats longer ages", () => {
-  assert.match(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T12:01:00.000Z" } }, now), /0s ago$/);
+test("rejects future capture timestamps and impossible snapshot lifetimes", () => {
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T12:01:00.000Z" } }, now), null);
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, expiresAt: "2026-12-07T12:00:17.000Z" } }, now), null);
   assert.match(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T11:58:00.000Z" } }, now), /2m ago$/);
 });
 
