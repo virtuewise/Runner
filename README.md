@@ -84,12 +84,12 @@ The presence of a foundation does not mean its corresponding production service,
 
 ## Roadmap: earn the right to scale
 
-| Stage | Focus | Exit evidence |
-| ----- | ----- | ------------- |
-| 1. Reliable core | Mission integrity, authorization, dispatch and custody | Passing automated and concurrency tests |
-| 2. Real-world pilot | Device validation, identity, support and controlled operations | Safe end-to-end pilot with measurable outcomes |
-| 3. Partner network | Provider integrations, Runner onboarding and operational tooling | Verified capacity, service quality and partner controls |
-| 4. Market expansion | Local compliance, localization, payments and regional operations | Repeatable unit economics and market-specific approvals |
+| Stage                   | Focus                                                          | Exit evidence                                                |
+| ----------------------- | -------------------------------------------------------------- | ------------------------------------------------------------ |
+| 1. Reliable core        | Mission integrity, authorization, dispatch and custody        | Passing automated and concurrency tests                     |
+| 2. Real-world pilot     | Device validation, identity, support and controlled operations | Safe end-to-end pilot with measurable outcomes              |
+| 3. Partner network      | Provider integrations, Runner onboarding and operational tooling | Verified capacity, service quality and partner controls      |
+| 4. Market expansion     | Local compliance, localization, payments and regional operations | Repeatable unit economics and market-specific approvals      |
 | 5. Network intelligence | Better capacity planning, exception prediction and optimization | Measurable improvements without weakening safety or fairness |
 
 The sequence is intentional. We will not claim global coverage before local operations are proven.
@@ -137,17 +137,17 @@ Copy `.env.example` to `.env`. Compose database credentials are for local develo
 
 ## Repository guide
 
-| Path | Purpose |
-| ---- | ------- |
-| `app/` | Expo Router application |
-| `src/domain/mission/` | Mission domain, relay, dispatch and persistence logic |
-| `src/api/` | Framework-neutral API handlers |
-| `database/migrations/` | PostgreSQL schema evolution |
-| `tests/` | Unit and PostgreSQL integration tests |
-| `docs/PRODUCT/` | Product vision and requirements |
-| `docs/adr/` | Architecture decision records |
-| `docs/OPERATIONS/` | Development, CI and operational guidance |
-| `docs/GO-LIVE.md` | Production readiness gates |
+| Path                   | Purpose                                        |
+| ---------------------- | ---------------------------------------------- |
+| `app/`                 | Expo Router application                       |
+| `src/domain/mission/`  | Mission domain, relay, dispatch and persistence logic |
+| `src/api/`             | Framework-neutral API handlers                |
+| `database/migrations/` | PostgreSQL schema evolution                    |
+| `tests/`               | Unit and PostgreSQL integration tests         |
+| `docs/PRODUCT/`        | Product vision and requirements                |
+| `docs/adr/`            | Architecture decision records                 |
+| `docs/OPERATIONS/`     | Development, CI and operational guidance      |
+| `docs/GO-LIVE.md`      | Production readiness gates                    |
 
 Start with [the documentation index](docs/README.md), [product vision](docs/PRODUCT/VISION.md), [PRD](docs/PRODUCT/PRD.md) and [contribution guide](CONTRIBUTING.md). Material architecture decisions belong in `docs/adr/`; complex proposals belong in `docs/rfcs/`.
 
