@@ -9,12 +9,14 @@ workflow. It is a development artifact, not a signed production release.
 
 1. Open the [Android native build workflow run](https://github.com/virtuewise/Runner/actions/runs/47912229528).
 2. Find the artifact named
-   `runner-android-debug-1484f8cf4101e98ffe6ef29f7785fd18bd1ca5ac`.
+   `runner-android-debug-2e919342901fc37d73abff32a8f435e7a4935752`.
 3. Download the artifact ZIP and extract `app-debug.apk`.
 
-The artifact was built from commit
-`1484f8cf4101e98ffe6ef29f7785fd18bd1ca5ac`. GitHub Actions retains it for
-three days, so it may expire. A fresh run on `main` will publish a new
+The artifact is attached to the PR #96 workflow run whose source branch head
+was commit `1484f8cf4101e98ffe6ef29f7785fd18bd1ca5ac`. GitHub Actions names
+pull-request artifacts using the workflow's merge-ref SHA, which is why the
+artifact name differs from the source branch head SHA. GitHub retains it for
+three days, so it may expire. A fresh run on `main` publishes a new
 commit-specific artifact.
 
 ## Prepare Windows and Android
