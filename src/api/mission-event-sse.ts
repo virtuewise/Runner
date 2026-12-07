@@ -107,7 +107,7 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
     push(chunk: string): void {
       if (closed) throw new Error("MISSION_SSE_DECODER_CLOSED");
       if (typeof chunk !== "string") throw new Error("MISSION_SSE_CHUNK_MUST_BE_TEXT");
-      if (skipLeadingLf) {
+      if (skipLeadingLf && chunk.length > 0) {
         if (chunk.startsWith("\n")) chunk = chunk.slice(1);
         skipLeadingLf = false;
       }
