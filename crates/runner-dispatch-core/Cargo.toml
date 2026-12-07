@@ -1,0 +1,10 @@
+[package]
+name = "runner-dispatch-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "Deterministic, dependency-free candidate ranking primitives for Runner dispatch"
+
+[lib]
+path = "src/lib.rs"
