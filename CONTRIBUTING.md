@@ -14,8 +14,12 @@ Preserve mission, assignment, custody and audit invariants. Keep domain boundari
 
 - Use the stable Rust version pinned in `rust-toolchain.toml` and the Rust 2024 edition.
 - Keep `Cargo.lock` committed; use `--locked` for CI and reproducible validation.
-- Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo test --workspace --locked` for Rust changes.
-- Keep Rust components advisory until their contracts, parity tests and performance benefits are demonstrated. TypeScript/PostgreSQL remain authoritative for mission state and dispatch authorization.
+- Run `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`, and
+  `cargo test --workspace --locked` for Rust changes.
+- Keep Rust components advisory until their contracts, parity tests and
+  performance benefits are demonstrated. TypeScript/PostgreSQL remain
+  authoritative for mission state and dispatch authorization.
 
 ## Workflow
 
