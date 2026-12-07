@@ -35,14 +35,22 @@ test("rejects embedded credentials, query tokens and fragments", () => {
 test("rejects demo tiles and the public OpenStreetMap tile endpoint", () => {
   for (const value of [
     "https://demotiles.maplibre.org/style.json",
+    "https://demotiles.maplibre.org./style.json",
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "https://tile.openstreetmap.org./{z}/{x}/{y}.png",
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
 
-test("rejects local development hosts", () => {
+test("rejects local development hosts and private network IP literals", () => {
   for (const value of [
     "https://localhost:8443/style.json",
     "https://map.local/style.json",
     "https://dev.localhost/style.json",
+    "https://maps.internal/style.json",
+    "https://maps.home.arpa/style.json",
+    "https://127.0.0.1/style.json",
+    "https://192.168.1.10/style.json",
+    "https://10.0.0.4/style.json",
+    "https://[::1]/style.json",
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
