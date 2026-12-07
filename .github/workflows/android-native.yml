@@ -1,0 +1,50 @@
+name: Android native build
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-debug-build:
+    name: Prebuild and compile Android native app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up supported Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Verify Android toolchain
+        run: |
+          java -version
+          test -d "$ANDROID_HOME"
+          printf "Android SDK root: %s\n" "$ANDROID_HOME"
+          find "$ANDROID_HOME" -maxdepth 2 -type d | sort | head -40
+      - name: Install locked JavaScript dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate Expo configuration
+        run: npm run doctor
+      - name: Generate a clean Android native project
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Compile Android debug application
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify debug APK exists
+        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
