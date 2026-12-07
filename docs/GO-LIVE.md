@@ -9,7 +9,7 @@ Status: NOT APPROVED for production. Owner: Release Manager.
 - [ ] Terms, cancellation, liability and service promises reviewed.
 
 ## Engineering
-- [ ] Production API adapter and identity provider implemented.
+- [ ] Production API adapter deployed and trusted issuer/JWKS configuration validated.
 - [ ] PostgreSQL deployed, migration applied and integration-tested.
 - [ ] Dispatch assignment and custody protocol race-tested.
 - [ ] Native builds, device tests and E2E journeys passed.
