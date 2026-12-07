@@ -248,7 +248,7 @@ export default function OperationsScreen() {
           <View style={s.notice}>
             <Text style={s.noticeTitle}>AUTHENTICATED SESSION REQUIRED</Text>
             <Text style={s.body}>
-              No identity-provider session has been connected to this screen. Once the app's approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
+              No identity-provider session has been connected to this screen. Once the app&apos;s approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
             </Text>
             <Text style={s.noticeFoot}>SECURITY: USER IDENTITY AND ROLE ARE VERIFIED BY THE SERVER.</Text>
           </View>
