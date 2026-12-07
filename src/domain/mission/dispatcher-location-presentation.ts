@@ -19,3 +19,15 @@ export function formatDispatcherLocation(
       `${Math.floor(ageSeconds / 3600)}h ago`;
   return `CONSENTED FIX · ${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)} · ±${Math.round(location.accuracyMetres)}m · ${age}`;
 }
+
+/** Returns a public OpenStreetMap URL only for a validated fresh, consented fix. */
+export function dispatcherOpenStreetMapUrl(
+  item: Pick<DispatcherQueueItem, "runnerLocationStatus" | "runnerLocation">,
+): string | null {
+  if (!formatDispatcherLocation(item)) return null;
+  const location = item.runnerLocation;
+  if (!location) return null;
+  const latitude = location.latitude.toFixed(6);
+  const longitude = location.longitude.toFixed(6);
+  return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+}
