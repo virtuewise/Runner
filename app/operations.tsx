@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Pressable,
   SafeAreaView,
@@ -237,13 +237,18 @@ export default function OperationsScreen() {
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
             <Text style={s.refreshText}>↻ REFRESH</Text>
           </Pressable>
+          {workspace === "trust" ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
+              <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {!sessionReady ? (
           <View style={s.notice}>
             <Text style={s.noticeTitle}>AUTHENTICATED SESSION REQUIRED</Text>
             <Text style={s.body}>
-              No identity-provider session has been connected to this screen. Once the app's approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
+              No identity-provider session has been connected to this screen. Once the app&apos;s approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
             </Text>
             <Text style={s.noticeFoot}>SECURITY: USER IDENTITY AND ROLE ARE VERIFIED BY THE SERVER.</Text>
           </View>

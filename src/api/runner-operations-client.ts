@@ -7,6 +7,7 @@ import type {
   RunnerOfferInboxItem,
 } from "../domain/mission/network-operations-queries.ts";
 import type { RunnerLocationInput } from "../domain/mission/network-operations.ts";
+import type { OutboxDeadLetter, OutboxOperationalMetrics } from "../domain/mission/outbox-operations.ts";
 
 export interface AuthenticatedApiSession {
   get<T>(path: string): Promise<T>;
@@ -114,6 +115,33 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
         `/v1/operations/incidents?limit=${boundedLimit(limit)}`,
       );
       return result.incidents;
+    },
+
+    async getOutboxOperations(limit = 50): Promise<{
+      readonly deadLetters: readonly OutboxDeadLetter[];
+      readonly metrics: OutboxOperationalMetrics;
+    }> {
+      const result = await session.get<{
+        readonly deadLetters: readonly OutboxDeadLetter[];
+        readonly metrics: OutboxOperationalMetrics;
+      }>(`/v1/operations/outbox/dead-letters?limit=${boundedLimit(limit)}`);
+      return result;
+    },
+
+    async replayOutboxDeadLetter(messageId: string, input: {
+      readonly reason: string;
+      readonly idempotencyKey: string;
+    }): Promise<{ readonly replayed: boolean; readonly alreadyReplayed: boolean }> {
+      const id = resourceId(messageId, "outbox message ID");
+      const reason = input.reason.trim();
+      if (reason.length < 3 || reason.length > 500)
+        throw new Error("Replay reason must contain between 3 and 500 characters");
+      if (!input.idempotencyKey || input.idempotencyKey.length > 128)
+        throw new Error("Invalid replay idempotency key");
+      return await session.post<{ readonly replayed: boolean; readonly alreadyReplayed: boolean }>(
+        `/v1/operations/outbox/dead-letters/${id}/replay`,
+        { reason, idempotencyKey: input.idempotencyKey },
+      );
     },
 
     async getMissionTracking(missionId: string): Promise<MissionTrackingView> {
