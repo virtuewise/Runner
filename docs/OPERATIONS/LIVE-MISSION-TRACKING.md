@@ -2,10 +2,11 @@
 
 Status: Durable mission replay is available over authenticated HTTP. The bounded
 Server-Sent Events endpoint is available on the server, and an incremental,
-transport-neutral mobile frame decoder is covered by tests. The authenticated
-session now defines an optional, host-injected streaming boundary; no native
-Android streaming adapter is supplied or enabled, so the mission screen
-continues to use replay-aware polling. No live production endpoint is deployed.
+transport-neutral mobile frame decoder is covered by tests. An Expo SDK 58
+streaming Fetch adapter and explicit mobile API-session factory are supplied
+for Android and iOS. They are not yet connected to the mission tracking feed,
+so the mission screen continues to use replay-aware polling. No live production
+endpoint is deployed.
 
 ## Replay API
 
@@ -80,9 +81,12 @@ continues to use replay-aware polling. No live production endpoint is deployed.
 - The adapter contract uses an async iterable of decoded text chunks. This
   deliberately avoids assuming that React Native's global fetch exposes a
   standards-compliant streaming response body.
-- No Android/native adapter is implemented or wired into the mission screen.
-  Native capability and real-device lifecycle behavior must be verified before
-  SSE is enabled. Replay-aware polling remains the active mobile transport and
+- The Expo SDK 58 streaming Fetch adapter is implemented in
+  `src/api/fetch-event-stream-adapter.ts` and exposed through
+  `src/mobile/expo-api-session.ts`; it avoids a custom Kotlin/OkHttp bridge.
+  It is not yet wired into the mission tracking feed. Android native runtime,
+  real-device lifecycle and cancellation behavior must be verified before SSE
+  is enabled. Replay-aware polling remains the active mobile transport and
   authoritative recovery fallback.
 
 ## User-visible behavior
