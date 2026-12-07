@@ -95,6 +95,41 @@ class PostgresIncidentTransaction implements IncidentTransaction {
         missionRow.status,JSON.stringify({reason:input.reason}),input.now]);
     return "placed" as const;
   }
+  async releaseMissionSafetyHold(input:Parameters<IncidentTransaction["releaseMissionSafetyHold"]>[0]){
+    await this.client.query("select pg_advisory_xact_lock(hashtextextended($1,0))",[input.missionId+":safety-hold"]);
+    const eventKey="safety-hold-release:"+input.idempotencyKey;
+    const replay=await this.client.query("select 1 from public.mission_events where mission_id=$1 and actor_id=$2 and idempotency_key=$3",
+      [input.missionId,input.actor.actorId,eventKey]);
+    if(replay.rows.length)return "replayed" as const;
+    const mission=await this.client.query<{status:string;version:number}>(
+      "select status,version from public.missions where id=$1 for update",[input.missionId]);
+    const current=mission.rows[0];
+    if(!current)return "not_found" as const;
+    if(current.status!=="safety_hold")return "not_held" as const;
+    if(Number(current.version)!==input.expectedVersion)return "conflict" as const;
+    const hold=await this.client.query<{event_id:string;from_status:string;sequence:number}>(
+      `select event_id,from_status,sequence from public.mission_events
+       where mission_id=$1 and event_type='mission.safety_hold_placed' and to_status='safety_hold'
+       order by sequence desc limit 1`,[input.missionId]);
+    const holdEvent=hold.rows[0];
+    if(!holdEvent || !holdEvent.from_status ||
+       ["delivered","closed","cancelled","expired","failed","safety_hold"].includes(holdEvent.from_status))
+      return "conflict" as const;
+    const updated=await this.client.query(
+      "update public.missions set status=$1,version=version+1,updated_at=$2 where id=$3 and status='safety_hold' and version=$4 returning version",
+      [holdEvent.from_status,input.now,input.missionId,input.expectedVersion]);
+    if(!updated.rows[0])return "conflict" as const;
+    const sequence=await this.client.query<{next_sequence:number}>(
+      "select coalesce(max(sequence),0)+1 as next_sequence from public.mission_events where mission_id=$1",[input.missionId]);
+    const nextSequence=sequence.rows[0]?.next_sequence;
+    if(nextSequence===undefined)throw new Error("Unable to allocate mission event sequence");
+    await this.client.query(`insert into public.mission_events
+      (event_id,mission_id,sequence,actor_id,actor_role,event_type,idempotency_key,from_status,to_status,payload,occurred_at)
+      values(gen_random_uuid(),$1,$2,$3,'trust_operator','mission.safety_hold_released',$4,'safety_hold',$5,$6::jsonb,$7)`,
+      [input.missionId,nextSequence,input.actor.actorId,eventKey,holdEvent.from_status,
+       JSON.stringify({justification:input.justification,releasedHoldEventId:holdEvent.event_id}),input.now]);
+    return "released" as const;
+  }
 }
 export class PostgresIncidentRepository implements IncidentRepository {
   private readonly pool:IncidentPgPool;
