@@ -12,7 +12,7 @@ Account takeover: secure sessions, MFA options and revocation. BOLA/IDOR: resour
 
 ## Baseline requirements
 
-TLS in transit, encryption at rest, no secrets in source/logs, strict validation, safe errors, rate limits, correlation IDs, retention schedules, privileged audit, dependency scanning and incident response.
+TLS in transit, encryption at rest, no secrets in source/logs, strict validation, safe errors, rate limits, correlation IDs, retention schedules, privileged audit, dependency scanning and incident response. The built-in remote-JWKS verifier accepts RS256 only, requires RSA keys of at least 2048 bits, bounds JWKS response size and fetch time, rejects redirects and client-controlled key URLs, caches keys and throttles unknown-key refreshes.
 
 ## Privacy and compliance
 
