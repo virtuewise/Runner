@@ -21,8 +21,14 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+      - name: Verify minimatch remediation
+        run: |
+          npm ls minimatch --all
+          node --input-type=module -e "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); const p = require('minimatch/package.json'); if (p.version !== '11.0.11') throw new Error('Expected minimatch 11.0.11, got ' + p.version); console.log('Verified minimatch', p.version)"
+      - name: Audit locked dependencies
+        run: npm audit --audit-level=moderate
       - name: Validate Expo SDK and native configuration
         run: npm run doctor
       - name: Type-check application
