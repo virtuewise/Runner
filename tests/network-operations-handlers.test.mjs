@@ -278,7 +278,6 @@ test("mission event replay authenticates, validates cursors and delegates partic
   assert.deepEqual(allowed.calls, [["mission-events", "requester-auth", 12, 25]]);
 });
 
-
 test("mission event stream authenticates and resumes from Last-Event-ID", async () => {
   const allowed = fixture({ actorId: "requester-auth", role: "requester" });
   const abort = new AbortController();
