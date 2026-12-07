@@ -22,7 +22,7 @@ offer first), and stable Runner ID. TypeScript revalidates each candidate inside
 the dispatch transaction before creating an offer.
 
 The Rust ranker uses a different experimental score: distance (45%), capacity
-utilisation (25%), reliability penalty (15%) and availability slack (15%).
+utilisation (25%), reliability penalty (15%) and availability margin (15%).
 Those fields and weights are not currently part of the production candidate
 query. Do not describe the Rust ranker as a drop-in replacement or claim parity
 with production dispatch ordering.
