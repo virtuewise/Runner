@@ -31,7 +31,16 @@ See [Deployment architecture and operational contract](DEPLOYMENT.md) for enviro
 
 Pushes and pull requests currently run validation and build workflows; they do not deploy Runner to production. No production deployment target, hosting account, runtime topology or deployment credentials are configured in this repository.
 
-Do not create a pretend deployment or publish a successful deployment status without a real target. Before enabling automated deployments, establish separate staging and production GitHub Environments, restrict production approvals, use short-lived/OIDC credentials where supported, pin deployment actions, run database migrations as a separately controlled step, verify health after rollout, and document rollback and backup-restore procedures. Production deployment must be gated on required CI, security/privacy review, migration compatibility, observability, support ownership and operational approval for the launch geography.
+Do not create a pretend deployment or publish a successful deployment status
+without a real target. Before enabling automated deployments, establish separate
+staging and production GitHub Environments, restrict production approvals, use
+short-lived/OIDC credentials where supported, pin deployment actions, run
+database migrations as a separately controlled step, verify health after rollout,
+and document rollback and backup-restore procedures.
+
+Production deployment must be gated on required CI, security/privacy review,
+migration compatibility, observability, support ownership and operational
+approval for the launch geography.
 
 ## Release gates
 
