@@ -33,6 +33,7 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
   let lastEventId: string | null = null;
   let dataLines: string[] = [];
   let frameCharacters = 0;
+  let skipLeadingLf = false;
   let closed = false;
 
   function resetFrame(): void {
@@ -92,11 +93,11 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
       if (lf >= 0 && cr >= 0) boundary = Math.min(lf, cr);
       else boundary = Math.max(lf, cr);
       if (boundary < 0) break;
-      if (buffer[boundary] === "\r" && boundary === buffer.length - 1) break;
-
       const line = buffer.slice(0, boundary);
+      const trailingCarriageReturn = buffer[boundary] === "\r" && boundary === buffer.length - 1;
       const terminatorLength = buffer[boundary] === "\r" && buffer[boundary + 1] === "\n" ? 2 : 1;
       buffer = buffer.slice(boundary + terminatorLength);
+      if (trailingCarriageReturn) skipLeadingLf = true;
       processLine(line);
     }
     if (buffer.length > maxLineCharacters) throw new Error("MISSION_SSE_LINE_TOO_LARGE");
@@ -106,6 +107,10 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
     push(chunk: string): void {
       if (closed) throw new Error("MISSION_SSE_DECODER_CLOSED");
       if (typeof chunk !== "string") throw new Error("MISSION_SSE_CHUNK_MUST_BE_TEXT");
+      if (skipLeadingLf) {
+        if (chunk.startsWith("\n")) chunk = chunk.slice(1);
+        skipLeadingLf = false;
+      }
       buffer += chunk;
       drainLines();
     },
