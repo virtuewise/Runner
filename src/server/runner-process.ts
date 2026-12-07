@@ -41,22 +41,34 @@ export async function startRunnerProcess(options: RunnerProcessOptions): Promise
   }
   if (options.server.listening) throw new Error("HTTP server is already listening");
 
-  await new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      options.server.off("error", onError);
-      options.server.off("listening", onListening);
-    };
-    const onError = (error: Error) => { cleanup(); reject(error); };
-    const onListening = () => { cleanup(); resolve(); };
-    options.server.once("error", onError);
-    options.server.once("listening", onListening);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        options.server.off("error", onError);
+        options.server.off("listening", onListening);
+      };
+      const onError = (error: Error) => { cleanup(); reject(error); };
+      const onListening = () => { cleanup(); resolve(); };
+      options.server.once("error", onError);
+      options.server.once("listening", onListening);
+      try {
+        options.server.listen(options.port, options.host);
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
+    });
+  } catch (startupError) {
     try {
-      options.server.listen(options.port, options.host);
-    } catch (error) {
-      cleanup();
-      reject(error);
+      await options.closeDatabase();
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [startupError, cleanupError],
+        "RUNNER HTTP startup and database cleanup failed",
+      );
     }
-  });
+    throw startupError;
+  }
 
   let worker: OutboxWorkerHandle;
   try {
