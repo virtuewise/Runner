@@ -96,7 +96,7 @@ export function createApiSession(options: ApiSessionOptions) {
     const headers = new Headers(response.headers);
     if (response.status !== 200) {
       const retryAfter = headers.get("retry-after");
-      const parsedRetryAfter = retryAfter && /^\\d{1,6}$/.test(retryAfter) ? Number(retryAfter) : undefined;
+      const parsedRetryAfter = retryAfter && /^\d{1,6}$/.test(retryAfter) ? Number(retryAfter) : undefined;
       throw new ApiSessionError(response.status, "EVENT_STREAM_HTTP_ERROR", parsedRetryAfter);
     }
     if (!headers.get("content-type")?.toLowerCase().startsWith("text/event-stream"))
