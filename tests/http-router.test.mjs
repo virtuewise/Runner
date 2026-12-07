@@ -36,6 +36,7 @@ function handlers() {
         releaseSafetyHold: make("releaseSafetyHold"),
         missionTracking: make("missionTracking"),
         missionEvents: make("missionEvents"),
+        missionEventStream: make("missionEventStream"),
       },
       outboxOperations: {
         deadLetters: make("outboxDeadLetters"),
@@ -80,6 +81,7 @@ test("HTTP router extracts mission, incident, custody and outbox identifiers", a
   const router = createRunnerApiRouter(h.deps);
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/tracking`));
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/events?after=10`));
+  await router(new Request(`https://api.runner.test/v1/missions/${missionId}/events/stream?after=10`));
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/safety-hold`, { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/safety-hold/release`, { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/incidents/${incidentId}/transition`, { method: "POST" }));
@@ -88,7 +90,7 @@ test("HTTP router extracts mission, incident, custody and outbox identifiers", a
   await router(new Request("https://api.runner.test/v1/custody/challenges", { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/custody/challenges/${challengeId}/confirm`, { method: "POST" }));
   assert.deepEqual(h.calls.map(call => [call.label, call.args[1]]), [
-    ["missionTracking", missionId], ["missionEvents", missionId], ["placeSafetyHold", missionId], ["releaseSafetyHold", missionId],
+    ["missionTracking", missionId], ["missionEvents", missionId], ["missionEventStream", missionId], ["placeSafetyHold", missionId], ["releaseSafetyHold", missionId],
     ["transitionIncident", incidentId], ["incidentTimeline", incidentId], ["outboxReplay", missionId],
     ["custodyIssue", undefined], ["custodyConfirm", challengeId],
   ]);
