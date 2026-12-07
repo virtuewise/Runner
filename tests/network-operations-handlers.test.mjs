@@ -19,6 +19,7 @@ function fixture(principal) {
       async saveIncident(){return true;},async appendIncidentEvent(){},
       async placeMissionSafetyHold(input){calls.push(["safety-hold",input.actor.actorId]);return "placed";},
     });}},
+    incidentTimeline:async input=>{calls.push(["incident-timeline",input.principal.actorId,input.incidentId]);return [{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}];},
     executionRepository:{async transaction(work){return work({
       async loadOfferForUpdate(id){return {id,legId:"leg",missionId:"mission",runnerId:"runner",
         status:"offered",expiresAt:"2026-11-26T12:02:00.000Z",createdAt:now,version:1};},
@@ -32,7 +33,6 @@ function fixture(principal) {
       async getMissionTracking(input){calls.push(["tracking",input.principal.actorId]);return {missionId:input.missionId};},
       async getDispatcherQueue(input){calls.push(["queue",input.principal.actorId,input.limit]);return [];},
       async getIncidentQueue(input){calls.push(["incident-queue",input.principal.actorId,input.limit]);return [];},
-      async incidentTimeline(input){calls.push(["incident-timeline",input.principal.actorId,input.incidentId]);return [{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}];},
     },
     now:()=>now,
   });
