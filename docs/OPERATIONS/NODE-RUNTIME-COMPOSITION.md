@@ -75,7 +75,7 @@ server.listen(
 );
 ```
 
-The example uses the built-in PostgreSQL repository composition. `createTrustedAccessTokenVerifier`, the four mission policy providers and `logger` remain host implementations. Never replace the verifier with a decoder that trusts unsigned JWT claims.
+The example uses the built-in PostgreSQL repository composition and RS256 remote-JWKS verifier. Configure the identity provider's trusted JWKS URI, issuer, audience and key-rotation policy. The four mission policy providers and `logger` remain host implementations.
 
 ## Custody authorization
 
