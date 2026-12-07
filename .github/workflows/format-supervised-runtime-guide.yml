@@ -1,0 +1,28 @@
+name: Format supervised runtime guide
+
+on:
+  push:
+    branches:
+      - feat/postgres-supervised-runtime
+    paths:
+      - .github/workflows/format-supervised-runtime-guide.yml
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+      - name: Format guide with Prettier
+        run: npx --yes prettier@3.6.2 --write docs/OPERATIONS/SUPERVISED-POSTGRES-RUNTIME.md
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: formatted-supervised-runtime-guide
+          path: docs/OPERATIONS/SUPERVISED-POSTGRES-RUNTIME.md
+          if-no-files-found: error
+          retention-days: 1
