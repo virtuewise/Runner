@@ -34,7 +34,7 @@ test("mission tracking only returns consented, unexpired location snapshots", as
     count++;
     if(count===1)return {rows:[{id:"mission",status:"in_custody",version:3,created_at:"2026-11-26T12:00:00Z",
       updated_at:"2026-11-26T12:01:00Z",pickup:{},destination:{}}]};
-    if(count===2){assert.ok(sql.includes("s.expires_at>$2"));assert.match(sql,/consent.enabled=true/);return {rows:[{
+    if(count===2){assert.ok(sql.includes("s.expires_at>$2"));assert.ok(sql.includes("s.captured_at<=$2"));assert.ok(sql.includes("s.expires_at>s.captured_at"));assert.match(sql,/consent.enabled=true/);return {rows:[{
       leg_id:"leg",leg_number:1,status:"in_custody",assigned_runner_id:"runner",origin:{},destination:{},
       service_window_start:null,service_window_end:null,location_latitude:-26.2,location_longitude:28.0,
       location_accuracy_metres:10,location_captured_at:"2026-11-26T12:00:30Z",location_expires_at:"2026-11-26T12:05:00Z",
@@ -65,6 +65,9 @@ test("dispatcher queue is ordered to surface safety holds and only exposes fresh
   });
   assert.match(sql,/safety_hold/);
   assert.ok(sql.includes("s.expires_at>$1"));
+  assert.ok(sql.includes("s.captured_at<=$1"));
+  assert.ok(sql.includes("s.expires_at>s.captured_at"));
+  assert.match(sql,/s.captured_at>\$1::timestamptz/);
   assert.match(sql,/consent.enabled=true/);
   assert.equal(values[1],75);
 });
@@ -178,7 +181,10 @@ test("dispatcher queue distinguishes fresh, stale and unavailable consented Runn
   });
   assert.match(sql, /consent\.enabled is distinct from true/);
   assert.match(sql, /s\.expires_at<=\$1::timestamptz/);
-  assert.match(sql, /case when s\.expires_at>\$1::timestamptz then s\.latitude else null end/);
+  assert.match(sql, /s\.captured_at<=\$1::timestamptz/);
+  assert.match(sql, /s\.expires_at>s\.captured_at/);
+  assert.match(sql, /case when s\.expires_at>\$1::timestamptz and s\.captured_at<=\$1::timestamptz/);
+  assert.match(sql, /and s\.expires_at>s\.captured_at then s\.latitude else null end/);
   assert.equal(queue[0].runnerLocationStatus, "fresh");
   assert.equal(queue[0].runnerLocation.latitude, -26.2);
   assert.equal(queue[1].runnerLocationStatus, "stale");
@@ -186,4 +192,34 @@ test("dispatcher queue distinguishes fresh, stale and unavailable consented Runn
   assert.equal(queue[1].runnerLocation, null, "stale coordinates must never be exposed");
   assert.equal(queue[2].runnerLocationStatus, "not_shared");
   assert.equal(queue[2].runnerLocation, null);
+});
+
+
+test("dispatcher location projection fails closed on invalid coordinates, accuracy and timestamps", async () => {
+  const now = "2026-11-26T12:00:00Z";
+  const invalidLocations = [
+    { latitude: 91, longitude: 28, accuracy: 10, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 181, accuracy: 10, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 28, accuracy: 101, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 28, accuracy: 10, captured: "2026-11-26T12:01:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 28, accuracy: 10, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T11:59:00Z" },
+  ];
+  const queries = createPostgresNetworkOperationsQueries({ async query() {
+    return { rows: invalidLocations.map((location, index) => ({
+      mission_id: `mission-${index}`, mission_status: "runner_en_route",
+      mission_created_at: "2026-11-26T11:00:00Z", category: "parcel", pickup: {}, destination: {},
+      leg_id: `leg-${index}`, leg_number: 1, leg_status: "runner_en_route",
+      service_window_start: null, service_window_end: null, assigned_runner_id: "runner",
+      active_offer_id: null, active_offer_status: null, offer_expires_at: null,
+      runner_location_status: "fresh", location_latitude: location.latitude,
+      location_longitude: location.longitude, location_accuracy_metres: location.accuracy,
+      location_captured_at: location.captured, location_expires_at: location.expires,
+    })) };
+  }});
+  const queue = await queries.getDispatcherQueue({
+    principal: { actorId: "dispatcher", role: "dispatcher" }, now,
+  });
+  assert.equal(queue.length, invalidLocations.length);
+  assert.ok(queue.every(item => item.runnerLocation === null),
+    "invalid or temporally impossible coordinates must never cross the read-model boundary");
 });

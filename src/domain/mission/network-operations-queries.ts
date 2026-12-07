@@ -122,14 +122,34 @@ const asIso = (value: Date | string | null): string | null =>
 const asObject = (value: unknown): Readonly<Record<string, unknown>> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-function mapLocation(row: RawRow): MissionTrackingLeg["location"] {
-  if (row.location_latitude === null || row.location_latitude === undefined) return null;
+function mapLocation(row: RawRow, now: string): MissionTrackingLeg["location"] {
+  const latitude = Number(row.location_latitude);
+  const longitude = Number(row.location_longitude);
+  const accuracyMetres = Number(row.location_accuracy_metres);
+  const capturedAt = row.location_captured_at instanceof Date
+    ? row.location_captured_at.getTime()
+    : Date.parse(row.location_captured_at);
+  const expiresAt = row.location_expires_at instanceof Date
+    ? row.location_expires_at.getTime()
+    : Date.parse(row.location_expires_at);
+  const nowMs = Date.parse(now);
+
+  if (row.location_latitude === null || row.location_latitude === undefined ||
+      row.location_longitude === null || row.location_longitude === undefined ||
+      row.location_accuracy_metres === null || row.location_accuracy_metres === undefined ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+      !Number.isFinite(accuracyMetres) || accuracyMetres <= 0 || accuracyMetres > 100 ||
+      !Number.isFinite(capturedAt) || !Number.isFinite(expiresAt) ||
+      !Number.isFinite(nowMs) || capturedAt > nowMs || expiresAt <= nowMs ||
+      expiresAt <= capturedAt) return null;
+
   return {
-    latitude: Number(row.location_latitude),
-    longitude: Number(row.location_longitude),
-    accuracyMetres: Number(row.location_accuracy_metres),
-    capturedAt: asIso(row.location_captured_at)!,
-    expiresAt: asIso(row.location_expires_at)!,
+    latitude,
+    longitude,
+    accuracyMetres,
+    capturedAt: new Date(capturedAt).toISOString(),
+    expiresAt: new Date(expiresAt).toISOString(),
   };
 }
 
@@ -206,6 +226,8 @@ export class PostgresNetworkOperationsQueries {
       from public.mission_legs l
       left join public.runner_location_snapshots s on s.runner_id=l.assigned_runner_id
         and s.expires_at>$2::timestamptz
+        and s.captured_at<=$2::timestamptz
+        and s.expires_at>s.captured_at
         and exists(select 1 from public.runner_location_sharing consent
           where consent.runner_id=s.runner_id and consent.purpose='active_mission' and consent.enabled=true)
       where l.mission_id=$1 order by l.leg_number`,[input.missionId,input.now]);
@@ -220,7 +242,7 @@ export class PostgresNetworkOperationsQueries {
         legId: leg.leg_id, legNumber: Number(leg.leg_number), status: leg.status,
         runnerId: leg.assigned_runner_id, origin: asObject(leg.origin), destination: asObject(leg.destination),
         serviceWindowStart: asIso(leg.service_window_start), serviceWindowEnd: asIso(leg.service_window_end),
-        location: mapLocation(leg),
+        location: mapLocation(leg, input.now),
       })),
       events: events.rows.map(event => ({
         sequence: Number(event.sequence), type: event.event_type, occurredAt: asIso(event.occurred_at)!,
@@ -313,15 +335,20 @@ export class PostgresNetworkOperationsQueries {
       m.category,m.pickup,m.destination,l.id as leg_id,l.leg_number,l.status as leg_status,
       l.service_window_start,l.service_window_end,l.assigned_runner_id,
       o.id as active_offer_id,o.status as active_offer_status,o.expires_at as offer_expires_at,
-      case when s.expires_at>$1::timestamptz then s.latitude else null end as location_latitude,
-      case when s.expires_at>$1::timestamptz then s.longitude else null end as location_longitude,
-      case when s.expires_at>$1::timestamptz then s.accuracy_metres else null end as location_accuracy_metres,
-      case when s.expires_at>$1::timestamptz then s.captured_at else null end as location_captured_at,
+      case when s.expires_at>$1::timestamptz and s.captured_at<=$1::timestamptz
+        and s.expires_at>s.captured_at then s.latitude else null end as location_latitude,
+      case when s.expires_at>$1::timestamptz and s.captured_at<=$1::timestamptz
+        and s.expires_at>s.captured_at then s.longitude else null end as location_longitude,
+      case when s.expires_at>$1::timestamptz and s.captured_at<=$1::timestamptz
+        and s.expires_at>s.captured_at then s.accuracy_metres else null end as location_accuracy_metres,
+      case when s.expires_at>$1::timestamptz and s.captured_at<=$1::timestamptz
+        and s.expires_at>s.captured_at then s.captured_at else null end as location_captured_at,
       s.expires_at as location_expires_at,
       case when l.assigned_runner_id is null then 'unavailable'
         when consent.enabled is distinct from true then 'not_shared'
         when s.runner_id is null then 'unavailable'
-        when s.expires_at<=$1::timestamptz then 'stale'
+        when s.expires_at<=$1::timestamptz or s.captured_at>$1::timestamptz
+          or s.expires_at<=s.captured_at then 'stale'
         else 'fresh' end as runner_location_status
       from public.missions m join public.mission_legs l on l.mission_id=m.id
       left join lateral (select offer.id,offer.status,offer.expires_at from public.dispatch_offers offer
@@ -347,7 +374,7 @@ export class PostgresNetworkOperationsQueries {
       activeOfferStatus: row.active_offer_status, offerExpiresAt: asIso(row.offer_expires_at),
       runnerLocationStatus: row.runner_location_status,
       runnerLocationExpiresAt: asIso(row.location_expires_at),
-      runnerLocation: mapLocation(row),
+      runnerLocation: mapLocation(row, input.now),
     }));
   }
 }
