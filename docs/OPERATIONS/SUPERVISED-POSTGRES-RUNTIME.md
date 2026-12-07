@@ -10,9 +10,7 @@
 
 ```ts
 import { createRunnerPostgresPool } from "../../src/server/postgres-pool.ts";
-import {
-  startRunnerPostgresProcess,
-} from "../../src/server/runner-postgres-process.ts";
+import { startRunnerPostgresProcess } from "../../src/server/runner-postgres-process.ts";
 import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
 import { createNotificationPublisher } from "./notification-provider.ts";
 
