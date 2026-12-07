@@ -28,6 +28,7 @@ test("fails closed for missing or invalid coordinate and timestamp data", () => 
   assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, longitude: Number.NaN } }, now), null);
   assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "invalid" } }, now), null);
   assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: location }, Number.NaN), null);
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, expiresAt: "2026-12-07T12:00:30.000Z" } }, now), null);
 });
 
 test("clamps future capture timestamps to zero age and formats longer ages", () => {
@@ -37,10 +38,11 @@ test("clamps future capture timestamps to zero age and formats longer ages", () 
 
 
 test("creates an OpenStreetMap deep link only for a fresh validated consented fix", async () => {
-  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: location }),
+  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: location }, now),
     "https://www.openstreetmap.org/?mlat=-26.204100&mlon=28.047300#map=17/-26.204100/28.047300");
+  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: location }, Date.parse("2026-12-07T12:01:18.000Z")), null);
   for (const runnerLocationStatus of ["stale", "not_shared", "unavailable"]) {
-    assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus, runnerLocation: location }), null);
+    assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus, runnerLocation: location }, now), null);
   }
-  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: { ...location, latitude: 91 } }), null);
+  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: { ...location, latitude: 91 } }, now), null);
 });
