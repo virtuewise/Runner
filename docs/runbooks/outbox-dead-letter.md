@@ -13,6 +13,13 @@ Status: Initial operator procedure; validate against the deployed worker before 
 3. Confirm whether consumers deduplicate by the stable outbox message ID.
 4. Do not bulk-reset attempts or clear dead-letter markers to hide an incident.
 
+## Live operational controls
+
+- Inspect `GET /v1/operations/outbox/dead-letters?limit=50` using a dispatcher or trust-operator session. The response contains message metadata and aggregate queue metrics, never event payloads.
+- Replay one message with `POST /v1/operations/outbox/dead-letters/{messageId}/replay` and a JSON body containing a specific `reason` and unique `idempotencyKey`.
+- Replay is transactional and audited. It resets the retry counter and makes the existing message ID immediately available; it does not create a new event or guarantee exactly-once external effects.
+- A repeated request with the same operator and idempotency key returns the prior outcome. Reusing that key for a different message is a conflict.
+
 ## Recovery
 1. Restore provider connectivity or credentials through the approved secret-management process.
 2. Identify affected message IDs and verify whether the downstream side effect already occurred.
