@@ -96,13 +96,13 @@ export function createApiSession(options: ApiSessionOptions) {
       headers.set("last-event-id", lastEventId);
     }
     const response = await options.openEventStream(url, { headers, signal });
-    const headers = new Headers(response.headers);
+    const responseHeaders = new Headers(response.headers);
     if (response.status !== 200) {
-      const retryAfter = headers.get("retry-after");
+      const retryAfter = responseHeaders.get("retry-after");
       const parsedRetryAfter = retryAfter && /^\d{1,6}$/.test(retryAfter) ? Number(retryAfter) : undefined;
       throw new ApiSessionError(response.status, "EVENT_STREAM_HTTP_ERROR", parsedRetryAfter);
     }
-    if (!headers.get("content-type")?.toLowerCase().startsWith("text/event-stream"))
+    if (!responseHeaders.get("content-type")?.toLowerCase().startsWith("text/event-stream"))
       throw new ApiSessionError(502, "EVENT_STREAM_CONTENT_TYPE_INVALID");
     return response;
   }
