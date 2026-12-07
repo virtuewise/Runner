@@ -10,6 +10,13 @@ Preserve mission, assignment, custody and audit invariants. Keep domain boundari
 - Keep the npm lockfile committed and use `npm ci` for reproducible installs once the lockfile baseline is present.
 - Do not add deprecated GitHub Actions or unsupported runtimes. Dependabot proposes weekly updates; review compatibility and changelogs before merging.
 
+## Rust toolchain
+
+- Use the stable Rust version pinned in `rust-toolchain.toml` and the Rust 2024 edition.
+- Keep `Cargo.lock` committed; use `--locked` for CI and reproducible validation.
+- Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo test --workspace --locked` for Rust changes.
+- Keep Rust components advisory until their contracts, parity tests and performance benefits are demonstrated. TypeScript/PostgreSQL remain authoritative for mission state and dispatch authorization.
+
 ## Workflow
 
 1. Branch from current integration branch using feat/, fix/, docs/ or ops/ prefixes.
