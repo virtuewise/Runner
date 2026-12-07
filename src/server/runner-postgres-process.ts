@@ -1,7 +1,6 @@
 import type { Pool } from "pg";
 import type { Server } from "node:http";
 import type { AccessTokenVerifier, BearerAuthenticationConfig } from "../api/bearer-authentication.ts";
-import type { MissionApiDependencies } from "../api/mission-api.ts";
 import type { OutboxBatchResult, OutboxPolicy, OutboxPublisher } from "../domain/mission/outbox-worker.ts";
 import { createRunnerNodeServer } from "./runner-node-runtime.ts";
 import { createPostgresReadinessProbe } from "./postgres-pool.ts";
