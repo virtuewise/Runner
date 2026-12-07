@@ -14,6 +14,7 @@ import { useRouter } from "expo-router";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
 import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
+import type { IncidentTimelineEntry } from "../src/domain/mission/incident-operations-queries.ts";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import type {
@@ -193,6 +194,12 @@ export default function OperationsScreen() {
     } finally {
       setPendingOfferId(null);
     }
+  };
+
+  const loadIncidentTimeline = async (incidentId: string): Promise<readonly IncidentTimelineEntry[]> => {
+    const client = getRunnerOperationsClient();
+    if (!client) throw new Error("Operations session unavailable");
+    return await client.getIncidentTimeline(incidentId);
   };
 
   const transitionIncident = async (
@@ -459,6 +466,7 @@ export default function OperationsScreen() {
               incident={incident}
               busy={pendingIncidentId === incident.incidentId}
               onTransition={transitionIncident}
+              onLoadTimeline={loadIncidentTimeline}
             />
           )) : <Empty title="NO OPEN INCIDENTS" body="No open, triaged or investigating incidents are currently visible to this trust-operator account." />
         )}
@@ -477,6 +485,7 @@ export default function OperationsScreen() {
 function IncidentCard(props: {
   incident: IncidentQueueItem;
   busy: boolean;
+  onLoadTimeline: (incidentId: string) => Promise<readonly IncidentTimelineEntry[]>;
   onTransition: (
     incident: IncidentQueueItem,
     nextStatus: IncidentStatus,
@@ -486,9 +495,20 @@ function IncidentCard(props: {
 }) {
   const [resolutionCode, setResolutionCode] = useState("");
   const [resolutionNote, setResolutionNote] = useState("");
+  const [timeline, setTimeline] = useState<readonly IncidentTimelineEntry[] | null>(null);
+  const [timelineBusy, setTimelineBusy] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
   const incident = props.incident;
   const canResolve = incident.status === "investigating";
   const terminalReady = resolutionCode.trim().length >= 2 && resolutionNote.trim().length >= 3;
+  const toggleTimeline = async () => {
+    if (timeline !== null) { setTimeline(null); setTimelineError(null); return; }
+    setTimelineBusy(true);
+    setTimelineError(null);
+    try { setTimeline(await props.onLoadTimeline(incident.incidentId)); }
+    catch { setTimelineError("AUDIT HISTORY COULD NOT BE LOADED"); }
+    finally { setTimelineBusy(false); }
+  };
   return (
     <View style={s.card}>
       <View style={s.cardTop}>
@@ -502,6 +522,24 @@ function IncidentCard(props: {
         <Text style={s.meta}>MISSION {incident.missionId.slice(0, 8).toUpperCase()}</Text>
       </View>
       <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
+      <View style={s.actions}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
+          <Text style={s.secondaryText}>{timelineBusy ? "LOADING HISTORY…" : timeline === null ? "VIEW AUDIT HISTORY" : "HIDE AUDIT HISTORY"}</Text>
+        </Pressable>
+      </View>
+      {timelineError ? <Text accessibilityRole="alert" style={s.inlineError}>{timelineError}</Text> : null}
+      {timeline !== null ? (
+        <View style={s.resolutionPanel}>
+          <Text style={s.controlTitle}>APPEND-ONLY INCIDENT HISTORY</Text>
+          {timeline.length ? timeline.map(event => (
+            <View key={`${event.sequence}`} style={s.timelineEvent}>
+              <Text style={s.meta}>#{event.sequence} · {event.eventType.replaceAll(".", " ").toUpperCase()}</Text>
+              <Text style={s.smallMeta}>{event.actorRole.replaceAll("_", " ").toUpperCase()} · {event.actorId.slice(0, 8).toUpperCase()} · {timeLabel(event.occurredAt)}</Text>
+              {Object.keys(event.payload).length ? <Text style={s.body}>{JSON.stringify(event.payload)}</Text> : null}
+            </View>
+          )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
+        </View>
+      ) : null}
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>
@@ -651,6 +689,7 @@ const s = StyleSheet.create({
   primaryButton: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: C.orange },
   primaryText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   resolutionPanel: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 14, gap: 10 },
+  timelineEvent: { borderLeftWidth: 2, borderLeftColor: C.orange, paddingLeft: 12, paddingVertical: 8, gap: 5 },
   resolutionInput: { borderWidth: 1, borderColor: C.border, backgroundColor: C.raised, color: C.text, paddingHorizontal: 12, paddingVertical: 11, fontSize: 12 },
   resolutionNote: { minHeight: 84 },
   disabledButton: { opacity: 0.4 },
