@@ -193,3 +193,33 @@ test("dispatcher queue distinguishes fresh, stale and unavailable consented Runn
   assert.equal(queue[2].runnerLocationStatus, "not_shared");
   assert.equal(queue[2].runnerLocation, null);
 });
+
+
+test("dispatcher location projection fails closed on invalid coordinates, accuracy and timestamps", async () => {
+  const now = "2026-11-26T12:00:00Z";
+  const invalidLocations = [
+    { latitude: 91, longitude: 28, accuracy: 10, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 181, accuracy: 10, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 28, accuracy: 101, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 28, accuracy: 10, captured: "2026-11-26T12:01:00Z", expires: "2026-11-26T12:05:00Z" },
+    { latitude: -26, longitude: 28, accuracy: 10, captured: "2026-11-26T11:59:00Z", expires: "2026-11-26T11:59:00Z" },
+  ];
+  const queries = createPostgresNetworkOperationsQueries({ async query() {
+    return { rows: invalidLocations.map((location, index) => ({
+      mission_id: `mission-${index}`, mission_status: "runner_en_route",
+      mission_created_at: "2026-11-26T11:00:00Z", category: "parcel", pickup: {}, destination: {},
+      leg_id: `leg-${index}`, leg_number: 1, leg_status: "runner_en_route",
+      service_window_start: null, service_window_end: null, assigned_runner_id: "runner",
+      active_offer_id: null, active_offer_status: null, offer_expires_at: null,
+      runner_location_status: "fresh", location_latitude: location.latitude,
+      location_longitude: location.longitude, location_accuracy_metres: location.accuracy,
+      location_captured_at: location.captured, location_expires_at: location.expires,
+    })) };
+  }});
+  const queue = await queries.getDispatcherQueue({
+    principal: { actorId: "dispatcher", role: "dispatcher" }, now,
+  });
+  assert.equal(queue.length, invalidLocations.length);
+  assert.ok(queue.every(item => item.runnerLocation === null),
+    "invalid or temporally impossible coordinates must never cross the read-model boundary");
+});
