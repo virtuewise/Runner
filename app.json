@@ -6,15 +6,12 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "plugins": [
       "expo-router",
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow RUNNER to share your location during an active mission. Sharing can be stopped at any time.",
-          "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false
+          "locationWhenInUsePermission": "Allow RUNNER to share your location during an active mission. Sharing can be stopped at any time."
         }
       ],
       [
