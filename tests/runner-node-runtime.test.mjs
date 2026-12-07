@@ -49,6 +49,12 @@ function runtimeDependencies(overrides = {}) {
       repository: {},
       crypto: {},
     },
+    outboxOperations: {
+      async listDeadLetters() { return []; },
+      async getMetrics() { return { pending: 0, leased: 0, deadLettered: 0, published: 0,
+        oldestPendingAgeSeconds: null, averageDeliveryLatencySeconds: null }; },
+      async replayDeadLetter() { return "not_found"; },
+    },
     now: () => new Date(2_000_000).toISOString(),
     createId: () => "test-request-id",
     ...overrides,
