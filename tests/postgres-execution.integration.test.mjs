@@ -330,11 +330,11 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       "repeated replay requests with the same actor and idempotency key must not repeat the action");
     assert.equal(await outboxOperations.replayDeadLetter({...replayInput,id:randomUUID()}),"conflict",
       "an idempotency key cannot be reused for a different message");
-    const replayedRow=await pool.query("select dead_lettered_at,attempts,available_at,lease_token from public.transactional_outbox where id=$1",[deadId]);
+    const replayedRow=await pool.query("select dead_lettered_at,attempts,available_at,lease_token,available_at >= $2::timestamptz as scheduled_on_or_after from public.transactional_outbox where id=$1",[deadId,replayInput.now]);
     assert.equal(replayedRow.rows[0].dead_lettered_at,null);
     assert.equal(replayedRow.rows[0].attempts,0);
     assert.equal(replayedRow.rows[0].lease_token,null);
-    assert.ok(Date.parse(replayedRow.rows[0].available_at)>=Date.parse(replayInput.now));
+    assert.equal(replayedRow.rows[0].scheduled_on_or_after,true, "replay must make the existing message available no earlier than the operator replay timestamp");
     const replayAudit=await pool.query("select actor_id,reason,idempotency_key from public.outbox_replay_audit where outbox_id=$1",[deadId]);
     assert.equal(replayAudit.rows.length,1);
     assert.equal(replayAudit.rows[0].actor_id,"integration-trust-operator");
