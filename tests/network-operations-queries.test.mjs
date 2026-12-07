@@ -93,4 +93,5 @@ test("incident queue is trust-operator only and prioritizes highest severity",as
   assert.equal(values[0],10);assert.equal(items[0].severity,"critical");
   assert.equal(items[0].missionStatus,"safety_hold");assert.equal(items[0].missionVersion,8);
   assert.match(sql,/join public\.missions m on m\.id=i\.mission_id/);
+  assert.match(sql,/or m\.status='safety_hold'/,"held missions remain recoverable after their incident is closed");
 });
