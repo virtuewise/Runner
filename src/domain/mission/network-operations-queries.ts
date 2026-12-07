@@ -122,14 +122,34 @@ const asIso = (value: Date | string | null): string | null =>
 const asObject = (value: unknown): Readonly<Record<string, unknown>> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-function mapLocation(row: RawRow): MissionTrackingLeg["location"] {
-  if (row.location_latitude === null || row.location_latitude === undefined) return null;
+function mapLocation(row: RawRow, now: string): MissionTrackingLeg["location"] {
+  const latitude = Number(row.location_latitude);
+  const longitude = Number(row.location_longitude);
+  const accuracyMetres = Number(row.location_accuracy_metres);
+  const capturedAt = row.location_captured_at instanceof Date
+    ? row.location_captured_at.getTime()
+    : Date.parse(row.location_captured_at);
+  const expiresAt = row.location_expires_at instanceof Date
+    ? row.location_expires_at.getTime()
+    : Date.parse(row.location_expires_at);
+  const nowMs = Date.parse(now);
+
+  if (row.location_latitude === null || row.location_latitude === undefined ||
+      row.location_longitude === null || row.location_longitude === undefined ||
+      row.location_accuracy_metres === null || row.location_accuracy_metres === undefined ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+      !Number.isFinite(accuracyMetres) || accuracyMetres <= 0 || accuracyMetres > 100 ||
+      !Number.isFinite(capturedAt) || !Number.isFinite(expiresAt) ||
+      !Number.isFinite(nowMs) || capturedAt > nowMs || expiresAt <= nowMs ||
+      expiresAt <= capturedAt) return null;
+
   return {
-    latitude: Number(row.location_latitude),
-    longitude: Number(row.location_longitude),
-    accuracyMetres: Number(row.location_accuracy_metres),
-    capturedAt: asIso(row.location_captured_at)!,
-    expiresAt: asIso(row.location_expires_at)!,
+    latitude,
+    longitude,
+    accuracyMetres,
+    capturedAt: new Date(capturedAt).toISOString(),
+    expiresAt: new Date(expiresAt).toISOString(),
   };
 }
 
@@ -222,7 +242,7 @@ export class PostgresNetworkOperationsQueries {
         legId: leg.leg_id, legNumber: Number(leg.leg_number), status: leg.status,
         runnerId: leg.assigned_runner_id, origin: asObject(leg.origin), destination: asObject(leg.destination),
         serviceWindowStart: asIso(leg.service_window_start), serviceWindowEnd: asIso(leg.service_window_end),
-        location: mapLocation(leg),
+        location: mapLocation(leg, input.now),
       })),
       events: events.rows.map(event => ({
         sequence: Number(event.sequence), type: event.event_type, occurredAt: asIso(event.occurred_at)!,
@@ -354,7 +374,7 @@ export class PostgresNetworkOperationsQueries {
       activeOfferStatus: row.active_offer_status, offerExpiresAt: asIso(row.offer_expires_at),
       runnerLocationStatus: row.runner_location_status,
       runnerLocationExpiresAt: asIso(row.location_expires_at),
-      runnerLocation: mapLocation(row),
+      runnerLocation: mapLocation(row, input.now),
     }));
   }
 }
