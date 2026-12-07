@@ -346,9 +346,9 @@ export class PostgresNetworkOperationsQueries {
       left join public.mission_legs l on l.assigned_runner_id=rp.runner_id
         and l.status not in ('delivered','cancelled','failed')
       where rp.identity_status='verified' and rp.qualification_status='qualified' and rp.is_active=true
-        and exists(select 1 from public.runner_availability_windows window
-          where window.runner_id=rp.runner_id and window.status='available'
-            and window.available_from<=$1::timestamptz and window.available_until>$1::timestamptz)
+        and exists(select 1 from public.runner_availability_windows availability_window
+          where availability_window.runner_id=rp.runner_id and availability_window.status='available'
+            and availability_window.available_from<=$1::timestamptz and availability_window.available_until>$1::timestamptz)
       group by rp.runner_id,rp.max_active_legs
     )
     select count(*)::integer as available_verified_runners,
