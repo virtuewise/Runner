@@ -50,6 +50,7 @@ export default function MissionTrackingScreen() {
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [sessionRevision, setSessionRevision] = useState(0);
   const [networkOnline, setNetworkOnline] = useState(false);
+  const [streamingEnabled, setStreamingEnabled] = useState(false);
   const [feedStatus, setFeedStatus] = useState<"connecting" | "live" | "offline" | "degraded">("connecting");
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const feedRef = useRef<ReturnType<typeof createMissionTrackingFeed> | null>(null);
@@ -70,6 +71,7 @@ export default function MissionTrackingScreen() {
   useEffect(() => {
     const client = getRunnerOperationsClient();
     if (!sessionReady || !client || !missionId) {
+      setStreamingEnabled(false);
       setMission(null);
       setLoading(false);
       setError(null);
@@ -78,6 +80,7 @@ export default function MissionTrackingScreen() {
       return;
     }
 
+    setStreamingEnabled(client.supportsEventStreaming);
     let foreground = AppState.currentState === "active";
     let disposed = false;
     setLoading(true);
@@ -207,7 +210,7 @@ export default function MissionTrackingScreen() {
 
         <View style={s.syncRow}>
           <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : feedStatus === "degraded" ? s.alert : null]}>{feedStatus === "live" ? "LIVE · EVENT SYNC" : feedStatus === "offline" ? "OFFLINE · PAUSED" : feedStatus === "degraded" ? "SYNC DEGRADED" : "CONNECTING"}</Text>
-          <Text style={s.small}>STREAM WAKE-UP · SNAPSHOT 30S · LAST SYNC {timeLabel(lastSyncAt)}</Text>
+          <Text style={s.small}>{streamingEnabled ? "STREAM WAKE-UP · SNAPSHOT 30S" : "EVENT POLL 5S · SNAPSHOT 30S"} · LAST SYNC {timeLabel(lastSyncAt)}</Text>
         </View>
 
         {!sessionReady ? (
