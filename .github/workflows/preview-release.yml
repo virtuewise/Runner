@@ -29,7 +29,8 @@ jobs:
           fetch-depth: 0
 
       - name: Set up supported Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -92,7 +93,8 @@ jobs:
           apk="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
           mkdir -p release-assets
-          cp "$apk" "release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk"
+          asset="release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk"
+          cp "$apk" "$asset"
           npm sbom --sbom-format cyclonedx --omit=dev \
             > release-assets/runner-dependencies.cdx.json
           cargo metadata --locked --format-version 1 \
@@ -107,7 +109,7 @@ jobs:
           EOF
           (
             cd release-assets
-            sha256sum *.apk *.json BUILD-PROVENANCE.txt > SHA256SUMS.txt
+            sha256sum -- ./*.apk ./*.json ./BUILD-PROVENANCE.txt > SHA256SUMS.txt
           )
 
       - name: Publish a draft prerelease with build assets
@@ -115,7 +117,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk#Android preview APK (not production signed)" \
+            "release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk#Android preview APK" \
             "release-assets/BUILD-PROVENANCE.txt#Build provenance" \
             "release-assets/SHA256SUMS.txt#SHA-256 checksums" \
             --draft \
