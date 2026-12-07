@@ -18,6 +18,7 @@ function fixture(principal) {
       async loadIncidentForUpdate(){return null;},async hasIncidentEvent(){return false;},
       async saveIncident(){return true;},async appendIncidentEvent(){},
       async placeMissionSafetyHold(input){calls.push(["safety-hold",input.actor.actorId]);return "placed";},
+      async releaseMissionSafetyHold(input){calls.push(["safety-release",input.actor.actorId,input.expectedVersion]);return "released";},
     });}},
     incidentTimeline:async input=>{calls.push(["incident-timeline",input.principal.actorId,input.incidentId]);return [{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}];},
     executionRepository:{async transaction(work){return work({
@@ -229,4 +230,25 @@ test("safety hold rejects malformed reason and idempotency key at the HTTP bound
   assert.equal(shortReason.status,400);
   assert.equal(shortKey.status,400);
   assert.equal(calls.length,0);
+});
+
+test("only Trust operators can release a safety hold and release requires fresh versioned evidence",async()=>{
+ const denied=fixture({actorId:"dispatcher",role:"dispatcher"});
+ const forbidden=await denied.handlers.releaseSafetyHold(new Request("https://runner.test/missions/mission/safety-hold/release",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({expectedVersion:4,justification:"Safety inspection completed.",idempotencyKey:"safety-release-handler-001"}),
+ }),"mission");
+ assert.equal(forbidden.status,403);assert.equal(denied.calls.length,0);
+ const allowed=fixture({actorId:"trust",role:"trust_operator"});
+ const invalid=await allowed.handlers.releaseSafetyHold(new Request("https://runner.test/missions/mission/safety-hold/release",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({expectedVersion:0,justification:"Safety inspection completed.",idempotencyKey:"safety-release-handler-001"}),
+ }),"mission");
+ assert.equal(invalid.status,400);
+ const response=await allowed.handlers.releaseSafetyHold(new Request("https://runner.test/missions/mission/safety-hold/release",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({expectedVersion:4,justification:"Safety inspection completed.",idempotencyKey:"safety-release-handler-001"}),
+ }),"mission");
+ assert.equal(response.status,200);
+ assert.deepEqual(allowed.calls,[["safety-release","trust",4]]);
 });
