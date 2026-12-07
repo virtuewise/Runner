@@ -48,7 +48,9 @@ On a machine with the pinned Rust toolchain and the repository's supported Node.
 npm run benchmark:dispatch:compare
 ```
 
-The command runs the optimized Rust benchmark and the JavaScript reference sequentially, validates that both emitted all four dataset sizes, and prints one JSON report. The report captures CPU model, operating system, architecture, logical CPU count, Node version, Rust compiler details, Cargo version, warm-up count, measured iteration count and p50/p95 results. Save the complete output alongside the commit SHA when sharing results. Do not compare reports from different machines as if they were controlled A/B measurements.
+The command runs the optimized Rust benchmark and the JavaScript reference sequentially. It validates that both emitted all four dataset sizes, then prints one JSON report.
+
+The report captures CPU model, operating system, architecture, logical CPU count, Node version, Rust compiler details, Cargo version, warm-up count, measured iteration count and p50/p95 results. Save the complete output alongside the commit SHA when sharing results. Do not compare reports from different machines as if they were controlled A/B measurements.
 
 On Windows PowerShell, redirect the report to a file with:
 
