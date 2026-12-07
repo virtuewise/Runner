@@ -125,6 +125,19 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       return result.events;
     },
 
+    async placeMissionSafetyHold(missionId: string, input: { readonly reason: string; readonly idempotencyKey: string }): Promise<{ readonly placed: boolean; readonly replayed: boolean }> {
+      const id = resourceId(missionId, "mission ID");
+      const reason = input.reason.trim();
+      if (reason.length < 3 || reason.length > 500)
+        throw new Error("Safety hold reason must contain between 3 and 500 characters");
+      if (!input.idempotencyKey || input.idempotencyKey.length > 128 ||
+          !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey))
+        throw new Error("Invalid safety hold idempotency key");
+      return await session.post<{ readonly placed: boolean; readonly replayed: boolean }>(
+        `/v1/missions/${id}/safety-hold`, { reason, idempotencyKey: input.idempotencyKey },
+      );
+    },
+
     async transitionIncident(incidentId: string, input: {
       readonly expectedVersion: number;
       readonly nextStatus: IncidentStatus;
