@@ -68,12 +68,38 @@ test("process supervisor still closes PostgreSQL when worker shutdown reports an
   assert.equal(worker.stopCalls, 1);
 });
 
-test("process supervisor rejects invalid bind configuration before opening sockets", async () => {
+test("process supervisor rejects invalid bind configuration and closes PostgreSQL", async () => {
   const server = createServer();
+  let databaseClosed = false;
   await assert.rejects(startRunnerProcess({
     server, host: " ", port: 70_000,
     startOutboxWorker: () => fakeWorker([]),
-    async closeDatabase() {}, onError() {}, installSignalHandlers: false,
+    async closeDatabase() { databaseClosed = true; },
+    onError() {}, installSignalHandlers: false,
   }), /host must not be empty/);
   assert.equal(server.listening, false);
+  assert.equal(databaseClosed, true);
+});
+
+test("process supervisor closes PostgreSQL when the HTTP port cannot be bound", async () => {
+  const blocker = createServer();
+  blocker.listen(0, "127.0.0.1");
+  await once(blocker, "listening");
+  const address = blocker.address();
+  assert.ok(address && typeof address !== "string);
+
+  const server = createServer();
+  let databaseClosed = false;
+  try {
+    await assert.rejects(startRunnerProcess({
+      server, host: "127.0.0.1", port: address.port,
+      startOutboxWorker: () => fakeWorker([]),
+      async closeDatabase() { databaseClosed = true; },
+      onError() {}, installSignalHandlers: false,
+    }), /EADDRINUSE/);
+    assert.equal(server.listening, false);
+    assert.equal(databaseClosed, true);
+  } finally {
+    await new Promise((resolve, reject) => blocker.close(error => error ? reject(error) : resolve()));
+  }
 });
