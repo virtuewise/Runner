@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Linking,
-  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -346,10 +345,10 @@ export default function OperationsScreen() {
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.topbar}>
-          <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
+          <RunnerMotionPressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
             <View style={s.mark}><View style={s.markCut} /></View>
             <Text style={s.logo}>RUNNER<Text style={s.orange}>.</Text></Text>
-          </Pressable>
+          </RunnerMotionPressable>
           <View style={s.sessionPill}>
             <RunnerLiveSignal active={sessionReady} />
             <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
@@ -379,9 +378,9 @@ export default function OperationsScreen() {
             <Text style={s.refreshText}>↻ REFRESH</Text>
           </RunnerMotionPressable>
           {workspace === "trust" ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
+            <RunnerMotionPressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
               <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
-            </Pressable>
+            </RunnerMotionPressable>
           ) : null}
         </View>
 
@@ -407,12 +406,12 @@ export default function OperationsScreen() {
             <Text style={s.controlTitle}>AVAILABILITY</Text>
             <Text style={s.body}>Set an eight-hour availability window. The server records the window against your authenticated Runner account.</Text>
             <View style={s.actions}>
-              <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
+              <RunnerMotionPressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
                 <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : "AVAILABLE · 8 HOURS"}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
+              </RunnerMotionPressable>
+              <RunnerMotionPressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
                 <Text style={s.secondaryText}>UNAVAILABLE · 8 HOURS</Text>
-              </Pressable>
+              </RunnerMotionPressable>
             </View>
             {availability.length ? availability.map(window => (
               <View key={window.id} style={s.availabilityRow}>
@@ -457,12 +456,12 @@ export default function OperationsScreen() {
                 <Text style={s.meta}>MISSION {offer.missionId.slice(0, 8).toUpperCase()}</Text>
               </View>
               <View style={s.actions}>
-                <Pressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "decline")} style={s.secondaryButton}>
+                <RunnerMotionPressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "decline")} style={s.secondaryButton}>
                   <Text style={s.secondaryText}>DECLINE</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "accept")} style={s.primaryButton}>
+                </RunnerMotionPressable>
+                <RunnerMotionPressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "accept")} style={s.primaryButton}>
                   <Text style={s.primaryText}>{pendingOfferId === offer.offerId ? "SENDING…" : "ACCEPT OFFER ↗"}</Text>
-                </Pressable>
+                </RunnerMotionPressable>
               </View>
             </View>
             </RunnerReveal>
@@ -479,9 +478,9 @@ export default function OperationsScreen() {
             <Text style={s.dispatchAge}>OLDEST ACTIVE MISSION · {formatAge(dispatchSummary.oldestMissionAgeSeconds)}</Text>
             <View style={s.filterRow} accessibilityRole="tablist">
               {dispatchFilters.map(filter => (
-                <Pressable key={filter.id} accessibilityRole="tab" accessibilityState={{ selected: dispatchFilter === filter.id }} onPress={() => setDispatchFilter(filter.id)} style={[s.filterButton, dispatchFilter === filter.id && s.filterButtonActive]}>
+                <RunnerMotionPressable key={filter.id} accessibilityRole="tab" accessibilityState={{ selected: dispatchFilter === filter.id }} onPress={() => setDispatchFilter(filter.id)} style={[s.filterButton, dispatchFilter === filter.id && s.filterButtonActive]}>
                   <Text style={[s.filterText, dispatchFilter === filter.id && s.filterTextActive]}>{filter.label} · {filter.count}</Text>
-                </Pressable>
+                </RunnerMotionPressable>
               ))}
             </View>
             {visibleDispatchQueue.length ? visibleDispatchQueue.map((item, index) => {
@@ -490,7 +489,7 @@ export default function OperationsScreen() {
               const locationMapUrl = dispatcherOpenStreetMapUrl(item);
               return (
                 <RunnerReveal key={item.legId} delayMs={index * 35}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
+                <RunnerMotionPressable accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
                   <View style={s.cardTop}>
                     <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                     <Text style={[s.status, (overdue || ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus)) && s.statusAlert]}>{overdue ? "SERVICE WINDOW MISSED" : item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
@@ -511,7 +510,7 @@ export default function OperationsScreen() {
                   <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
                   {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
                   {locationMapUrl ? <Text accessibilityRole="link" accessibilityLabel="Open fresh consented runner location in OpenStreetMap" onPress={() => { void Linking.openURL(locationMapUrl).catch(() => setError("MAP_LINK_UNAVAILABLE")); }} style={s.mapLink}>OPEN IN OPENSTREETMAP ↗</Text> : null}
-                </Pressable>
+                </RunnerMotionPressable>
                 </RunnerReveal>
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
@@ -594,9 +593,9 @@ function IncidentCard(props: {
       </View>
       <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
       <View style={s.actions}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
+        <RunnerMotionPressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
           <Text style={s.secondaryText}>{timelineBusy ? "LOADING HISTORY…" : timeline === null ? "VIEW AUDIT HISTORY" : "HIDE AUDIT HISTORY"}</Text>
-        </Pressable>
+        </RunnerMotionPressable>
       </View>
       {timelineError ? <Text accessibilityRole="alert" style={s.inlineError}>{timelineError}</Text> : null}
       {timeline !== null ? (
@@ -627,9 +626,9 @@ function IncidentCard(props: {
             style={[s.resolutionInput, s.resolutionNote]}
           />
           <View style={s.actions}>
-            <Pressable accessibilityRole="button" disabled={props.safetyHoldBusy || safetyHoldReason.trim().length < 3} onPress={() => void props.onPlaceSafetyHold(incident.missionId, safetyHoldReason).then(placed => { if (placed) setSafetyHoldPlaced(true); })} style={[s.secondaryButton, (props.safetyHoldBusy || safetyHoldReason.trim().length < 3) && s.disabledButton]}>
+            <RunnerMotionPressable accessibilityRole="button" disabled={props.safetyHoldBusy || safetyHoldReason.trim().length < 3} onPress={() => void props.onPlaceSafetyHold(incident.missionId, safetyHoldReason).then(placed => { if (placed) setSafetyHoldPlaced(true); })} style={[s.secondaryButton, (props.safetyHoldBusy || safetyHoldReason.trim().length < 3) && s.disabledButton]}>
               <Text style={s.secondaryText}>{props.safetyHoldBusy ? "PLACING HOLD…" : "PLACE MISSION SAFETY HOLD"}</Text>
-            </Pressable>
+            </RunnerMotionPressable>
           </View>
         </View>
       ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD ACTIVE · INCIDENT RESOLUTION DOES NOT RELEASE IT</Text>}
@@ -650,9 +649,9 @@ function IncidentCard(props: {
               style={[s.resolutionInput, s.resolutionNote]}
             />
             <View style={s.actions}>
-              <Pressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
+              <RunnerMotionPressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
                 <Text style={s.primaryText}>{props.safetyReleaseBusy ? "VERIFYING & RELEASING…" : "AUTHORIZE SAFETY-HOLD RELEASE"}</Text>
-              </Pressable>
+              </RunnerMotionPressable>
             </View>
           </View>
         ) : <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text>
@@ -660,16 +659,16 @@ function IncidentCard(props: {
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>
-          <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "triaged")} style={s.primaryButton}>
+          <RunnerMotionPressable accessibilityRole="button" onPress={() => props.onTransition(incident, "triaged")} style={s.primaryButton}>
             <Text style={s.primaryText}>MARK TRIAGED</Text>
-          </Pressable>
+          </RunnerMotionPressable>
         </View>
       ) : null}
       {!props.busy && incident.status === "triaged" ? (
         <View style={s.actions}>
-          <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "investigating")} style={s.primaryButton}>
+          <RunnerMotionPressable accessibilityRole="button" onPress={() => props.onTransition(incident, "investigating")} style={s.primaryButton}>
             <Text style={s.primaryText}>START INVESTIGATION</Text>
-          </Pressable>
+          </RunnerMotionPressable>
         </View>
       ) : null}
       {!props.busy && canResolve ? (
@@ -696,12 +695,12 @@ function IncidentCard(props: {
             style={[s.resolutionInput, s.resolutionNote]}
           />
           <View style={s.actions}>
-            <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "dismissed", resolutionCode, resolutionNote)} style={[s.secondaryButton, !terminalReady && s.disabledButton]}>
+            <RunnerMotionPressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "dismissed", resolutionCode, resolutionNote)} style={[s.secondaryButton, !terminalReady && s.disabledButton]}>
               <Text style={s.secondaryText}>DISMISS</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "resolved", resolutionCode, resolutionNote)} style={[s.primaryButton, !terminalReady && s.disabledButton]}>
+            </RunnerMotionPressable>
+            <RunnerMotionPressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "resolved", resolutionCode, resolutionNote)} style={[s.primaryButton, !terminalReady && s.disabledButton]}>
               <Text style={s.primaryText}>RESOLVE INCIDENT</Text>
-            </Pressable>
+            </RunnerMotionPressable>
           </View>
         </View>
       ) : null}
@@ -711,9 +710,9 @@ function IncidentCard(props: {
 
 function Tab(props: { label: string; active: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="tab" accessibilityState={{ selected: props.active }} onPress={props.onPress} style={[s.tab, props.active && s.tabActive]}>
+    <RunnerMotionPressable accessibilityRole="tab" accessibilityState={{ selected: props.active }} onPress={props.onPress} style={[s.tab, props.active && s.tabActive]}>
       <Text style={[s.tabText, props.active && s.tabTextActive]}>{props.label}</Text>
-    </Pressable>
+    </RunnerMotionPressable>
   );
 }
 
