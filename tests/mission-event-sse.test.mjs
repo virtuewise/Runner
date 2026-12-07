@@ -22,6 +22,16 @@ test("decoder handles split chunks, CRLF boundaries, multiline data and durable 
   decoder.finish();
 });
 
+test("decoder dispatches CR-only frames without waiting for another chunk", () => {
+  const frames = [];
+  const decoder = createMissionSseDecoder({ onFrame: frame => frames.push(frame) });
+  decoder.push("data: first\r\r");
+  assert.deepEqual(frames, [{ id: null, event: "message", data: "first" }]);
+  decoder.push("\ndata: second\r\r");
+  assert.deepEqual(frames.map(frame => frame.data), ["first", "second"]);
+  decoder.finish();
+});
+
 test("decoder ignores comments and retry hints and dispatches only data frames", () => {
   const frames = [];
   const decoder = createMissionSseDecoder({ onFrame: frame => frames.push(frame) });
