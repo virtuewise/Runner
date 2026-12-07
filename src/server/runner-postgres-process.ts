@@ -85,7 +85,7 @@ export async function startRunnerPostgresProcess(
           createPostgresReadinessProbe(options.pool, options.onError)(),
           providerHealthCheck(),
         ]);
-        return databaseReady && providers.status === "ready";
+        return databaseReady && providers.status !== "unavailable";
       },
       providerHealthCheck,
       now,
