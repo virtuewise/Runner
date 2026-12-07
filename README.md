@@ -1,8 +1,8 @@
-<div align="center">
-
 # RUNNER
 
-### The movement network for a world that never stops moving.
+<div align="center">
+
+## The movement network for a world that never stops moving
 
 **From the first request to the final handoff, RUNNER is being built to make every movement coordinated, accountable and visible.**
 
@@ -85,7 +85,7 @@ The presence of a foundation does not mean its corresponding production service,
 ## Roadmap: earn the right to scale
 
 | Stage | Focus | Exit evidence |
-|---|---|---|
+| --- | --- | --- |
 | 1. Reliable core | Mission integrity, authorization, dispatch and custody | Passing automated and concurrency tests |
 | 2. Real-world pilot | Device validation, identity, support and controlled operations | Safe end-to-end pilot with measurable outcomes |
 | 3. Partner network | Provider integrations, Runner onboarding and operational tooling | Verified capacity, service quality and partner controls |
