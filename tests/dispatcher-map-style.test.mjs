@@ -32,12 +32,15 @@ test("rejects embedded credentials, query tokens and fragments", () => {
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
 
-test("rejects demo tiles and the public OpenStreetMap tile endpoint", () => {
+test("rejects demo tiles and all public OpenStreetMap tile subdomains", () => {
   for (const value of [
     "https://demotiles.maplibre.org/style.json",
     "https://demotiles.maplibre.org./style.json",
     "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     "https://tile.openstreetmap.org./{z}/{x}/{y}.png",
+    "https://a.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
 
