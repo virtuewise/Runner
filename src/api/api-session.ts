@@ -91,7 +91,7 @@ export function createApiSession(options: ApiSessionOptions) {
     if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
     const headers = authenticatedHeaders(token, "text/event-stream");
     if (lastEventId !== undefined) {
-      if (!lastEventId || lastEventId.length > 128 || /[\\u0000\\r\\n]/.test(lastEventId))
+      if (!lastEventId || lastEventId.length > 128 || /[\u0000\r\n]/.test(lastEventId))
         throw new Error("Invalid Last-Event-ID header");
       headers.set("last-event-id", lastEventId);
     }
