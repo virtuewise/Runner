@@ -70,14 +70,12 @@ test("offline transition aborts the active stream and online transition reconnec
   let watcher;
   let opens = 0;
   let firstAborted = false;
-  const ready = [];
   watcher = createMissionEventStreamWatcher({
     acknowledgedSequence: () => 11,
     open: async (_cursor, signal) => {
       opens += 1;
       if (opens === 1) signal.addEventListener("abort", () => { firstAborted = true; }, { once: true });
-      ready.push(opens);
-      return { chunks: (async function* () { await new Promise(() => undefined); })() };
+      return { chunks: (async function* () { await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true })); })() };
     },
   });
   watcher.start();
