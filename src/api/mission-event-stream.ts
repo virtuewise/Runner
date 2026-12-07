@@ -96,6 +96,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
         }
         const now = Date.now();
         if (now - startedAt >= maxDurationMs) {
+          release();
           controller.enqueue(new TextEncoder().encode("event: reconnect\ndata: {}\n\n"));
           controller.close();
           return;
@@ -114,17 +115,28 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
           return;
         }
 
-        const page = await options.readPage(cursor, MAX_PAGE_SIZE);
-        if (cancelled || options.signal.aborted) {
+        let page: MissionEventReplayPage | null;
+        try {
+          page = await options.readPage(cursor, MAX_PAGE_SIZE);
+        } catch (error) {
+          release();
+          controller.error(error);
+          return;
+        }
+        if (cancelled) return;
+        if (options.signal.aborted) {
+          release();
           controller.close();
           return;
         }
         if (page === null) {
+          release();
           controller.enqueue(new TextEncoder().encode("event: unavailable\ndata: {}\n\n"));
           controller.close();
           return;
         }
         if (page.events.length > MAX_PAGE_SIZE) {
+          release();
           controller.error(new Error("Mission event stream page exceeded its bound"));
           return;
         }
