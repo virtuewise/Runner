@@ -21,6 +21,64 @@ export interface DispatcherQueueSummary {
 const PRIORITY_STATUSES = new Set(["safety_hold", "customs_hold", "disputed"]);
 const TERMINAL_LEG_STATUSES = new Set(["delivered", "cancelled", "failed"]);
 
+export interface DispatcherNetworkPulse {
+  readonly activeLegs: number;
+  readonly assignedLegs: number;
+  readonly unassignedLegs: number;
+  readonly freshLocationLegs: number;
+  readonly locationVisibilityGaps: number;
+  readonly assignmentCoveragePercent: number | null;
+  readonly locationFreshnessPercent: number | null;
+  readonly pendingOffers: number;
+}
+
+function isOperationalLeg(item: DispatcherQueueItem): boolean {
+  return !TERMINAL_LEG_STATUSES.has(item.legStatus);
+}
+
+/**
+ * Snapshot coverage metrics from the authorized dispatcher queue only.
+ * This is not Runner supply, available capacity, demand forecasting or an ETA.
+ */
+export function summarizeDispatcherNetworkPulse(
+  items: readonly DispatcherQueueItem[],
+): DispatcherNetworkPulse {
+  let activeLegs = 0;
+  let assignedLegs = 0;
+  let unassignedLegs = 0;
+  let freshLocationLegs = 0;
+  let locationVisibilityGaps = 0;
+  let pendingOffers = 0;
+
+  for (const item of items) {
+    if (!isOperationalLeg(item)) continue;
+    activeLegs += 1;
+    if (item.assignedRunnerId) {
+      assignedLegs += 1;
+      if (item.runnerLocationStatus === "fresh") freshLocationLegs += 1;
+      else locationVisibilityGaps += 1;
+    } else {
+      unassignedLegs += 1;
+    }
+    if (item.activeOfferStatus === "offered") pendingOffers += 1;
+  }
+
+  return {
+    activeLegs,
+    assignedLegs,
+    unassignedLegs,
+    freshLocationLegs,
+    locationVisibilityGaps,
+    assignmentCoveragePercent: activeLegs > 0
+      ? Math.round((assignedLegs / activeLegs) * 100)
+      : null,
+    locationFreshnessPercent: assignedLegs > 0
+      ? Math.round((freshLocationLegs / assignedLegs) * 100)
+      : null,
+    pendingOffers,
+  };
+}
+
 function isOverdue(item: DispatcherQueueItem, nowMs: number): boolean {
   if (TERMINAL_LEG_STATUSES.has(item.legStatus)) return false;
   if (!item.serviceWindowEnd) return false;
