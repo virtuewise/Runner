@@ -26,7 +26,7 @@ jobs:
       - name: Verify minimatch remediation
         run: |
           npm ls minimatch --all
-          node --input-type=module -e "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url); const p = require('minimatch/package.json'); if (p.version !== '11.0.11') throw new Error('Expected minimatch 11.0.11, got ' + p.version); console.log('Verified minimatch', p.version)"
+          npm ls minimatch@11.0.11 --all
       - name: Audit locked dependencies
         run: npm audit --audit-level=moderate
       - name: Validate Expo SDK and native configuration
