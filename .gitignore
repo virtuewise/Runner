@@ -12,4 +12,5 @@ coverage/
 *.p8
 *.p12
 *.mobileprovision
-\n/target/\n
+/target/
+/target/
