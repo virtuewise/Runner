@@ -16,6 +16,20 @@ Give dispatchers an actionable view of execution exceptions without presenting i
 
 Signals may overlap. For example, a priority mission can also be unassigned and overdue. Counts are intentionally independent so dispatchers can understand multiple simultaneous risks.
 
+## Explainable triage ordering
+
+The mobile queue applies a deterministic, non-scoring review order to the same authorized queue snapshot:
+
+1. Critical review: safety hold, customs hold or disputed mission status.
+2. Time-window breached: a valid service-window end earlier than the review clock.
+3. Action required: unassigned leg or an active offer awaiting response.
+4. Visibility watch: assigned, non-terminal leg without a fresh consented location snapshot.
+5. Standard: no listed exception observed.
+
+Within a level, the earliest valid service-window end is shown first, followed by the oldest mission creation timestamp. If the available fields do not distinguish two records, their original queue order is preserved. Reasons are displayed on each mission card so the operator can see why it appears at that level.
+
+This is a transparent triage heuristic, not a probability, predictive ETA, runner quality score or automated dispatch decision. The order never mutates mission state, changes eligibility or replaces operator judgement. The underlying queue and all mission actions remain server-authoritative.
+
 ## Time and privacy rules
 
 - Overdue uses a strict less-than comparison; a deadline equal to the current instant is not overdue.
