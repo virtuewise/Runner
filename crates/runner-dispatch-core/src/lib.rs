@@ -294,7 +294,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod shared_contract_tests {
     use super::*;
@@ -306,7 +305,10 @@ mod shared_contract_tests {
         let mut candidates = Vec::new();
         let mut expected = Vec::new();
 
-        for line in fixture.lines().filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        for line in fixture
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        {
             let fields: Vec<&str> = line.split('|').collect();
             match fields[0] {
                 "request" => {
@@ -333,6 +335,9 @@ mod shared_contract_tests {
             }
         }
 
-        assert_eq!(rank_candidates(request.expect("request row"), &candidates).unwrap(), expected);
+        assert_eq!(
+            rank_candidates(request.expect("request row"), &candidates).unwrap(),
+            expected
+        );
     }
 }
