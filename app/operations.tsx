@@ -516,7 +516,7 @@ export default function OperationsScreen() {
               safetyReleaseBusy={pendingSafetyMissionId === incident.missionId}
               onReleaseSafetyHold={releaseSafetyHold}
             />
-          )) : <Empty title="NO OPEN INCIDENTS" body="No open, triaged or investigating incidents are currently visible to this trust-operator account." />
+          )) : <Empty title="NO OPEN INCIDENTS OR SAFETY HOLDS" body="No active incidents or held missions currently require Trust review or recovery." />
         )}
 
         {error && loadState !== "error" ? <Text accessibilityRole="alert" style={s.inlineError}>{error}</Text> : null}
