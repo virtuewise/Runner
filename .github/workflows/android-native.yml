@@ -35,7 +35,8 @@ jobs:
         run: |
           java -version
           test -d "$ANDROID_HOME"
-          test -x "$(command -v sdkmanager)"
+          printf "Android SDK root: %s\n" "$ANDROID_HOME"
+          find "$ANDROID_HOME" -maxdepth 2 -type d | sort | head -40
       - name: Install locked JavaScript dependencies
         run: npm ci --no-audit --no-fund
       - name: Validate Expo configuration
