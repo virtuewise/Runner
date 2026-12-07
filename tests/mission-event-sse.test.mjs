@@ -8,7 +8,7 @@ test("decoder handles split chunks, CRLF boundaries, multiline data and durable 
   decoder.push("id: 41\r");
   decoder.push("\nevent: mission\r\ndata: {\"sequence\":41,\r\n");
   decoder.push("data: \"type\":\"mission.updated\"}\r\n\r");
-  assert.deepEqual(frames, []);
+  assert.equal(frames.length, 1, "a trailing CR completes the blank-line delimiter immediately");
   decoder.push("\n");
   assert.deepEqual(frames, [{
     id: "41",
@@ -61,7 +61,7 @@ test("decoder bounds individual lines and complete frames", () => {
     maxLineCharacters: 8,
     maxFrameCharacters: 8,
   });
-  assert.throws(() => frameDecoder.push("data: 1234\n\n"), /MISSION_SSE_FRAME_TOO_LARGE/);
+  assert.throws(() => frameDecoder.push("data: 1\n\n"), /MISSION_SSE_FRAME_TOO_LARGE/);
 });
 
 test("decoder discards a truncated final frame and rejects use after finish", () => {
