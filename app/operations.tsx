@@ -237,6 +237,11 @@ export default function OperationsScreen() {
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
             <Text style={s.refreshText}>↻ REFRESH</Text>
           </Pressable>
+          {workspace === "trust" ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
+              <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {!sessionReady ? (
