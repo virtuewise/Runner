@@ -17,6 +17,7 @@ export interface OperationsApiHandlers {
   placeSafetyHold(request: Request, missionId?: string): Promise<Response>;
   releaseSafetyHold(request: Request, missionId?: string): Promise<Response>;
   missionTracking(request: Request, missionId: string): Promise<Response>;
+  missionEvents(request: Request, missionId: string): Promise<Response>;
 }
 export interface OutboxOperationsApiHandlers {
   deadLetters(request: Request): Promise<Response>;
