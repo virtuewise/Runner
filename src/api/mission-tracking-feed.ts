@@ -82,7 +82,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     try {
       await Promise.race([
         (async () => {
-          let shouldReadSnapshot = lastVersion < 0 ||
+          let shouldReadSnapshot = !options.readEvents || lastVersion < 0 ||
             now() - lastSnapshotAt >= snapshotRefreshInterval;
           if (options.readEvents && lastVersion >= 0) {
             const page = await options.readEvents(options.missionId, Math.max(0, lastEventSequence));
