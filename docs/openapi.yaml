@@ -126,6 +126,38 @@ paths:
         '400': { $ref: '#/components/responses/ApiError' }
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+  /v1/missions/{missionId}/events/stream:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    get:
+      security:
+        - bearerAuth: []
+      summary: Stream authorized mission event metadata using Server-Sent Events
+      description: Requesters and assigned Runners may stream their mission events; dispatcher and trust roles use server-side role authorization. Resume with Last-Event-ID, which takes precedence over the initial after query parameter. Each frame carries one durable event sequence and metadata-only event data. Connections close after five minutes and must reconnect from the last processed event ID.
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Initial sequence cursor. Ignored when Last-Event-ID is supplied.
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Durable sequence cursor supplied by an SSE client when reconnecting.
+          schema: { type: string, pattern: '^[0-9]+$' }
+      responses:
+        '200':
+          description: Bounded event stream with keepalive comments and reconnect closure
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '503':
+          description: Stream capacity unavailable; retry after the indicated interval
+          headers:
+            Retry-After:
+              schema: { type: integer }
   /v1/runner/location-sharing:
     get:
       security:

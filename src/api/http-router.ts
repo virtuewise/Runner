@@ -18,6 +18,7 @@ export interface OperationsApiHandlers {
   releaseSafetyHold(request: Request, missionId?: string): Promise<Response>;
   missionTracking(request: Request, missionId: string): Promise<Response>;
   missionEvents(request: Request, missionId: string): Promise<Response>;
+  missionEventStream(request: Request, missionId: string): Promise<Response>;
 }
 export interface OutboxOperationsApiHandlers {
   deadLetters(request: Request): Promise<Response>;
@@ -45,6 +46,7 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
   const missionCommand = new RegExp(`^/v1/missions/(${UUID})/(quote|publish)$`);
   const tracking = new RegExp(`^/v1/missions/(${UUID})/tracking$`);
   const missionEvents = new RegExp(`^/v1/missions/(${UUID})/events$`);
+  const missionEventStream = new RegExp(`^/v1/missions/(${UUID})/events/stream$`);
   const safetyHold = new RegExp(`^/v1/missions/(${UUID})/safety-hold$`);
   const safetyHoldRelease = new RegExp(`^/v1/missions/(${UUID})/safety-hold/release$`);
   const incidentTransition = new RegExp(`^/v1/incidents/(${UUID})/transition$`);
@@ -57,6 +59,8 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     if (pathname === "/health" || pathname === "/v1/missions" ||
         missionResource.test(pathname) || missionCommand.test(pathname)) return deps.missionApi(request);
 
+    const missionEventStreamMatch = pathname.match(missionEventStream);
+    if (missionEventStreamMatch) return deps.operations.missionEventStream(request, missionEventStreamMatch[1]!);
     const missionEventsMatch = pathname.match(missionEvents);
     if (missionEventsMatch) return deps.operations.missionEvents(request, missionEventsMatch[1]!);
     const missionTrackingMatch = pathname.match(tracking);

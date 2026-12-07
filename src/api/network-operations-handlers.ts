@@ -6,6 +6,7 @@ import type { IncidentRepository, IncidentCategory, IncidentSeverity, IncidentSt
 import type { ExecutionRepository } from "../domain/mission/execution-persistence.ts";
 import type { OperationsPrincipal, PostgresNetworkOperationsQueries } from "../domain/mission/network-operations-queries.ts";
 import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
+import { createMissionEventStream } from "./mission-event-stream.ts";
 
 export interface NetworkOperationsHandlerDependencies {
   readonly authenticate: (request: Request) => Promise<OperationsPrincipal | null>;
@@ -296,6 +297,26 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         principal, missionId, afterSequence, limit,
       });
       return page ? json(page) : json({ error: "NOT_FOUND" }, 404);
+    },
+
+    async missionEventStream(request: Request, missionId: string): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      const url = new URL(request.url);
+      const rawAfter = url.searchParams.get("after");
+      const lastEventId = request.headers.get("last-event-id");
+      const cursor = lastEventId ?? rawAfter ?? "0";
+      if (!/^(0|[1-9][0-9]*)$/.test(cursor)) return invalidRequest();
+      const afterSequence = Number(cursor);
+      if (!Number.isSafeInteger(afterSequence)) return invalidRequest();
+      return createMissionEventStream({
+        afterSequence,
+        signal: request.signal,
+        readPage: (after, limit) => deps.queries.getMissionEvents({
+          principal, missionId, afterSequence: after, limit,
+        }),
+      });
     },
 
     async dispatcherQueue(request: Request): Promise<Response> {

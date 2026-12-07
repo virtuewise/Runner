@@ -1,13 +1,48 @@
-# Live Mission Tracking Client
+# Live Mission Tracking
 
-Status: Implemented as foreground, authenticated conditional polling. No server push transport is deployed.
+Status: Durable mission replay is available over authenticated HTTP. A bounded
+Server-Sent Events endpoint is being introduced for foreground clients. The
+mobile client continues to use authenticated replay-aware polling until its
+native streaming transport is integrated and validated on devices. No live
+production endpoint is deployed.
 
-## Client lifecycle
+## Replay API
+
+- `GET /v1/missions/{missionId}/events?after={sequence}&limit={limit}` returns
+  ordered event metadata after the supplied sequence cursor.
+- Pages contain at most 100 events and expose a continuation cursor.
+- The server authorizes the requester, assigned Runner, dispatcher or trust
+  operator from the verified principal.
+- Raw event payloads and private location data are not included in replay items.
+
+## Server-Sent Events transport
+
+- `GET /v1/missions/{missionId}/events/stream` opens an authenticated SSE stream.
+- Resume with the standard `Last-Event-ID` header or the initial `after` query
+  parameter. On reconnect, `Last-Event-ID` takes precedence.
+- Each event frame uses its durable sequence as the SSE event ID. The event data
+  is the same metadata-only replay item returned by the replay API.
+- The stream reads at most 100 events per database page and emits one frame per
+  stream pull so downstream backpressure limits further database reads.
+- Empty event pages are polled at a bounded one-second cadence by default;
+  comment heartbeats are emitted every 15 seconds.
+- The process enforces a ceiling of 100 concurrent streams and returns HTTP 503
+  with a five-second retry hint when full. Connections close after five minutes
+  with a reconnect event. Clients must
+  reconnect using the last fully processed event ID; the durable replay log
+  remains the recovery source of truth.
+- Request cancellation stops the stream. No background worker, broker, paid
+  service or new runtime dependency is introduced.
+- This is database-backed polling behind an SSE response, not PostgreSQL
+  notifications or a separate message broker. Host-level connection limits,
+  TLS termination, rate limiting and production deployment remain host duties.
+
+## Mobile client lifecycle
 
 - The mission screen creates one feed for the current mission and authenticated app session.
 - The feed reads through the typed operations client; it never sends actor identity or role supplied by the screen.
 - The initial read is immediate. Subsequent reads default to a five-second interval.
-- A manual refresh clears the pending timer and requests an immediate read.
+- Replay pages are drained in sequence order; the cursor advances only after a corresponding tracking snapshot succeeds.
 - Polling pauses when the device reports no usable network, the app enters the background, or the authenticated session is removed.
 - Polling resumes immediately when the app returns to the foreground with connectivity or the network recovers.
 - Repeated read failures use bounded exponential backoff. A successful read resets the backoff.
@@ -15,19 +50,20 @@ Status: Implemented as foreground, authenticated conditional polling. No server 
 
 ## User-visible behavior
 
-- The screen identifies the transport as live polling, not push.
+- Until native SSE consumption is integrated, the screen identifies its transport as live polling, not push.
 - The last successful synchronization time is shown.
 - During transient failures, the last verified snapshot remains visible with a degraded-sync notice rather than being replaced with fabricated or empty data.
 - A fresh authenticated read remains the source of truth. Location is supplemental, consent-gated and expiry-limited.
 
 ## Security and resource boundaries
 
-- Every read goes through the authenticated operations client and server authorization.
-- The feed stores no mission payload in persistent local storage.
+- Every read and stream open uses verified bearer authentication and server-side mission authorization.
+- The stream exposes event metadata only; it never serializes raw event payloads.
+- The feed stores no mission payload in persistent localStorage.
 - Polling is stopped and listeners are removed when the screen unmounts or the mission/session changes.
-- App background and offline states stop network reads; no background location or background tracking is introduced.
-- This client polling foundation does not imply a deployed SSE/WebSocket service, push notifications, production uptime SLO or production identity provider.
+- App background and offline states stop mobile network reads; no background location or background tracking is introduced.
+- Neither replay nor SSE implies a deployed production identity provider, push notifications, production uptime SLO or production network operations.
 
 ## Validation
 
-Tests cover initial reads, monotonic version/event updates, duplicate suppression, offline pause/reconnect, bounded backoff, stop-during-flight behavior and immediate manual refresh. Repository CI also validates TypeScript, Android bundle export, lint and documentation.
+Tests cover replay cursor behavior, page draining, stale response protection, offline pause/reconnect, bounded backoff, stop-during-flight behavior, SSE framing, sequence monotonicity, authentication, cursor resume and request cancellation. Repository CI validates TypeScript, Android bundle export, lint and documentation.
