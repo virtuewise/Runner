@@ -16,8 +16,8 @@ pub const MAX_INPUT_CANDIDATES: usize = 10_000;
 /// Maximum number of candidates returned to the caller.
 pub const MAX_OUTPUT_CANDIDATES: usize = 100;
 const BASIS_POINTS: u128 = 10_000;
-const DISTANCE_WEIGHT: u128 = 5_000;
-const LOAD_WEIGHT: u128 = 3_000;
+const DISTANCE_WEIGHT: u128 = 4_500;
+const LOAD_WEIGHT: u128 = 2_500;
 const RELIABILITY_WEIGHT: u128 = 1_500;
 const AVAILABILITY_WEIGHT: u128 = 1_500;
 const AVAILABILITY_SLACK_CAP_SECONDS: i128 = 3_600;
@@ -116,6 +116,7 @@ pub fn rank_candidates(
 
     for candidate in candidates {
         if candidate.runner_id.trim().is_empty()
+            || candidate.runner_id.trim() != candidate.runner_id
             || candidate.capacity == 0
             || candidate.active_leg_count > candidate.capacity
             || candidate.reliability_basis_points > 10_000
