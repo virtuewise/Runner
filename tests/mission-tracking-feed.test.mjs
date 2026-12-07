@@ -290,3 +290,42 @@ test("replay feed rejects non-monotonic server event cursors without advancing t
   assert.equal(feed.state().lastEventSequence, 1);
   feed.stop();
 });
+
+
+test("replay cursor is committed only after the matching snapshot refresh succeeds", async () => {
+  const clock = scheduler();
+  let reads = 0;
+  let eventReads = 0;
+  const errors = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: async () => {
+      reads += 1;
+      if (reads === 2) throw new Error("snapshot unavailable");
+      return snapshot(reads === 1 ? 1 : 2, reads === 1 ? 1 : 2);
+    },
+    readEvents: async (_missionId, afterSequence) => {
+      eventReads += 1;
+      assert.equal(afterSequence, 1);
+      return { events: [{ sequence: 2 }], hasMore: false, nextCursor: 2 };
+    },
+    onUpdate: () => undefined,
+    onError: error => errors.push(error.message),
+    pollIntervalMs: 500,
+    maxBackoffMs: 2_000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(feed.state().lastEventSequence, 1);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(feed.state().lastEventSequence, 1);
+  assert.deepEqual(errors, ["snapshot unavailable"]);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(eventReads, 2, "failed snapshot retries from the last committed cursor");
+  assert.equal(feed.state().lastEventSequence, 2);
+  feed.stop();
+});
