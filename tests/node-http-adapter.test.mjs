@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createNodeHttpServer } from "../src/server/node-http-adapter.ts";
+import { createMissionEventStream } from "../src/api/mission-event-stream.ts";
 
 async function withServer(handler, options, run) {
   const server = createNodeHttpServer(handler, options);
@@ -105,5 +106,39 @@ test("Node HTTP adapter streams Fetch responses and suppresses HEAD bodies", asy
     const head = await fetch(`${baseUrl}/v1/health`, { method: "HEAD" });
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
+  });
+});
+
+
+test("Node HTTP adapter carries SSE frames and aborts the stream on client disconnect", async () => {
+  await withServer(request => createMissionEventStream({
+    afterSequence: 0,
+    signal: request.signal,
+    readPage: async afterSequence => ({
+      events: afterSequence === 0 ? [{
+        eventId: "event-1",
+        sequence: 1,
+        actorRole: "runner",
+        eventType: "mission.status_changed",
+        fromStatus: "assigned",
+        toStatus: "runner_en_route",
+        occurredAt: "2026-12-07T10:00:00.000Z",
+      }] : [],
+      hasMore: false,
+      nextCursor: afterSequence === 0 ? 1 : null,
+    }),
+    pollIntervalMs: 250,
+    heartbeatIntervalMs: 1_000,
+    maxDurationMs: 1_000,
+  }), {
+    publicOrigin: "http://localhost:3000",
+  }, async baseUrl => {
+    const response = await fetch(`${baseUrl}/v1/missions/mission/events/stream`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "text/event-stream; charset=utf-8");
+    const reader = response.body.getReader();
+    const first = await reader.read();
+    assert.match(new TextDecoder().decode(first.value), /id: 1\nevent: mission\ndata:/);
+    await reader.cancel();
   });
 });
