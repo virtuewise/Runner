@@ -17,7 +17,7 @@ import {
 import { createNotificationPublisher } from "./notification-provider.ts";
 
 const accessTokenVerifier = createRemoteJwksAccessTokenVerifier({
-  jwksUri: process.env.AUTH_JWKS_URI!,
+  jwksUri: process.env.AUTH_JWKS_URL!,
 });
 const onError = (error: unknown) =>
   logger.error({ error }, "RUNNER process error");
