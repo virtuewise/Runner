@@ -39,7 +39,7 @@ export function createPostgresOutboxOperationsStore(pool: OutboxOperationsPool):
         count(*) filter (where published_at is null and dead_lettered_at is null and lease_until > now())::int as leased,
         count(*) filter (where dead_lettered_at is not null and published_at is null)::int as dead_lettered,
         count(*) filter (where published_at is not null)::int as published,
-        extract(epoch from (now()-min(created_at) filter (where published_at is null and dead_lettered_at is null))) as oldest_pending_age_seconds,
+        extract(epoch from (now()-(min(created_at) filter (where published_at is null and dead_lettered_at is null)))) as oldest_pending_age_seconds,
         avg(extract(epoch from (published_at-created_at))) filter (where published_at is not null) as average_delivery_latency_seconds
         from public.transactional_outbox`);
       const row = result.rows[0];
