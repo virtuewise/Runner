@@ -1,4 +1,4 @@
-import type { Incident, IncidentActor, IncidentRepository, IncidentTransaction } from "./incident-management.ts";
+import type { Incident, IncidentRepository, IncidentTransaction } from "./incident-management.ts";
 interface QueryResult<Row> { readonly rows: readonly Row[]; readonly rowCount: number | null; }
 interface PgClient { query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>; release(): void; }
 export interface IncidentPgPool { connect(): Promise<PgClient>; }
