@@ -48,6 +48,15 @@ production endpoint is deployed.
 - Repeated read failures use bounded exponential backoff. A successful read resets the backoff.
 - The feed suppresses duplicate and stale snapshots using mission version and event sequence. A stopped feed ignores late in-flight responses.
 
+## Mobile SSE decoder foundation
+
+- `src/api/mission-event-sse.ts` incrementally parses decoded text chunks without owning the HTTP connection or authentication.
+- Handles LF, CRLF and CR line endings, including terminators split across chunks.
+- Supports event names, persistent last-event IDs and multi-line data fields; ignores comments and retry hints.
+- Enforces bounded line and frame sizes and discards incomplete frames at end-of-stream.
+- The decoder is transport-neutral and is not wired into the mission screen yet. The current authenticated session contract exposes request/response methods only; a host-owned, abortable streaming method and Android device validation are still required before enabling SSE.
+- The replay-aware polling feed remains the authoritative fallback and current mobile transport.
+
 ## User-visible behavior
 
 - Until native SSE consumption is integrated, the screen identifies its transport as live polling, not push.
