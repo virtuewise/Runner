@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -17,7 +18,7 @@ import type { IncidentStatus } from "../src/domain/mission/incident-management.t
 import type { IncidentTimelineEntry } from "../src/domain/mission/incident-operations-queries.ts";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
-import { formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
+import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
@@ -479,6 +480,8 @@ export default function OperationsScreen() {
             </View>
             {visibleDispatchQueue.length ? visibleDispatchQueue.map(item => {
               const overdue = Boolean(item.serviceWindowEnd) && Date.parse(item.serviceWindowEnd!) < Date.now() && !["delivered", "cancelled", "failed"].includes(item.legStatus);
+              const locationLabel = formatDispatcherLocation(item);
+              const locationMapUrl = dispatcherOpenStreetMapUrl(item);
               return (
                 <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
                   <View style={s.cardTop}>
@@ -499,7 +502,8 @@ export default function OperationsScreen() {
                   </View>
                   <Text style={s.smallMeta}>SERVICE WINDOW · {timeLabel(item.serviceWindowStart)} — {timeLabel(item.serviceWindowEnd)}</Text>
                   <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
-                  {formatDispatcherLocation(item) ? <Text style={s.consent}>● {formatDispatcherLocation(item)}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
+                  {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
+                  {locationMapUrl ? <Text accessibilityRole="link" accessibilityLabel="Open fresh consented runner location in OpenStreetMap" onPress={() => { void Linking.openURL(locationMapUrl).catch(() => setError("MAP_LINK_UNAVAILABLE")); }} style={s.mapLink}>OPEN IN OPENSTREETMAP ↗</Text> : null}
                 </Pressable>
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
@@ -786,6 +790,7 @@ const s = StyleSheet.create({
   meta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
   smallMeta: { color: C.muted, fontSize: 8, letterSpacing: 0.5 },
   consent: { color: C.green, fontSize: 8, fontWeight: "800", letterSpacing: 0.6 },
+  mapLink: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 0.8, textDecorationLine: "underline" },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
   secondaryButton: { paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: C.border },
   secondaryText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
