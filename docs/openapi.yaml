@@ -318,6 +318,51 @@ paths:
         '403': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/outbox/dead-letters:
+    get:
+      security:
+        - bearerAuth: []
+      summary: Inspect dead-lettered outbox messages and aggregate delivery metrics
+      description: Dispatcher and trust-operator only. Message payloads and recipient data are never returned.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Dead-letter metadata and aggregate queue metrics }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/outbox/dead-letters/{messageId}/replay:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      security:
+        - bearerAuth: []
+      summary: Replay one dead-lettered outbox message
+      description: Dispatcher and trust-operator only. Replay requires an operator reason and idempotency key; the action is audited and never returns or exposes payload data. Consumers must deduplicate by stable outbox message ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, idempotencyKey]
+              properties:
+                reason: { type: string, minLength: 3, maxLength: 500 }
+                idempotencyKey: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Replay queued or idempotent replay acknowledged }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
   /v1/custody/challenges:
     post:
       security:
