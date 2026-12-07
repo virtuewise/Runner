@@ -20,6 +20,7 @@ The identity verifier, concrete repositories, publisher, logger and metrics rema
 
 - Validates the bind host and port before opening sockets.
 - Starts the HTTP listener before starting the outbox worker.
+- If bind configuration is invalid or the HTTP listener cannot bind, closes the PostgreSQL pool.
 - If worker startup fails, closes the HTTP listener and PostgreSQL pool.
 - Installs SIGTERM and SIGINT handlers by default; tests and embedding hosts can disable them.
 - Shutdown is idempotent: the HTTP server stops accepting new requests while the active outbox batch drains.
