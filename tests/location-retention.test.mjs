@@ -63,7 +63,7 @@ test("retention worker reports failures and continues with a later bounded pass"
     pollIntervalMs: 1_000,
     onError: error => errors.push(error),
   });
-  await waitFor(() => calls === 1);
+  await waitFor(() => calls >= 2, 2_500);
   await worker.stop();
   assert.equal(errors.length, 1);
   assert.match(errors[0].message, /temporary database failure/);
