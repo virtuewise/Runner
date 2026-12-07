@@ -16,6 +16,17 @@ Give dispatchers an actionable view of execution exceptions without presenting i
 
 Signals may overlap. For example, a priority mission can also be unassigned and overdue. Counts are intentionally independent so dispatchers can understand multiple simultaneous risks.
 
+## Network execution coverage
+
+The dispatch workspace also derives an execution-coverage snapshot from the same authorized queue:
+
+- Assignment coverage is assigned non-terminal legs divided by all non-terminal legs in the returned queue.
+- Fresh-location visibility is assigned non-terminal legs with a fresh consented location snapshot divided by all assigned non-terminal legs.
+- Pending offers are counted independently and may overlap with unassigned legs.
+- Terminal legs are excluded from the coverage denominators.
+
+A percentage is shown as unavailable when its denominator is zero. These figures describe only the records returned to the current dispatcher. They do not represent total Runner supply, declared availability, geographic capacity, demand forecasts, route feasibility or predicted service performance. A missing fresh location is a visibility gap, not proof that a Runner is offline.
+
 ## Explainable triage ordering
 
 The mobile queue applies a deterministic, non-scoring review order to the same authorized queue snapshot:
