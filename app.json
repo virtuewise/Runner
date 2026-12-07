@@ -11,7 +11,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow RUNNER to share your location during an active mission.",
+          "locationWhenInUsePermission": "Allow RUNNER to share your location during an active mission. Sharing can be stopped at any time.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }
