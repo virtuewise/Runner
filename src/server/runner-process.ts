@@ -35,11 +35,24 @@ function reportError(callback: (error: unknown) => void, error: unknown): void {
  * No signals, sockets, workers or database connections are created at module import time.
  */
 export async function startRunnerProcess(options: RunnerProcessOptions): Promise<RunnerProcessHandle> {
-  if (!options.host.trim()) throw new Error("host must not be empty");
-  if (!Number.isSafeInteger(options.port) || options.port < 0 || options.port > 65_535) {
-    throw new Error("port must be an integer between 0 and 65535");
-  }
   if (options.server.listening) throw new Error("HTTP server is already listening");
+
+  const configurationError = !options.host.trim()
+    ? new Error("host must not be empty")
+    : !Number.isSafeInteger(options.port) || options.port < 0 || options.port > 65_535
+      ? new Error("port must be an integer between 0 and 65535")
+      : null;
+  if (configurationError) {
+    try {
+      await options.closeDatabase();
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [configurationError, cleanupError],
+        "RUNNER process configuration and database cleanup failed",
+      );
+    }
+    throw configurationError;
+  }
 
   try {
     await new Promise<void>((resolve, reject) => {
