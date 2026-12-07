@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Network from "expo-network";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -273,7 +273,7 @@ export default function MissionTrackingScreen() {
 
         <View style={s.footer}>
           <Text style={s.footerBrand}>RUNNER® / VERIFIED MOVEMENT</Text>
-          <Text style={s.small}>Location appears only while the Runner's active-mission consent is enabled and the location snapshot is fresh.</Text>
+          <Text style={s.small}>Location appears only while the Runner&apos;s active-mission consent is enabled and the location snapshot is fresh.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
