@@ -16,9 +16,7 @@ import {
   createPostgresReadinessProbe,
   createRunnerPostgresPool,
 } from "../../src/server/postgres-pool.ts";
-import {
-  createRemoteJwksAccessTokenVerifier,
-} from "../../src/api/remote-jwks-access-token-verifier.ts";
+import { createRemoteJwksAccessTokenVerifier } from "../../src/api/remote-jwks-access-token-verifier.ts";
 import { createRunnerPostgresComposition } from "../../src/server/postgres-composition.ts";
 import {
   pricingPolicy,
