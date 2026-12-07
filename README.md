@@ -189,6 +189,6 @@ Before opening a pull request:
 
 **One mission. Every handoff accountable. Every destination matters.**
 
-*RUNNER — moving the world forward, one verified mission at a time.*
+_RUNNER — moving the world forward, one verified mission at a time._
 
 </div>
