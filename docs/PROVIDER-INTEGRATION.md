@@ -63,3 +63,18 @@ Every production adapter must document and test:
 Local development may use explicitly named test adapters. Production startup must
 never infer credentials, use test identities, approve unverified manifests, or claim
 successful notification delivery without provider confirmation.
+
+## Transactional outbox reliability
+
+The PostgreSQL outbox uses a unique lease token for every claim. A worker must present
+that token when marking a message published, scheduling a retry or dead-lettering it.
+If a lease expires and another worker reclaims the message, acknowledgements from the
+older worker are rejected. This fencing prevents stale workers from overwriting the
+new owner's state; it does not remove the need for publisher idempotency because a
+provider may have accepted a request before a worker lost its lease.
+
+Retry delay uses bounded exponential backoff with stable per-message jitter to avoid
+synchronized retry waves. Provider failures are recorded with a fixed, non-sensitive
+error code; raw exception text and payload data are not persisted by the worker.
+Lease loss is counted separately from successful publication, retry scheduling and
+dead-lettering.
