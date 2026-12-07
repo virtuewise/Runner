@@ -5,12 +5,14 @@ import { placeMissionSafetyHold, reportMissionIncident, transitionMissionInciden
 import type { IncidentRepository, IncidentCategory, IncidentSeverity, IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { ExecutionRepository } from "../domain/mission/execution-persistence.ts";
 import type { OperationsPrincipal, PostgresNetworkOperationsQueries } from "../domain/mission/network-operations-queries.ts";
+import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
 
 export interface NetworkOperationsHandlerDependencies {
   readonly authenticate: (request: Request) => Promise<OperationsPrincipal | null>;
   readonly executionRepository: ExecutionRepository;
   readonly availabilityRepository: NetworkOperationsRepository;
   readonly incidentRepository: IncidentRepository;
+  readonly incidentTimeline: (input: { readonly principal: OperationsPrincipal; readonly incidentId: string }) => Promise<readonly IncidentTimelineEntry[] | null>;
   readonly queries: Pick<PostgresNetworkOperationsQueries,
     "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getDispatcherQueue" | "getIncidentQueue">;
   readonly now: () => string;
@@ -35,6 +37,21 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 250) return invalidRequest();
       const incidents = await deps.queries.getIncidentQueue({principal,now:deps.now(),limit});
       return json({incidents});
+    },
+
+    async incidentTimeline(request: Request, pathIncidentId?: string): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      const incidentId = pathIncidentId ?? new URL(request.url).searchParams.get("incidentId");
+      if (typeof incidentId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(incidentId)) return invalidRequest();
+      try {
+        const timeline = await deps.incidentTimeline({ principal, incidentId });
+        return timeline === null ? json({ error: "NOT_FOUND" }, 404) : json({ events: timeline });
+      } catch (error) {
+        if (error instanceof Error && error.message === "Forbidden") return forbidden();
+        throw error;
+      }
     },
 
     async reportIncident(request: Request): Promise<Response> {

@@ -19,6 +19,7 @@ function fixture(principal) {
       async saveIncident(){return true;},async appendIncidentEvent(){},
       async placeMissionSafetyHold(input){calls.push(["safety-hold",input.actor.actorId]);return "placed";},
     });}},
+    incidentTimeline:async input=>{calls.push(["incident-timeline",input.principal.actorId,input.incidentId]);return [{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}];},
     executionRepository:{async transaction(work){return work({
       async loadOfferForUpdate(id){return {id,legId:"leg",missionId:"mission",runnerId:"runner",
         status:"offered",expiresAt:"2026-11-26T12:02:00.000Z",createdAt:now,version:1};},
@@ -204,4 +205,18 @@ test("non-Runner location ingestion is forbidden and invalid fixes are rejected"
   }));
   assert.equal(invalid.status,422);
   assert.equal(allowed.calls.length,0);
+});
+
+
+test("incident timeline requires authentication and delegates participant authorization to the read model",async()=>{
+  const denied=fixture(null);
+  const unauthenticated=await denied.handlers.incidentTimeline(new Request("https://runner.test/v1/incidents/00000000-0000-4000-8000-000000000001/timeline"),"00000000-0000-4000-8000-000000000001");
+  assert.equal(unauthenticated.status,401);
+  const allowed=fixture({actorId:"trust",role:"trust_operator"});
+  const response=await allowed.handlers.incidentTimeline(new Request("https://runner.test/v1/incidents/00000000-0000-4000-8000-000000000001/timeline"),"00000000-0000-4000-8000-000000000001");
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{events:[{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}]});
+  assert.deepEqual(allowed.calls,[["incident-timeline","trust","00000000-0000-4000-8000-000000000001"]]);
+  const invalid=await allowed.handlers.incidentTimeline(new Request("https://runner.test/timeline"),"not-a-uuid");
+  assert.equal(invalid.status,400);
 });

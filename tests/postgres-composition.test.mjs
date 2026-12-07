@@ -31,6 +31,7 @@ test("PostgreSQL composition wires built-in repositories and keeps provider poli
   assert.ok(composition.operationsApi.executionRepository);
   assert.ok(composition.operationsApi.availabilityRepository);
   assert.ok(composition.operationsApi.incidentRepository);
+  assert.equal(typeof composition.operationsApi.incidentTimeline, "function");
   assert.ok(composition.operationsApi.queries);
   assert.ok(composition.custodyApi.authorization);
   assert.ok(composition.custodyApi.repository);

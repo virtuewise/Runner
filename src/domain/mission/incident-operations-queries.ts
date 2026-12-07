@@ -65,9 +65,11 @@ export async function listTrustIncidents(input:{
 }
 
 export async function getIncidentTimeline(input:{
-  readonly pool:IncidentQueryPool;readonly actor:IncidentActor;readonly incidentId:string;
+  readonly pool:IncidentQueryPool;readonly actor:IncidentActor;readonly incidentId:string;readonly limit?:number;
 }):Promise<readonly IncidentTimelineEntry[]|null>{
-  if(!input.actor.actorId||!input.incidentId)throw new Error("Invalid incident timeline request");
+  const limit=input.limit??100;
+  if(!input.actor.actorId||!input.incidentId||!Number.isSafeInteger(limit)||limit<1||limit>200)
+    throw new Error("Invalid incident timeline request");
   const client=await input.pool.connect();
   try{
     const access=await client.query<{allowed:boolean}>("select ($2::text='trust_operator' or i.reporter_id=$1 or m.requester_id=$1 or exists(select 1 from public.mission_legs l where l.mission_id=i.mission_id and l.assigned_runner_id=$1 and (i.leg_id is null or l.id=i.leg_id))) as allowed from public.mission_incidents i join public.missions m on m.id=i.mission_id where i.id=$3",
@@ -75,7 +77,7 @@ export async function getIncidentTimeline(input:{
     if(!access.rows[0])return null;
     if(!access.rows[0].allowed)throw new Error("Forbidden");
     const events=await client.query<{sequence:number;actor_id:string;actor_role:string;event_type:string;payload:Record<string,unknown>;occurred_at:Date|string}>(
-      "select sequence,actor_id,actor_role,event_type,payload,occurred_at from public.mission_incident_events where incident_id=$1 order by sequence asc",[input.incidentId]);
+      "select sequence,actor_id,actor_role,event_type,payload,occurred_at from (select sequence,actor_id,actor_role,event_type,payload,occurred_at from public.mission_incident_events where incident_id=$1 order by sequence desc limit $2) recent order by sequence asc",[input.incidentId,limit]);
     return events.rows.map(event=>({sequence:Number(event.sequence),actorId:event.actor_id,actorRole:event.actor_role,
       eventType:event.event_type,payload:event.payload??{},occurredAt:iso(event.occurred_at)!}));
   }finally{client.release();}

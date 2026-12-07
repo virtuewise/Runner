@@ -1,5 +1,6 @@
 import type { CustodyChallenge } from "../domain/mission/custody.ts";
 import type { IncidentStatus } from "../domain/mission/incident-management.ts";
+import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
@@ -116,6 +117,12 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
         `/v1/operations/incidents?limit=${boundedLimit(limit)}`,
       );
       return result.incidents;
+    },
+
+    async getIncidentTimeline(incidentId: string): Promise<readonly IncidentTimelineEntry[]> {
+      const id = resourceId(incidentId, "incident ID");
+      const result = await session.get<{ readonly events: readonly IncidentTimelineEntry[] }>(`/v1/incidents/${id}/timeline`);
+      return result.events;
     },
 
     async transitionIncident(incidentId: string, input: {
