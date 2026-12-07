@@ -46,6 +46,7 @@ export interface RunnerPostgresProcessOptions {
 export interface RunnerPostgresProcess extends RunnerProcessHandle {
   readonly server: Server;
   readonly composition: RunnerPostgresComposition;
+  readonly providerHealthCheck: () => Promise<ProviderHealthReport>;
 }
 
 /**
@@ -64,6 +65,7 @@ export async function startRunnerPostgresProcess(
 
   let composition: RunnerPostgresComposition;
   let server: Server;
+  let providerHealthCheck: () => Promise<ProviderHealthReport>;
   try {
     const providerRegistry = createProviderRegistry({
       providers: options.providers ?? [],
