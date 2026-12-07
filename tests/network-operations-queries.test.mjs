@@ -181,7 +181,10 @@ test("dispatcher queue distinguishes fresh, stale and unavailable consented Runn
   });
   assert.match(sql, /consent\.enabled is distinct from true/);
   assert.match(sql, /s\.expires_at<=\$1::timestamptz/);
-  assert.match(sql, /case when s\.expires_at>\$1::timestamptz then s\.latitude else null end/);
+  assert.match(sql, /s\.captured_at<=\$1::timestamptz/);
+  assert.match(sql, /s\.expires_at>s\.captured_at/);
+  assert.match(sql, /case when s\.expires_at>\$1::timestamptz and s\.captured_at<=\$1::timestamptz/);
+  assert.match(sql, /and s\.expires_at>s\.captured_at then s\.latitude else null end/);
   assert.equal(queue[0].runnerLocationStatus, "fresh");
   assert.equal(queue[0].runnerLocation.latitude, -26.2);
   assert.equal(queue[1].runnerLocationStatus, "stale");
