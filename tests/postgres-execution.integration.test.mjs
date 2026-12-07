@@ -9,6 +9,7 @@ import { acceptDispatchOffer, declineDispatchOffer, reassignDispatchLeg } from "
 import { issueCustodyChallenge, confirmCustody, expireCustodyChallenges, recordCustodyEvidence } from "../src/domain/mission/custody.ts";
 import { productionCustodyCrypto } from "../src/domain/mission/production-custody-crypto.ts";
 import { createPostgresExecutionRepository, createPostgresDispatchRepository, createPostgresCustodyRepository, createPostgresOutboxStore } from "../src/domain/mission/postgres-execution-repository.ts";
+import { createPostgresOutboxOperationsStore } from "../src/domain/mission/postgres-outbox-operations.ts";
 import { processOutboxBatch } from "../src/domain/mission/outbox-worker.ts";
 import { ingestRunnerLocation, setRunnerLocationSharing, updateRunnerAvailability } from "../src/domain/mission/network-operations.ts";
 import { createPostgresNetworkOperationsRepository } from "../src/domain/mission/postgres-network-operations.ts";
@@ -312,6 +313,33 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.equal(dead.deadLettered,1);
     const deadRow=await pool.query("select dead_lettered_at from public.transactional_outbox where id=$1",[deadId]);
     assert.ok(deadRow.rows[0].dead_lettered_at);
+
+    const outboxOperations=createPostgresOutboxOperationsStore(pool);
+    const deadLetterList=await outboxOperations.listDeadLetters({limit:10});
+    assert.ok(deadLetterList.some(item=>item.id===deadId));
+    assert.equal("payload" in deadLetterList.find(item=>item.id===deadId),false,
+      "operational dead-letter listing must not expose event payloads");
+    const outboxMetrics=await outboxOperations.getMetrics();
+    assert.ok(outboxMetrics.deadLettered>=1);
+    assert.ok(outboxMetrics.published>=1);
+    const replayInput={id:deadId,actorId:"integration-trust-operator",
+      reason:"Provider restored; downstream idempotency verified",idempotencyKey:"replay-dead-letter-001",
+      now:new Date(Date.now()+3000).toISOString()};
+    assert.equal(await outboxOperations.replayDeadLetter(replayInput),"replayed");
+    assert.equal(await outboxOperations.replayDeadLetter(replayInput),"already_replayed",
+      "repeated replay requests with the same actor and idempotency key must not repeat the action");
+    assert.equal(await outboxOperations.replayDeadLetter({...replayInput,id:randomUUID()}),"conflict",
+      "an idempotency key cannot be reused for a different message");
+    const replayedRow=await pool.query("select dead_lettered_at,attempts,available_at,lease_token from public.transactional_outbox where id=$1",[deadId]);
+    assert.equal(replayedRow.rows[0].dead_lettered_at,null);
+    assert.equal(replayedRow.rows[0].attempts,0);
+    assert.equal(replayedRow.rows[0].lease_token,null);
+    assert.ok(Date.parse(replayedRow.rows[0].available_at)>=Date.parse(replayInput.now));
+    const replayAudit=await pool.query("select actor_id,reason,idempotency_key from public.outbox_replay_audit where outbox_id=$1",[deadId]);
+    assert.equal(replayAudit.rows.length,1);
+    assert.equal(replayAudit.rows[0].actor_id,"integration-trust-operator");
+    await assert.rejects(pool.query("update public.outbox_replay_audit set reason='tampered' where outbox_id=$1",[deadId]),
+      /append-only/);
 
     const crashId=randomUUID();
     await pool.query(`insert into public.transactional_outbox(id,aggregate_id,event_type,payload)
