@@ -102,6 +102,7 @@ export interface DispatcherQueueItem {
   readonly activeOfferStatus: string | null;
   readonly offerExpiresAt: string | null;
   readonly runnerLocationStatus: "fresh" | "stale" | "not_shared" | "unavailable";
+  readonly runnerLocationExpiresAt: string | null;
   readonly runnerLocation: null | {
     readonly latitude: number;
     readonly longitude: number;
@@ -345,6 +346,7 @@ export class PostgresNetworkOperationsQueries {
       assignedRunnerId: row.assigned_runner_id, activeOfferId: row.active_offer_id,
       activeOfferStatus: row.active_offer_status, offerExpiresAt: asIso(row.offer_expires_at),
       runnerLocationStatus: row.runner_location_status,
+      runnerLocationExpiresAt: asIso(row.location_expires_at),
       runnerLocation: mapLocation(row),
     }));
   }
