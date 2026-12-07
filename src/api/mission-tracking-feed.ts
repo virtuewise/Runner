@@ -7,6 +7,7 @@ export interface MissionTrackingFeedOptions {
   readonly onError?: (error: unknown) => void;
   readonly pollIntervalMs?: number;
   readonly maxBackoffMs?: number;
+  readonly requestTimeoutMs?: number;
   readonly setTimer?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   readonly clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
 }
@@ -18,15 +19,18 @@ export interface MissionTrackingFeedOptions {
 export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
   const interval = options.pollIntervalMs ?? 5_000;
   const maxBackoff = options.maxBackoffMs ?? 60_000;
+  const requestTimeout = options.requestTimeoutMs ?? 15_000;
   if (!options.missionId || options.missionId.length > 128) throw new Error("Invalid mission ID");
   if (!Number.isSafeInteger(interval) || interval < 250) throw new Error("Polling interval must be at least 250ms");
   if (!Number.isSafeInteger(maxBackoff) || maxBackoff < interval) throw new Error("Maximum backoff must be >= polling interval");
+  if (!Number.isSafeInteger(requestTimeout) || requestTimeout < 250 || requestTimeout > 120_000)
+    throw new Error("Request timeout must be between 250ms and 120000ms");
 
   const schedule = options.setTimer ?? ((callback, delay) => setTimeout(callback, delay));
   const cancel = options.clearTimer ?? (timer => clearTimeout(timer));
   let active = false;
   let online = true;
-  let inFlight = false;
+  let inFlightGeneration: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let generation = 0;
   let failures = 0;
@@ -53,13 +57,19 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
 
   async function poll(currentGeneration: number): Promise<void> {
     if (!active || !online || currentGeneration !== generation) return;
-    if (inFlight) {
+    if (inFlightGeneration === currentGeneration) {
       scheduleNext(interval, currentGeneration);
       return;
     }
-    inFlight = true;
+    inFlightGeneration = currentGeneration;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
     try {
-      const snapshot = await options.read(options.missionId);
+      const snapshot = await Promise.race([
+        options.read(options.missionId),
+        new Promise<never>((_, reject) => {
+          timeout = schedule(() => reject(new Error("MISSION_TRACKING_REQUEST_TIMEOUT")), requestTimeout);
+        }),
+      ]);
       if (!active || !online || currentGeneration !== generation) return;
       const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
       if (snapshot.version > lastVersion || eventSequence > lastEventSequence) {
@@ -74,7 +84,8 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
         options.onError?.(error);
       }
     } finally {
-      inFlight = false;
+      if (timeout !== null) cancel(timeout);
+      if (inFlightGeneration === currentGeneration) inFlightGeneration = null;
       scheduleNext(nextDelay(), currentGeneration);
     }
   }
@@ -90,6 +101,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     stop(): void {
       active = false;
       generation += 1;
+      inFlightGeneration = null;
       clearScheduled();
     },
     refresh(): void {
@@ -107,7 +119,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
       }
     },
     state(): Readonly<{ active: boolean; online: boolean; inFlight: boolean; lastVersion: number; failures: number }> {
-      return { active, online, inFlight, lastVersion, failures };
+      return { active, online, inFlight: inFlightGeneration === generation, lastVersion, failures };
     },
   };
 }
