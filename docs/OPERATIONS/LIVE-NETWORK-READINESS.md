@@ -8,6 +8,7 @@ Status: engineering foundation only; not production-ready.
 - Location validation: coordinate ranges, <=100m reported accuracy, <=5-minute age, <=2-minute future skew, positive monotonic sequence, bounded optional speed and heading.
 - Explicit purpose-scoped sharing flag; PostgreSQL writes fail closed when active-mission sharing is not enabled.
 - Latest-location snapshot only, with expiry. No location breadcrumb history.
+- Supervised PostgreSQL retention worker physically deletes expired snapshots in bounded `SKIP LOCKED` batches; worker failures are reported and retried, and shutdown drains active cleanup.
 - Transactional availability-window replacement for a Runner.
 - PostgreSQL read models for Runner availability, unexpired offer inbox, mission/relay timeline and dispatcher queue.
 - Read access is scoped to the verified requester/Runner principal; dispatcher queue requires dispatcher or trust-operator role.
@@ -35,7 +36,7 @@ Status: engineering foundation only; not production-ready.
 - Production authentication and resource authorization; the API must supply the verified Runner principal.
 - Runner-controlled authenticated active-mission location consent read/enable/withdraw endpoint; withdrawal deletes the stored latest snapshot.
 - Consent notice, purpose review and privacy/legal approval.
-- Scheduled deletion/expiry worker and privacy retention policy.
+- Privacy retention worker is implemented with a 60-second default poll and 250-row batches; legal retention policy, production telemetry review and deletion-SLO sign-off remain required.
 - Location spoofing/plausibility controls, device attestation assessment and abuse monitoring.
 - Rate limits, payload limits, telemetry minimization and security review.
 - Realtime transport, dispatcher UI and read-model freshness/accuracy presentation.
@@ -43,3 +44,12 @@ Status: engineering foundation only; not production-ready.
 - POPIA/GDPR legal review for applicable data flows and cross-border processing.
 
 GPS is supporting situational data only. It never proves pickup, transfer or delivery.
+
+
+## Expired location snapshot retention
+
+The supervised PostgreSQL process runs a bounded cleanup worker alongside the transactional outbox worker. It deletes only rows whose `expires_at` is at or before the worker's current timestamp, orders by expiry, and uses `FOR UPDATE SKIP LOCKED` so multiple instances can safely share cleanup responsibility.
+
+Defaults are a 60-second poll interval and at most 250 rows per pass. The batch size is configurable up to 1,000 and the interval is bounded from 1 second to 1 hour. Cleanup is serial within each process, failures are reported through the host error callback and retried on the next pass, and graceful shutdown waits for an active deletion batch before the shared PostgreSQL pool closes.
+
+This worker physically deletes expired latest-position snapshots. It does not archive coordinates, create route history, or replace the need for an approved jurisdiction-specific retention policy.
