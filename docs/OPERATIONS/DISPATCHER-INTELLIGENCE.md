@@ -27,6 +27,20 @@ The dispatch workspace also derives an execution-coverage snapshot from the same
 
 A percentage is shown as unavailable when its denominator is zero. These figures describe only the records returned to the current dispatcher. They do not represent total Runner supply, declared availability, geographic capacity, demand forecasts, route feasibility or predicted service performance. A missing fresh location is a visibility gap, not proof that a Runner is offline.
 
+## Declared availability capacity snapshot
+
+A separate dispatcher-only API snapshot aggregates currently available Runner profiles without exposing Runner identities:
+
+- Available Runner count includes only active profiles with verified identity, qualified status and an availability window marked available that contains the snapshot time.
+- Occupied assignments count non-terminal mission legs currently assigned to those Runners.
+- Declared capacity slots sum each included profile's configured maximum active legs.
+- Uncommitted capacity slots subtract occupied active legs from each profile's declared maximum, floored at zero.
+- Runners at declared capacity count included profiles whose occupied assignments meet or exceed their configured maximum.
+
+The snapshot is global to the records in the database; it is not filtered by mission geography, route, vehicle requirement, capability match, or jurisdiction. It is therefore a declared availability and workload indicator, not a count of dispatchable candidates or a guarantee that an offer can be accepted. Availability windows are operator/Runner declarations and can change after the snapshot. Every actual dispatch must continue to revalidate identity, qualification, active status, capability, vehicle, jurisdiction, service window and capacity inside the authoritative transaction.
+
+The endpoint is available only to dispatcher and trust-operator principals. It returns aggregate counts and an asOf timestamp, never Runner IDs, locations or contact details. Zero values mean no matching eligible profiles were found in the snapshot, not that the wider network has no Runners.
+
 ## Explainable triage ordering
 
 The mobile queue applies a deterministic, non-scoring review order to the same authorized queue snapshot:
