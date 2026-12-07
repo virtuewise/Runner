@@ -264,10 +264,12 @@ test("mission event replay authenticates, validates cursors and delegates partic
   assert.equal(denied.calls.length, 0);
 
   const allowed = fixture({ actorId: "requester-auth", role: "requester" });
-  const invalid = await allowed.handlers.missionEvents(
-    new Request("https://runner.test/v1/missions/mission/events?after=-1"), "mission",
-  );
-  assert.equal(invalid.status, 400);
+  for (const cursor of ["-1", "", "1.5", "1e2", "9007199254740992"]) {
+    const invalid = await allowed.handlers.missionEvents(
+      new Request(`https://runner.test/v1/missions/mission/events?after=${cursor}`), "mission",
+    );
+    assert.equal(invalid.status, 400);
+  }
   const response = await allowed.handlers.missionEvents(
     new Request("https://runner.test/v1/missions/mission/events?after=12&limit=25"), "mission",
   );
