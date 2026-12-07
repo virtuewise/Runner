@@ -76,7 +76,7 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
         dataLines.push(value);
         break;
       case "id":
-        if (!value.includes("\0")) eventId = value;
+        if (!value.includes("\0")) lastEventId = value;
         break;
       // `retry` is deliberately ignored; reconnect policy belongs to the bounded feed.
       default:
