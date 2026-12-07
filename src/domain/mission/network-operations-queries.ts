@@ -339,9 +339,7 @@ export class PostgresNetworkOperationsQueries {
     if (!input.principal.actorId || !Number.isFinite(Date.parse(input.now)))
       throw new Error("Invalid dispatcher capacity snapshot query");
     const result = await this.pool.query<RawRow>(`with available_runners as (
-      select rp.runner_id,rp.max_active_legs,count(l.id) filter (
-        where l.status not in ('delivered','cancelled','failed')
-      )::integer as occupied_legs
+      select rp.runner_id,rp.max_active_legs,count(l.id)::integer as occupied_legs
       from public.runner_profiles rp
       left join public.mission_legs l on l.assigned_runner_id=rp.runner_id
         and l.status not in ('delivered','cancelled','failed')
@@ -355,7 +353,7 @@ export class PostgresNetworkOperationsQueries {
       coalesce(sum(occupied_legs),0)::integer as occupied_active_legs,
       coalesce(sum(max_active_legs),0)::integer as declared_capacity_slots,
       coalesce(sum(greatest(max_active_legs-occupied_legs,0)),0)::integer as uncommitted_capacity_slots,
-      count(*) filter (where occupied_legs>=max_active_legs)::integer as runners_at_declared_capacity
+      sum(case when occupied_legs>=max_active_legs then 1 else 0 end)::integer as runners_at_declared_capacity
     from available_runners`,[input.now]);
     const row = result.rows[0] ?? {};
     return {
