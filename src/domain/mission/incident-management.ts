@@ -123,7 +123,8 @@ export async function placeMissionSafetyHold(input: {
 }): Promise<{readonly ok:true;readonly replayed?:boolean}|{readonly ok:false;readonly reason:"FORBIDDEN"|"NOT_FOUND"|"TERMINAL"|"CONFLICT"}> {
   if (input.actor.role !== "trust_operator") return {ok:false,reason:"FORBIDDEN"};
   if (!input.missionId || !input.actor.actorId || !validText(input.reason,3,500) ||
-      !input.idempotencyKey || !Number.isFinite(Date.parse(input.now))) throw new Error("Invalid safety hold");
+      !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey) ||
+      !Number.isFinite(Date.parse(input.now))) throw new Error("Invalid safety hold");
   const result = await input.repository.transaction(tx => tx.placeMissionSafetyHold({
     missionId:input.missionId,actor:input.actor,reason:input.reason.trim(),
     idempotencyKey:input.idempotencyKey,now:new Date(Date.parse(input.now)).toISOString(),
