@@ -17,7 +17,7 @@ import type { IncidentStatus } from "../src/domain/mission/incident-management.t
 import type { IncidentTimelineEntry } from "../src/domain/mission/incident-operations-queries.ts";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { assessDispatcherTriage, rankDispatcherQueueForTriage } from "../src/domain/mission/dispatcher-triage.ts";
-import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
+import { filterDispatcherQueue, summarizeDispatcherQueue, summarizeDispatcherNetworkPulse } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 import type {
   DispatcherQueueItem,
@@ -328,6 +328,7 @@ export default function OperationsScreen() {
   };
 
   const dispatchSummary = summarizeDispatcherQueue(dispatchQueue);
+  const networkPulse = summarizeDispatcherNetworkPulse(dispatchQueue);
   const visibleDispatchQueue = filterDispatcherQueue(dispatchQueue, dispatchFilter);
   const rankedDispatchQueue = rankDispatcherQueueForTriage(visibleDispatchQueue);
   const dispatchSignals: readonly {
@@ -522,6 +523,36 @@ export default function OperationsScreen() {
               <View style={s.dispatchMetric}><Text style={[s.dispatchMetricValue, dispatchSummary.overdue > 0 && s.metricAlert]}>{dispatchSummary.overdue}</Text><Text style={s.dispatchMetricLabel}>OVERDUE</Text></View>
             </View>
             <Text style={s.dispatchAge}>OLDEST ACTIVE MISSION · {formatAge(dispatchSummary.oldestMissionAgeSeconds)}</Text>
+            <View style={s.networkPulsePanel}>
+              <View style={s.intelligenceHead}>
+                <View>
+                  <Text style={s.intelligenceEyebrow}>NETWORK PULSE / AUTHORIZED QUEUE SNAPSHOT</Text>
+                  <Text style={s.controlTitle}>EXECUTION COVERAGE</Text>
+                </View>
+                <Text style={s.intelligenceCount}>{networkPulse.activeLegs} ACTIVE LEGS</Text>
+              </View>
+              <View style={s.coverageMetric}>
+                <View style={s.coverageLabels}>
+                  <Text style={s.coverageTitle}>ASSIGNMENT COVERAGE</Text>
+                  <Text style={s.coverageValue}>{networkPulse.assignmentCoveragePercent === null ? "—" : `${networkPulse.assignmentCoveragePercent}%`}</Text>
+                </View>
+                <View style={s.coverageTrack}>
+                  <View style={[s.coverageFill, { width: `${networkPulse.assignmentCoveragePercent ?? 0}%` }]} />
+                </View>
+                <Text style={s.coverageDetail}>{networkPulse.assignedLegs} assigned · {networkPulse.unassignedLegs} awaiting assignment</Text>
+              </View>
+              <View style={s.coverageMetric}>
+                <View style={s.coverageLabels}>
+                  <Text style={s.coverageTitle}>FRESH LOCATION VISIBILITY</Text>
+                  <Text style={s.coverageValue}>{networkPulse.locationFreshnessPercent === null ? "—" : `${networkPulse.locationFreshnessPercent}%`}</Text>
+                </View>
+                <View style={s.coverageTrack}>
+                  <View style={[s.coverageFill, s.coverageFillLocation, { width: `${networkPulse.locationFreshnessPercent ?? 0}%` }]} />
+                </View>
+                <Text style={s.coverageDetail}>{networkPulse.freshLocationLegs} fresh · {networkPulse.locationVisibilityGaps} visibility gaps · {networkPulse.pendingOffers} pending offers</Text>
+              </View>
+              <Text style={s.intelligenceFoot}>OBSERVED QUEUE COVERAGE ONLY · NOT TOTAL RUNNER SUPPLY, CAPACITY OR PREDICTIVE DEMAND</Text>
+            </View>
             <View style={s.intelligencePanel}>
               <View style={s.intelligenceHead}>
                 <View>
@@ -859,6 +890,15 @@ const s = StyleSheet.create({
   metricAlert: { color: C.red },
   dispatchAge: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginBottom: 4 },
   intelligencePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 12 },
+  networkPulsePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 14 },
+  coverageMetric: { gap: 6 },
+  coverageLabels: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  coverageTitle: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  coverageValue: { color: C.orange, fontSize: 15, fontWeight: "900" },
+  coverageTrack: { height: 5, backgroundColor: C.border, overflow: "hidden" },
+  coverageFill: { height: 5, backgroundColor: C.orange },
+  coverageFillLocation: { backgroundColor: C.green },
+  coverageDetail: { color: C.muted, fontSize: 8, lineHeight: 12 },
   intelligenceHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   intelligenceEyebrow: { color: C.orange, fontSize: 7, fontWeight: "900", letterSpacing: 1.2, marginBottom: 6 },
   intelligenceCount: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
