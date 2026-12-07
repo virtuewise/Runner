@@ -27,6 +27,7 @@ function mockSession() {
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
       if (path.includes("/transition")) return { incident: { incidentId: "incident-1", status: body.nextStatus, version: body.expectedVersion + 1 }, replayed: false };
+      if (path.endsWith("/safety-hold/release")) return { released: true, replayed: false };
       if (path.endsWith("/safety-hold")) return { placed: true, replayed: false };
       if (path.endsWith("/confirm"))
         return { challenge: { id: "challenge-1", status: "pending" } };
@@ -228,4 +229,24 @@ test("Runner operations client rejects unsafe mission safety hold input before n
   await assert.rejects(() => client.placeMissionSafetyHold("mission-1", { reason: "Valid reason", idempotencyKey: "short" }), /idempotency key/);
   await assert.rejects(() => client.placeMissionSafetyHold("", { reason: "Valid reason", idempotencyKey: "safety-hold-mission-0001" }), /Invalid mission ID/);
   assert.equal(session.calls.length, 0);
+});
+
+test("Runner operations client validates and submits versioned safety-hold release evidence",async()=>{
+ const session=mockSession();const client=createRunnerOperationsClient(session);
+ const result=await client.releaseMissionSafetyHold("mission-1",{
+  expectedVersion:7,justification:"Independent safety review completed and route verified.",
+  idempotencyKey:"safety-release-client-001",
+ });
+ assert.deepEqual(result,{released:true,replayed:false});
+ assert.deepEqual(session.calls[0],{
+  method:"POST",path:"/v1/missions/mission-1/safety-hold/release",
+  body:{expectedVersion:7,justification:"Independent safety review completed and route verified.",idempotencyKey:"safety-release-client-001"},
+ });
+ await assert.rejects(()=>client.releaseMissionSafetyHold("mission-1",{
+  expectedVersion:0,justification:"Independent safety review completed.",idempotencyKey:"safety-release-client-002",
+ }),/Invalid mission version/);
+ await assert.rejects(()=>client.releaseMissionSafetyHold("mission-1",{
+  expectedVersion:7,justification:"short",idempotencyKey:"safety-release-client-003",
+ }),/Release justification/);
+ assert.equal(session.calls.length,1);
 });
