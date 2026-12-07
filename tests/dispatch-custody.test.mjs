@@ -108,7 +108,13 @@ test("dispatch candidate selection breaks equal-workload ties by least-recent of
   });
   const candidateQuery = statements.find(sql => sql.includes("from public.runner_profiles rp"));
   assert.ok(candidateQuery.includes("recent.created_at>$1::timestamptz-interval '24 hours'"));
-  assert.match(candidateQuery, /coalesce\(\(select max\(recent\.created_at\)/);
-  assert.match(candidateQuery, /rp\.runner_id\s+limit \$8/);
+  const workloadOrder = candidateQuery.indexOf("order by ((select count(*)");
+  const recencyOrder = candidateQuery.indexOf("coalesce((select max(recent.created_at)");
+  const stableOrder = candidateQuery.indexOf("rp.runner_id", recencyOrder);
+  const limit = candidateQuery.indexOf("limit $8", stableOrder);
+  assert.ok(workloadOrder >= 0, "production policy orders by active workload first");
+  assert.ok(recencyOrder > workloadOrder, "equal-workload candidates use least-recent offer next");
+  assert.ok(stableOrder > recencyOrder, "remaining ties use stable Runner ID ordering");
+  assert.ok(limit > stableOrder, "candidate limit is applied after all ordering keys");
   assert.deepEqual(candidates, ["runner-a"]);
 });
