@@ -134,21 +134,17 @@ pub fn rank_candidates(
             continue;
         }
 
-        let distance_penalty = u128::from(candidate.estimated_distance_meters)
-            * DISTANCE_WEIGHT
+        let distance_penalty = u128::from(candidate.estimated_distance_meters) * DISTANCE_WEIGHT
             / u128::from(request.max_distance_meters);
-        let load_penalty = u128::from(candidate.active_leg_count)
-            * LOAD_WEIGHT
-            / u128::from(candidate.capacity);
-        let reliability_penalty = (BASIS_POINTS
-            - u128::from(candidate.reliability_basis_points))
+        let load_penalty =
+            u128::from(candidate.active_leg_count) * LOAD_WEIGHT / u128::from(candidate.capacity);
+        let reliability_penalty = (BASIS_POINTS - u128::from(candidate.reliability_basis_points))
             * RELIABILITY_WEIGHT
             / BASIS_POINTS;
         let slack_seconds = (i128::from(candidate.available_until_unix_seconds)
             - i128::from(request.service_window_end_unix_seconds))
         .min(AVAILABILITY_SLACK_CAP_SECONDS);
-        let availability_penalty = (AVAILABILITY_SLACK_CAP_SECONDS - slack_seconds)
-            as u128
+        let availability_penalty = (AVAILABILITY_SLACK_CAP_SECONDS - slack_seconds) as u128
             * AVAILABILITY_WEIGHT
             / AVAILABILITY_SLACK_CAP_SECONDS as u128;
         let score = distance_penalty + load_penalty + reliability_penalty + availability_penalty;
@@ -163,7 +159,10 @@ pub fn rank_candidates(
     ranked.sort_by(|left, right| {
         left.score
             .cmp(&right.score)
-            .then_with(|| left.estimated_distance_meters.cmp(&right.estimated_distance_meters))
+            .then_with(|| {
+                left.estimated_distance_meters
+                    .cmp(&right.estimated_distance_meters)
+            })
             .then_with(|| left.runner_id.cmp(&right.runner_id))
     });
     ranked.truncate(request.max_candidates);
@@ -237,10 +236,22 @@ mod tests {
 
     #[test]
     fn rejects_invalid_request_bounds() {
-        let invalid = RankingRequest { max_distance_meters: 0, ..request() };
-        assert_eq!(rank_candidates(invalid, &[]), Err(RankingError::InvalidRequest));
-        let invalid = RankingRequest { max_candidates: 101, ..request() };
-        assert_eq!(rank_candidates(invalid, &[]), Err(RankingError::InvalidRequest));
+        let invalid = RankingRequest {
+            max_distance_meters: 0,
+            ..request()
+        };
+        assert_eq!(
+            rank_candidates(invalid, &[]),
+            Err(RankingError::InvalidRequest)
+        );
+        let invalid = RankingRequest {
+            max_candidates: 101,
+            ..request()
+        };
+        assert_eq!(
+            rank_candidates(invalid, &[]),
+            Err(RankingError::InvalidRequest)
+        );
     }
 
     #[test]
@@ -269,7 +280,10 @@ mod tests {
             Err(RankingError::TooManyCandidates)
         );
 
-        let bounded = RankingRequest { max_candidates: 1, ..request() };
+        let bounded = RankingRequest {
+            max_candidates: 1,
+            ..request()
+        };
         let candidates = [
             candidate("runner-b", 2_000, 0, 2, 10_000, 5_000),
             candidate("runner-a", 1_000, 0, 2, 10_000, 5_000),
