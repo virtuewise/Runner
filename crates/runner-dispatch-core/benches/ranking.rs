@@ -30,7 +30,8 @@ fn main() {
         };
         for _ in 0..30 {
             black_box(
-                runner_dispatch_core::rank_candidates(request, black_box(&candidates)).expect("valid benchmark input"),
+                runner_dispatch_core::rank_candidates(request, black_box(&candidates))
+                    .expect("valid benchmark input"),
             );
         }
 
@@ -38,7 +39,8 @@ fn main() {
         for _ in 0..120 {
             let started = Instant::now();
             black_box(
-                runner_dispatch_core::rank_candidates(request, black_box(&candidates)).expect("valid benchmark input"),
+                runner_dispatch_core::rank_candidates(request, black_box(&candidates))
+                    .expect("valid benchmark input"),
             );
             samples.push(started.elapsed().as_nanos());
         }
