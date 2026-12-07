@@ -11,6 +11,7 @@ function mockSession() {
       if (path === "/v1/runner/offers") return { offers: [{ offerId: "offer-1" }] };
       if (path === "/v1/runner/availability") return { windows: [{ id: "window-1" }] };
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
+      if (path === "/v1/operations/dispatch-capacity") return { snapshot: { asOf: "2026-12-08T12:00:00.000Z", availableVerifiedRunners: 4, occupiedActiveLegs: 5, declaredCapacitySlots: 8, uncommittedCapacitySlots: 3, runnersAtDeclaredCapacity: 1 } };
       if (path.startsWith("/v1/operations/dispatch-queue")) return { queue: [{ missionId: "mission-1" }] };
       if (path.startsWith("/v1/operations/incidents")) return { incidents: [{ incidentId: "incident-1" }] };
       if (path.endsWith("/timeline")) return { events: [{ sequence: 1, actorId: "trust-1", actorRole: "trust_operator", eventType: "incident.reported", payload: {}, occurredAt: "2026-12-07T09:00:00.000Z" }] };
@@ -45,6 +46,7 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.equal((await client.getAvailability())[0].id, "window-1");
   assert.equal((await client.getLocationSharing()).enabled, false);
   assert.equal((await client.getDispatcherQueue(25))[0].missionId, "mission-1");
+  assert.equal((await client.getDispatcherCapacitySnapshot()).uncommittedCapacitySlots, 3);
   assert.equal((await client.getIncidentQueue(10))[0].incidentId, "incident-1");
   assert.equal((await client.getIncidentTimeline("incident-1"))[0].eventType, "incident.reported");
   assert.equal((await client.getMissionTracking("mission/with spaces")).missionId, "mission/with spaces");
@@ -53,6 +55,7 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/tracking"));
   assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/events?after=1&limit=25"));
   assert.ok(session.calls.some(call => call.path === "/v1/operations/dispatch-queue?limit=25"));
+  assert.ok(session.calls.some(call => call.path === "/v1/operations/dispatch-capacity"));
   assert.ok(session.calls.some(call => call.path === "/v1/incidents/incident-1/timeline"));
 });
 
