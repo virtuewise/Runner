@@ -3,10 +3,10 @@ import type { CustodyChallenge, CustodyEvidenceRecord, CustodyEvidenceType } fro
 import type { ExecutionRepository, ExecutionTransaction } from "./execution-persistence.ts";
 import type { DispatchRepository } from "./dispatch.ts";
 import type { CustodyRepository } from "./custody.ts";
-import type { OutboxMessage, OutboxStore } from "./outbox-worker.ts";
+import type { OutboxStore } from "./outbox-worker.ts";
 
 interface QueryResult<Row> { readonly rows: readonly Row[]; readonly rowCount: number | null; }
-interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: any[]): Promise<QueryResult<Row>>; }
+interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>; }
 interface PgClient extends PgQueryable { release(): void; }
 export interface ExecutionPgPool extends PgQueryable { connect(): Promise<PgClient>; }
 interface LegRow {
