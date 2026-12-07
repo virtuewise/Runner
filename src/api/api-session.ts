@@ -82,17 +82,20 @@ export function createApiSession(options: ApiSessionOptions) {
     return await response.json() as T;
   }
 
-  async function openEventStream(path: string, signal: AbortSignal): Promise<ApiEventStreamResponse> {
+  async function openEventStream(path: string, signal: AbortSignal, lastEventId?: string): Promise<ApiEventStreamResponse> {
     const url = resolveApiUrl(path, base);
     if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
     if (!options.openEventStream)
       throw new ApiSessionError(501, "STREAMING_TRANSPORT_UNAVAILABLE");
     const token = await accessToken();
     if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
-    const response = await options.openEventStream(url, {
-      headers: authenticatedHeaders(token, "text/event-stream"),
-      signal,
-    });
+    const headers = authenticatedHeaders(token, "text/event-stream");
+    if (lastEventId !== undefined) {
+      if (!lastEventId || lastEventId.length > 128 || /[\\u0000\\r\\n]/.test(lastEventId))
+        throw new Error("Invalid Last-Event-ID header");
+      headers.set("last-event-id", lastEventId);
+    }
+    const response = await options.openEventStream(url, { headers, signal });
     const headers = new Headers(response.headers);
     if (response.status !== 200) {
       const retryAfter = headers.get("retry-after");
