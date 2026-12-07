@@ -220,3 +220,13 @@ test("incident timeline requires authentication and delegates participant author
   const invalid=await allowed.handlers.incidentTimeline(new Request("https://runner.test/timeline"),"not-a-uuid");
   assert.equal(invalid.status,400);
 });
+
+
+test("safety hold rejects malformed reason and idempotency key at the HTTP boundary",async()=>{
+  const {handlers,calls}=fixture({actorId:"trust-operator",role:"trust_operator"});
+  const shortReason=await handlers.placeSafetyHold(new Request("https://runner.test/missions/1/safety-hold",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({missionId:"mission",reason:"x",idempotencyKey:"safety-hold-handler-0001"})}));
+  const shortKey=await handlers.placeSafetyHold(new Request("https://runner.test/missions/1/safety-hold",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({missionId:"mission",reason:"Safety review required",idempotencyKey:"short"})}));
+  assert.equal(shortReason.status,400);
+  assert.equal(shortKey.status,400);
+  assert.equal(calls.length,0);
+});
