@@ -22,13 +22,12 @@ test("stream frames wake replay from the acknowledged cursor without acknowledgi
   const errors = [];
   const chunks = async function* () {
     yield 'id: 8\nevent: mission\ndata: {"sequence":8}\n\n';
-    await new Promise(() => undefined);
+    await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
   };
   watcher = createMissionEventStreamWatcher({
     acknowledgedSequence: () => acknowledged,
     open: async (cursor, signal) => {
       opens.push(cursor);
-      signal.addEventListener("abort", () => undefined, { once: true });
       return { chunks: chunks() };
     },
     onEvent: sequence => {
