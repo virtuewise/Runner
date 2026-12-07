@@ -10,6 +10,24 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    # Expo SDK 58 owns the compatible React and React DOM patch versions.
+    # Keep these aligned with the SDK rather than accepting independent bumps.
+    ignore:
+      - dependency-name: react
+        update-types:
+          - version-update:semver-patch
+      - dependency-name: react-dom
+        update-types:
+          - version-update:semver-patch
+      # Node 24 is the repository runtime; Node 26 types can expose APIs
+      # that are not available to the deployed runtime.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+      # Expo SDK 58 currently requires TypeScript 6.x.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       expo-sdk:
         patterns:
