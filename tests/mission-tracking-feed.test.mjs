@@ -122,3 +122,63 @@ test("manual refresh replaces the scheduled poll and immediately reads a newer s
   feed.stop();
   assert.equal(clock.pending, 0);
 });
+
+test("feed times out stalled reads and resumes bounded polling", async () => {
+  const clock = scheduler();
+  const errors = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: () => new Promise(() => undefined),
+    onUpdate: () => undefined,
+    onError: error => errors.push(error.message),
+    pollIntervalMs: 500,
+    requestTimeoutMs: 750,
+    maxBackoffMs: 2_000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  assert.equal(feed.state().inFlight, true);
+  assert.equal(clock.nextDelay, 750);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(errors, ["MISSION_TRACKING_REQUEST_TIMEOUT"]);
+  assert.equal(feed.state().inFlight, false);
+  assert.equal(clock.nextDelay, 1_000);
+  feed.stop();
+  assert.equal(clock.pending, 0);
+});
+
+test("a restarted feed is not blocked by a previous generation's stalled request", async () => {
+  const clock = scheduler();
+  let reads = 0;
+  const updates = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: () => {
+      reads += 1;
+      return reads === 1 ? new Promise(() => undefined) : Promise.resolve(snapshot(2));
+    },
+    onUpdate: value => updates.push(value.version),
+    pollIntervalMs: 500,
+    requestTimeoutMs: 1_000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  feed.stop();
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  assert.deepEqual(updates, [2]);
+  feed.stop();
+});
+
+test("feed rejects unsafe request timeout bounds", () => {
+  assert.throws(() => createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: async () => snapshot(1),
+    onUpdate: () => undefined,
+    requestTimeoutMs: 100,
+  }), /Request timeout must be between/);
+});
