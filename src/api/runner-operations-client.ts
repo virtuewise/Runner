@@ -15,6 +15,11 @@ import type { OutboxDeadLetter, OutboxOperationalMetrics } from "../domain/missi
 export interface AuthenticatedApiSession {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body: unknown): Promise<T>;
+  openEventStream?(path: string, signal: AbortSignal, lastEventId?: string): Promise<{
+    readonly status: number;
+    readonly headers: HeadersInit;
+    readonly chunks: AsyncIterable<string>;
+  }>;
 }
 
 export interface RunnerAvailabilityInput {
@@ -239,6 +244,19 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
         throw new Error("Mission event page size must be between 1 and 100");
       return await session.get<MissionEventReplayPage>(
         `/v1/missions/${id}/events?after=${afterSequence}&limit=${limit}`,
+      );
+    },
+
+    async openMissionEventStream(missionId: string, signal: AbortSignal, afterSequence = 0) {
+      const id = resourceId(missionId, "mission ID");
+      if (!Number.isSafeInteger(afterSequence) || afterSequence < 0)
+        throw new Error("Mission event cursor must be a non-negative safe integer");
+      if (!session.openEventStream)
+        throw new Error("Authenticated session does not support event streaming");
+      return await session.openEventStream(
+        `/v1/missions/${id}/events/stream?after=${afterSequence}`,
+        signal,
+        String(afterSequence),
       );
     },
     async issueCustodyChallenge(input: CustodyChallengeIssueInput): Promise<CustodyChallengeIssueResult> {

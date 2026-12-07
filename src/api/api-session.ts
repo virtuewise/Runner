@@ -1,18 +1,51 @@
+export interface ApiEventStreamResponse {
+  readonly status: number;
+  readonly headers: HeadersInit;
+  readonly chunks: AsyncIterable<string>;
+}
+
 export interface ApiSessionOptions {
   readonly baseUrl: string;
   readonly getAccessToken: () => Promise<string | null>;
   readonly fetchImpl?: typeof fetch;
+  /**
+   * Platform-owned streaming adapter. React Native fetch streaming support is
+   * not assumed; a host must explicitly provide and validate this capability.
+   */
+  readonly openEventStream?: (
+    input: URL,
+    init: { readonly headers: Headers; readonly signal: AbortSignal },
+  ) => Promise<ApiEventStreamResponse>;
 }
 
 export class ApiSessionError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string) {
+  readonly retryAfterSeconds: number | undefined;
+  constructor(status: number, code: string, retryAfterSeconds?: number) {
     super(code);
     this.name = "ApiSessionError";
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+function resolveApiUrl(path: string, base: URL): URL {
+  if (!path.startsWith("/v1/") || path.startsWith("//"))
+    throw new Error("API path must be an absolute v1 route");
+  const url = new URL(path, base);
+  if (url.origin !== base.origin || !url.pathname.startsWith("/v1/"))
+    throw new Error("API path escaped configured v1 origin");
+  return url;
+}
+
+function authenticatedHeaders(token: string, accept: string): Headers {
+  const headers = new Headers();
+  headers.set("authorization", `Bearer ${token}`);
+  headers.set("accept", accept);
+  headers.set("cache-control", "no-store");
+  return headers;
 }
 
 /** A short-lived authenticated API session. Token storage/refresh stays with the platform identity SDK. */
@@ -22,14 +55,17 @@ export function createApiSession(options: ApiSessionOptions) {
     throw new Error("RUNNER API sessions require HTTPS");
   const fetcher = options.fetchImpl ?? fetch;
 
+  async function accessToken(): Promise<string> {
+    const token = await options.getAccessToken();
+    if (!token || token.length > 8192) throw new ApiSessionError(401, "UNAUTHENTICATED");
+    return token;
+  }
+
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    if (!path.startsWith("/v1/") || path.startsWith("//")) throw new Error("API path must be an absolute v1 route");
-    const url = new URL(path, base);
-    if (url.origin !== base.origin || !url.pathname.startsWith("/v1/")) throw new Error("API path escaped configured v1 origin");
-    const accessToken = await options.getAccessToken();
-    if (!accessToken || accessToken.length > 8192) throw new ApiSessionError(401, "UNAUTHENTICATED");
+    const url = resolveApiUrl(path, base);
+    const token = await accessToken();
     const headers = new Headers(init.headers);
-    headers.set("authorization", `Bearer ${accessToken}`);
+    headers.set("authorization", `Bearer ${token}`);
     headers.set("accept", "application/json");
     if (init.body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json");
     headers.set("cache-control", "no-store");
@@ -46,10 +82,44 @@ export function createApiSession(options: ApiSessionOptions) {
     return await response.json() as T;
   }
 
+  function hasUnsafeHeaderValue(value: string): boolean {
+    for (let index = 0; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code === 0 || code === 10 || code === 13) return true;
+    }
+    return false;
+  }
+
+  async function openEventStream(path: string, signal: AbortSignal, lastEventId?: string): Promise<ApiEventStreamResponse> {
+    const url = resolveApiUrl(path, base);
+    if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
+    if (!options.openEventStream)
+      throw new ApiSessionError(501, "STREAMING_TRANSPORT_UNAVAILABLE");
+    const token = await accessToken();
+    if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
+    const headers = authenticatedHeaders(token, "text/event-stream");
+    if (lastEventId !== undefined) {
+      if (!lastEventId || lastEventId.length > 128 || hasUnsafeHeaderValue(lastEventId))
+        throw new Error("Invalid Last-Event-ID header");
+      headers.set("last-event-id", lastEventId);
+    }
+    const response = await options.openEventStream(url, { headers, signal });
+    const responseHeaders = new Headers(response.headers);
+    if (response.status !== 200) {
+      const retryAfter = responseHeaders.get("retry-after");
+      const parsedRetryAfter = retryAfter && /^\d{1,6}$/.test(retryAfter) ? Number(retryAfter) : undefined;
+      throw new ApiSessionError(response.status, "EVENT_STREAM_HTTP_ERROR", parsedRetryAfter);
+    }
+    if (!responseHeaders.get("content-type")?.toLowerCase().startsWith("text/event-stream"))
+      throw new ApiSessionError(502, "EVENT_STREAM_CONTENT_TYPE_INVALID");
+    return response;
+  }
+
   return {
     get: <T>(path: string) => request<T>(path, { method: "GET" }),
     post: <T>(path: string, body: unknown) => request<T>(path, {
       method: "POST", body: JSON.stringify(body),
     }),
+    openEventStream,
   };
 }
