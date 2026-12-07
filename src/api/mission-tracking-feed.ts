@@ -77,6 +77,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     inFlightGeneration = currentGeneration;
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let hasMoreEvents = false;
+    let eventsAdvanced = false;
     try {
       await Promise.race([
         (async () => {
@@ -93,6 +94,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
             }
             if (page.events.length > 0) {
               lastEventSequence = pageCursor;
+              eventsAdvanced = true;
               shouldReadSnapshot = true;
             }
             hasMoreEvents = page.hasMore;
@@ -102,7 +104,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
           if (!active || !online || currentGeneration !== generation) return;
           const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
           const initialSnapshot = lastVersion < 0;
-          if (snapshot.version > lastVersion || eventSequence > lastEventSequence || initialSnapshot) {
+          if (eventsAdvanced || snapshot.version > lastVersion || eventSequence > lastEventSequence || initialSnapshot) {
             lastVersion = Math.max(lastVersion, snapshot.version);
             if (!options.readEvents || initialSnapshot) {
               lastEventSequence = Math.max(lastEventSequence, eventSequence);
