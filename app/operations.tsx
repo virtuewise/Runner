@@ -328,6 +328,50 @@ export default function OperationsScreen() {
 
   const dispatchSummary = summarizeDispatcherQueue(dispatchQueue);
   const visibleDispatchQueue = filterDispatcherQueue(dispatchQueue, dispatchFilter);
+  const dispatchSignals: readonly {
+    id: DispatcherQueueFilter;
+    label: string;
+    detail: string;
+    count: number;
+    urgent: boolean;
+  }[] = [
+    {
+      id: "overdue",
+      label: "SERVICE WINDOW BREACH",
+      detail: "Review active legs whose service windows have elapsed.",
+      count: dispatchSummary.overdue,
+      urgent: true,
+    },
+    {
+      id: "priority",
+      label: "TRUST-CRITICAL MISSIONS",
+      detail: "Review safety holds, customs holds and disputed missions.",
+      count: dispatchSummary.priority,
+      urgent: true,
+    },
+    {
+      id: "unassigned",
+      label: "ASSIGNMENT REQUIRED",
+      detail: "Active legs do not yet have a Runner assigned.",
+      count: dispatchSummary.unassigned,
+      urgent: false,
+    },
+    {
+      id: "location_gap",
+      label: "LOCATION VISIBILITY GAP",
+      detail: "Assigned active legs have no fresh consented location fix.",
+      count: dispatchSummary.locationGaps,
+      urgent: false,
+    },
+    {
+      id: "offer_pending",
+      label: "OFFER AWAITING RESPONSE",
+      detail: "Review active offers and their expiry windows.",
+      count: dispatchSummary.offersPending,
+      urgent: false,
+    },
+  ].filter(signal => signal.count > 0);
+
   const dispatchFilters: readonly { id: DispatcherQueueFilter; label: string; count: number }[] = [
     { id: "all", label: "ALL", count: dispatchSummary.activeLegs },
     { id: "priority", label: "PRIORITY", count: dispatchSummary.priority },
@@ -476,6 +520,38 @@ export default function OperationsScreen() {
               <View style={s.dispatchMetric}><Text style={[s.dispatchMetricValue, dispatchSummary.overdue > 0 && s.metricAlert]}>{dispatchSummary.overdue}</Text><Text style={s.dispatchMetricLabel}>OVERDUE</Text></View>
             </View>
             <Text style={s.dispatchAge}>OLDEST ACTIVE MISSION · {formatAge(dispatchSummary.oldestMissionAgeSeconds)}</Text>
+            <View style={s.intelligencePanel}>
+              <View style={s.intelligenceHead}>
+                <View>
+                  <Text style={s.intelligenceEyebrow}>RUNNER INTELLIGENCE / LIVE QUEUE</Text>
+                  <Text style={s.controlTitle}>OPERATIONAL SIGNALS</Text>
+                </View>
+                <Text style={s.intelligenceCount}>{dispatchSignals.length} ACTIVE</Text>
+              </View>
+              {dispatchSignals.length ? dispatchSignals.map(signal => (
+                <RunnerMotionPressable
+                  key={signal.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show ${signal.count} ${signal.label.toLowerCase()} records`}
+                  onPress={() => setDispatchFilter(signal.id)}
+                  style={s.intelligenceSignal}
+                >
+                  <View style={[s.signalMarker, signal.urgent && s.signalMarkerUrgent]} />
+                  <View style={s.signalCopy}>
+                    <Text style={[s.signalTitle, signal.urgent && s.signalTitleUrgent]}>{signal.label}</Text>
+                    <Text style={s.signalDetail}>{signal.detail}</Text>
+                  </View>
+                  <Text style={[s.signalValue, signal.urgent && s.signalValueUrgent]}>{signal.count}</Text>
+                  <Text style={s.signalArrow}>↗</Text>
+                </RunnerMotionPressable>
+              )) : (
+                <View style={s.intelligenceClear}>
+                  <RunnerLiveSignal active={sessionReady} />
+                  <Text style={s.signalClearText}>NO QUEUE EXCEPTIONS DETECTED IN THIS SNAPSHOT</Text>
+                </View>
+              )}
+              <Text style={s.intelligenceFoot}>RULE-BASED SIGNALS · DERIVED FROM THE AUTHORIZED SERVER QUEUE · NOT PREDICTIONS</Text>
+            </View>
             <View style={s.filterRow} accessibilityRole="tablist">
               {dispatchFilters.map(filter => (
                 <RunnerMotionPressable key={filter.id} accessibilityRole="tab" accessibilityState={{ selected: dispatchFilter === filter.id }} onPress={() => setDispatchFilter(filter.id)} style={[s.filterButton, dispatchFilter === filter.id && s.filterButtonActive]}>
@@ -775,6 +851,23 @@ const s = StyleSheet.create({
   dispatchMetricLabel: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   metricAlert: { color: C.red },
   dispatchAge: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginBottom: 4 },
+  intelligencePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 12 },
+  intelligenceHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  intelligenceEyebrow: { color: C.orange, fontSize: 7, fontWeight: "900", letterSpacing: 1.2, marginBottom: 6 },
+  intelligenceCount: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  intelligenceSignal: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 11, paddingBottom: 2 },
+  signalMarker: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange },
+  signalMarkerUrgent: { backgroundColor: C.red },
+  signalCopy: { flex: 1, gap: 4 },
+  signalTitle: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  signalTitleUrgent: { color: C.red },
+  signalDetail: { color: C.muted, fontSize: 9, lineHeight: 14 },
+  signalValue: { color: C.orange, fontSize: 17, fontWeight: "900", minWidth: 22, textAlign: "right" },
+  signalValueUrgent: { color: C.red },
+  signalArrow: { color: C.muted, fontSize: 13 },
+  intelligenceClear: { flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12 },
+  signalClearText: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.7 },
+  intelligenceFoot: { color: C.muted, fontSize: 7, lineHeight: 12, letterSpacing: 0.6 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 },
   filterButton: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 9, backgroundColor: C.surface },
   filterButtonActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
