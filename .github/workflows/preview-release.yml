@@ -1,3 +1,4 @@
+---
 name: Preview release
 
 on:
@@ -31,7 +32,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
 
       - name: Verify release tag matches app and package versions
         shell: bash
@@ -92,8 +93,10 @@ jobs:
           test -s "$apk"
           mkdir -p release-assets
           cp "$apk" "release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk"
-          npm sbom --sbom-format cyclonedx --omit=dev > release-assets/runner-dependencies.cdx.json
-          cargo metadata --locked --format-version 1 > release-assets/runner-rust-metadata.json
+          npm sbom --sbom-format cyclonedx --omit=dev \
+            > release-assets/runner-dependencies.cdx.json
+          cargo metadata --locked --format-version 1 \
+            > release-assets/runner-rust-metadata.json
           cat > release-assets/BUILD-PROVENANCE.txt <<EOF
           Product: Runner
           Release channel: Preview (not production signed)
