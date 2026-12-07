@@ -142,3 +142,35 @@ test("API session rejects a non-SSE success response and escaped stream paths", 
   );
   assert.equal(adapterCalls, 1);
 });
+
+
+test("API session sends a validated Last-Event-ID for SSE reconnection", async () => {
+  let captured;
+  const session = createApiSession({
+    baseUrl: "https://api.runner.test",
+    async getAccessToken() { return "stream-token"; },
+    async openEventStream(input, init) {
+      captured = { input: String(input), headers: init.headers };
+      return {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        chunks: (async function* () {})(),
+      };
+    },
+  });
+  await session.openEventStream(
+    "/v1/missions/mission-1/events/stream?after=42",
+    new AbortController().signal,
+    "42",
+  );
+  assert.equal(captured.headers.get("last-event-id"), "42");
+  assert.equal(captured.input, "https://api.runner.test/v1/missions/mission-1/events/stream?after=42");
+  await assert.rejects(
+    () => session.openEventStream(
+      "/v1/missions/mission-1/events/stream",
+      new AbortController().signal,
+      "42\\r\\nAuthorization: forged",
+    ),
+    /Invalid Last-Event-ID header/,
+  );
+});
