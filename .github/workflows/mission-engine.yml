@@ -48,6 +48,6 @@ jobs:
       - name: Apply schema migrations with the production migration runner
         run: npm run db:migrate
       - name: Run unit and PostgreSQL integration tests
-        run: npm test
+        run: node --test-concurrency=1 --env-file-if-exists=.env --experimental-strip-types --test tests/*.test.mjs
       - name: Type-check domain and application
         run: npm run typecheck
