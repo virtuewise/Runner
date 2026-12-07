@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { startRunnerPostgresProcess } from "../src/server/runner-postgres-process.ts";
+
+const ACCESS_TOKEN = "runner-supervised-process-token-123456";
+
+function fakePool(onConnect = () => {}) {
+  let ended = false;
+  let endCalls = 0;
+  return {
+    async query(sql) {
+      if (String(sql).toLowerCase().includes("select 1 as ready")) {
+        return { rows: [{ ready: 1 }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+    async connect() {
+      onConnect();
+      return {
+        async query() {
+          return { rows: [], rowCount: 0 };
+        },
+        release() {},
+      };
+    },
+    async end() {
+      ended = true;
+      endCalls += 1;
+    },
+    wasEnded() { return ended; },
+    endCalls() { return endCalls; },
+  };
+}
+
+function options(pool, overrides = {}) {
+  return {
+    pool,
+    host: "127.0.0.1",
+    port: 0,
+    accessTokenVerifier: {
+      async verify() {
+        return {
+          sub: "runner-1",
+          iss: "https://identity.runner.test",
+          aud: "runner-api",
+          exp: 3_000,
+          role: "runner",
+        };
+      },
+    },
+    bearerAuthentication: {
+      issuer: "https://identity.runner.test",
+      audience: "runner-api",
+      nowSeconds: () => 2_000,
+    },
+    mission: {
+      pricingPolicy: () => ({ version: "test-policy" }),
+      estimateDistanceMetres: async () => 1_000,
+      screenManifest: async () => true,
+      pricingServiceActorId: "pricing-service",
+    },
+    outboxPublisher: { async publish() {} },
+    http: { publicOrigin: "http://localhost:3000" },
+    onError() {},
+    installSignalHandlers: false,
+    ...overrides,
+  };
+}
+
+test("PostgreSQL process starts HTTP before outbox polling and closes the shared pool after drain", async () => {
+  let resolveClaim;
+  const claimStarted = new Promise(resolve => { resolveClaim = resolve; });
+  const pool = fakePool(() => resolveClaim());
+  const errors = [];
+  const runtime = await startRunnerPostgresProcess(options(pool, {
+    onError: error => errors.push(error),
+  }));
+
+  assert.equal(runtime.server.listening, true);
+  await claimStarted;
+  assert.ok(runtime.composition.missionApi.repository);
+  assert.ok(runtime.composition.operationsApi.executionRepository);
+  assert.ok(runtime.composition.custodyApi.authorization);
+
+  const address = runtime.server.address();
+  assert.ok(address && typeof address !== "string");
+  const response = await fetch(`http://127.0.0.1:${address.port}/ready`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ready" });
+
+  await Promise.all([runtime.stop(), runtime.stop()]);
+  assert.equal(runtime.server.listening, false);
+  assert.equal(pool.wasEnded(), true);
+  assert.equal(pool.endCalls(), 1);
+  assert.deepEqual(errors, []);
+});
+
+test("PostgreSQL process releases HTTP and pool when outbox worker startup fails", async () => {
+  const pool = fakePool();
+  await assert.rejects(
+    startRunnerPostgresProcess(options(pool, { outboxPollIntervalMs: 0 })),
+    /pollIntervalMs must be an integer/,
+  );
+  assert.equal(pool.wasEnded(), true);
+  assert.equal(pool.endCalls(), 1);
+});
