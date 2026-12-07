@@ -102,6 +102,30 @@ paths:
           description: Mission and relay tracking projection
         '401': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
+  /v1/missions/{missionId}/events:
+    parameters:
+      - $ref: '#/components/parameters/MissionId'
+    get:
+      security:
+        - bearerAuth: []
+      summary: Replay authorized mission events after a sequence cursor
+      description: Requesters and assigned Runners may replay their mission events; dispatcher and trust roles use server-side role authorization. Events are returned in ascending sequence order without raw payload data. Use nextCursor as the after parameter to continue after reconnecting.
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Return events with a sequence strictly greater than this cursor.
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        '200':
+          description: Ordered event page and continuation cursor
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
   /v1/runner/location-sharing:
     get:
       security:

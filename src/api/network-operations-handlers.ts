@@ -14,7 +14,7 @@ export interface NetworkOperationsHandlerDependencies {
   readonly incidentRepository: IncidentRepository;
   readonly incidentTimeline: (input: { readonly principal: OperationsPrincipal; readonly incidentId: string }) => Promise<readonly IncidentTimelineEntry[] | null>;
   readonly queries: Pick<PostgresNetworkOperationsQueries,
-    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getDispatcherQueue" | "getIncidentQueue">;
+    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getIncidentQueue">;
   readonly now: () => string;
 }
 const json = (body: unknown, status = 200): Response =>
@@ -277,6 +277,25 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         principal, missionId, now: deps.now(),
       });
       return tracking ? json({ mission: tracking }) : json({ error: "NOT_FOUND" }, 404);
+    },
+
+    async missionEvents(request: Request, missionId: string): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      const url = new URL(request.url);
+      const rawAfter = url.searchParams.get("after");
+      const rawLimit = url.searchParams.get("limit");
+      const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
+      const limit = rawLimit === null ? 100 : Number(rawLimit);
+      if ((rawAfter !== null && !/^(0|[1-9][0-9]*)$/.test(rawAfter)) ||
+          (rawLimit !== null && !/^(0|[1-9][0-9]*)$/.test(rawLimit)) ||
+          !Number.isSafeInteger(afterSequence) || afterSequence < 0 ||
+          !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return invalidRequest();
+      const page = await deps.queries.getMissionEvents({
+        principal, missionId, afterSequence, limit,
+      });
+      return page ? json(page) : json({ error: "NOT_FOUND" }, 404);
     },
 
     async dispatcherQueue(request: Request): Promise<Response> {

@@ -32,6 +32,7 @@ function fixture(principal) {
       async getRunnerAvailability(input){calls.push(["availability-read",input.authenticatedRunnerId]);return [];},
       async getRunnerOfferInbox(input){calls.push(["inbox",input.authenticatedRunnerId]);return [];},
       async getMissionTracking(input){calls.push(["tracking",input.principal.actorId]);return {missionId:input.missionId};},
+      async getMissionEvents(input){calls.push(["mission-events",input.principal.actorId,input.afterSequence,input.limit]);return {events:[],hasMore:false,nextCursor:null};},
       async getDispatcherQueue(input){calls.push(["queue",input.principal.actorId,input.limit]);return [];},
       async getIncidentQueue(input){calls.push(["incident-queue",input.principal.actorId,input.limit]);return [];},
     },
@@ -251,4 +252,28 @@ test("only Trust operators can release a safety hold and release requires fresh 
  }),"mission");
  assert.equal(response.status,200);
  assert.deepEqual(allowed.calls,[["safety-release","trust",4]]);
+});
+
+
+test("mission event replay authenticates, validates cursors and delegates participant scoping", async () => {
+  const denied = fixture(null);
+  const unauthenticated = await denied.handlers.missionEvents(
+    new Request("https://runner.test/v1/missions/mission/events"), "mission",
+  );
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(denied.calls.length, 0);
+
+  const allowed = fixture({ actorId: "requester-auth", role: "requester" });
+  for (const cursor of ["-1", "", "1.5", "1e2", "9007199254740992"]) {
+    const invalid = await allowed.handlers.missionEvents(
+      new Request(`https://runner.test/v1/missions/mission/events?after=${cursor}`), "mission",
+    );
+    assert.equal(invalid.status, 400);
+  }
+  const response = await allowed.handlers.missionEvents(
+    new Request("https://runner.test/v1/missions/mission/events?after=12&limit=25"), "mission",
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { events: [], hasMore: false, nextCursor: null });
+  assert.deepEqual(allowed.calls, [["mission-events", "requester-auth", 12, 25]]);
 });

@@ -95,3 +95,49 @@ test("incident queue is trust-operator only and prioritizes highest severity",as
   assert.match(sql,/join public\.missions m on m\.id=i\.mission_id/);
   assert.match(sql,/or m\.status='safety_hold'/,"held missions remain recoverable after their incident is closed");
 });
+
+
+test("mission event replay is authorized, ordered and returns a bounded continuation cursor", async () => {
+  const calls = [];
+  const queries = createPostgresNetworkOperationsQueries({ async query(sql, values) {
+    calls.push({ sql, values });
+    if (calls.length === 1) return { rows: [{ id: "mission" }] };
+    return { rows: [
+      { event_id: "event-2", sequence: "2", actor_role: "runner", event_type: "mission.picked_up",
+        from_status: "assigned", to_status: "in_custody", occurred_at: "2026-11-26T12:02:00Z" },
+      { event_id: "event-3", sequence: "3", actor_role: "system", event_type: "mission.updated",
+        from_status: "in_custody", to_status: "in_custody", occurred_at: "2026-11-26T12:03:00Z" },
+      { event_id: "event-4", sequence: "4", actor_role: "dispatcher", event_type: "mission.routed",
+        from_status: "in_custody", to_status: "en_route_to_destination", occurred_at: "2026-11-26T12:04:00Z" },
+    ] };
+  }});
+  const page = await queries.getMissionEvents({
+    principal: { actorId: "requester-auth", role: "requester" },
+    missionId: "mission", afterSequence: 1, limit: 2,
+  });
+  assert.match(calls[0].sql, /m\.requester_id=\$2/);
+  assert.deepEqual(calls[0].values, ["mission", "requester-auth"]);
+  assert.match(calls[1].sql, /sequence>\$2/);
+  assert.match(calls[1].sql, /order by sequence asc limit \$3/);
+  assert.deepEqual(calls[1].values, ["mission", 1, 3]);
+  assert.deepEqual(page.events.map(event => event.sequence), [2, 3]);
+  assert.equal(page.hasMore, true);
+  assert.equal(page.nextCursor, 3);
+  assert.equal(page.events[0].eventId, "event-2");
+});
+
+test("mission event replay returns no record for unauthorized participants and rejects unsafe bounds", async () => {
+  let calls = 0;
+  const queries = createPostgresNetworkOperationsQueries({ async query() { calls++; return { rows: [] }; } });
+  const missing = await queries.getMissionEvents({
+    principal: { actorId: "unrelated", role: "runner" }, missionId: "mission", afterSequence: 0,
+  });
+  assert.equal(missing, null);
+  assert.equal(calls, 1);
+  await assert.rejects(() => queries.getMissionEvents({
+    principal: { actorId: "requester", role: "requester" }, missionId: "mission", afterSequence: -1,
+  }), /Invalid mission event replay query/);
+  await assert.rejects(() => queries.getMissionEvents({
+    principal: { actorId: "requester", role: "requester" }, missionId: "mission", afterSequence: 0, limit: 101,
+  }), /Invalid mission event replay query/);
+});

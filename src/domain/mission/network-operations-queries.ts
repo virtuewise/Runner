@@ -42,6 +42,20 @@ export interface MissionTrackingLeg {
     readonly expiresAt: string;
   };
 }
+export interface MissionEventReplayItem {
+  readonly eventId: string;
+  readonly sequence: number;
+  readonly actorRole: string;
+  readonly eventType: string;
+  readonly fromStatus: string | null;
+  readonly toStatus: string;
+  readonly occurredAt: string;
+}
+export interface MissionEventReplayPage {
+  readonly events: readonly MissionEventReplayItem[];
+  readonly hasMore: boolean;
+  readonly nextCursor: number | null;
+}
 export interface MissionTrackingView {
   readonly missionId: string;
   readonly status: string;
@@ -209,6 +223,52 @@ export class PostgresNetworkOperationsQueries {
       events: events.rows.map(event => ({
         sequence: Number(event.sequence), type: event.event_type, occurredAt: asIso(event.occurred_at)!,
       })).reverse(),
+    };
+  }
+
+  async getMissionEvents(input: {
+    readonly principal: OperationsPrincipal;
+    readonly missionId: string;
+    readonly afterSequence: number;
+    readonly limit?: number;
+  }): Promise<MissionEventReplayPage | null> {
+    const limit = input.limit ?? 100;
+    if (!input.missionId || !input.principal.actorId ||
+        !Number.isSafeInteger(input.afterSequence) || input.afterSequence < 0 ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      throw new Error("Invalid mission event replay query");
+    }
+    const accessPredicate = input.principal.role === "requester"
+      ? "m.requester_id=$2"
+      : input.principal.role === "runner"
+        ? "exists(select 1 from public.mission_legs own_leg where own_leg.mission_id=m.id and own_leg.assigned_runner_id=$2)"
+        : "true";
+    const mission = await this.pool.query<RawRow>(
+      `select m.id from public.missions m where m.id=$1 and ${accessPredicate} limit 1`,
+      [input.missionId, input.principal.actorId],
+    );
+    if (!mission.rows[0]) return null;
+    const result = await this.pool.query<RawRow>(`select event_id,sequence,actor_role,event_type,
+      from_status,to_status,occurred_at
+      from public.mission_events
+      where mission_id=$1 and sequence>$2
+      order by sequence asc limit $3`,
+    [input.missionId, input.afterSequence, limit + 1]);
+    const hasMore = result.rows.length > limit;
+    const rows = hasMore ? result.rows.slice(0, limit) : result.rows;
+    const events = rows.map(row => ({
+      eventId: row.event_id,
+      sequence: Number(row.sequence),
+      actorRole: row.actor_role,
+      eventType: row.event_type,
+      fromStatus: row.from_status,
+      toStatus: row.to_status,
+      occurredAt: asIso(row.occurred_at)!,
+    }));
+    return {
+      events,
+      hasMore,
+      nextCursor: events.length > 0 ? events[events.length - 1]!.sequence : null,
     };
   }
 
