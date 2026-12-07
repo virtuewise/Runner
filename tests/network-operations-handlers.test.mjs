@@ -34,6 +34,7 @@ function fixture(principal) {
       async getMissionTracking(input){calls.push(["tracking",input.principal.actorId]);return {missionId:input.missionId};},
       async getMissionEvents(input){calls.push(["mission-events",input.principal.actorId,input.afterSequence,input.limit]);return {events:[],hasMore:false,nextCursor:null};},
       async getDispatcherQueue(input){calls.push(["queue",input.principal.actorId,input.limit]);return [];},
+      async getDispatcherCapacitySnapshot(input){calls.push(["capacity",input.principal.actorId]);return {availableVerifiedRunners:2};},
       async getIncidentQueue(input){calls.push(["incident-queue",input.principal.actorId,input.limit]);return [];},
     },
     now:()=>now,
@@ -310,4 +311,22 @@ test("mission event stream rejects malformed cursors and unauthenticated callers
   ), "mission");
   assert.equal(response.status, 401);
   assert.equal(denied.calls.length, 0);
+});
+
+
+test("dispatcher capacity endpoint is restricted and returns aggregate capacity only", async () => {
+  const denied = fixture({ actorId: "runner", role: "runner" });
+  const forbiddenResponse = await denied.handlers.dispatcherCapacity(
+    new Request("https://runner.test/operations/dispatch-capacity"),
+  );
+  assert.equal(forbiddenResponse.status, 403);
+  assert.equal(denied.calls.length, 0);
+
+  const allowed = fixture({ actorId: "dispatcher", role: "dispatcher" });
+  const response = await allowed.handlers.dispatcherCapacity(
+    new Request("https://runner.test/operations/dispatch-capacity"),
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(allowed.calls, [["capacity", "dispatcher"]]);
+  assert.deepEqual(await response.json(), { snapshot: { availableVerifiedRunners: 2 } });
 });
