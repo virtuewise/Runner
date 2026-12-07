@@ -89,14 +89,15 @@ polling. No live production endpoint is deployed.
 - The Expo SDK 58 streaming Fetch adapter is implemented in
   `src/api/fetch-event-stream-adapter.ts` and exposed through
   `src/mobile/expo-api-session.ts`; it avoids a custom Kotlin/OkHttp bridge.
-  It is not yet wired into the mission tracking feed. Android native runtime,
-  real-device lifecycle and cancellation behavior must be verified before SSE
-  is enabled. Replay-aware polling remains the active mobile transport and
+  It is used by the mission screen only when the installed authenticated
+  session explicitly provides this transport. Android native runtime,
+  real-device lifecycle and cancellation behavior must be verified before
+  treating SSE as production-ready. Replay-aware polling remains active as the
   authoritative recovery fallback.
 
 ## User-visible behavior
 
-- The screen identifies its current transport as live polling, not push.
+- The screen identifies successful synchronization as live event sync, not push.
 - The last successful synchronization time is shown.
 - During transient failures, the last verified snapshot remains visible with a
   degraded-sync notice rather than being replaced with fabricated or empty data.
