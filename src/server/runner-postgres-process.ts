@@ -11,7 +11,7 @@ import {
 } from "./postgres-composition.ts";
 import { startOutboxWorker, type OutboxWorkerHandle } from "./outbox-worker-runtime.ts";
 import { createPostgresRunnerLocationRetentionStore } from "../domain/mission/postgres-runner-location-retention.ts";
-import type { RunnerLocationRetentionPolicy } from "../domain/mission/location-retention.ts";
+import { validateRunnerLocationRetentionPolicy, type RunnerLocationRetentionPolicy } from "../domain/mission/location-retention.ts";
 import { startRunnerLocationRetentionWorker } from "./location-retention-worker-runtime.ts";
 import { startRunnerProcess, type RunnerProcessHandle } from "./runner-process.ts";
 import type { NodeHttpAdapterOptions } from "./node-http-adapter.ts";
@@ -67,6 +67,10 @@ export async function startRunnerPostgresProcess(
   options: RunnerPostgresProcessOptions,
 ): Promise<RunnerPostgresProcess> {
   const now = options.now ?? (() => new Date().toISOString());
+  validateRunnerLocationRetentionPolicy(options.locationRetentionPolicy ?? { batchSize: 250 });
+  const retentionPollIntervalMs = options.locationRetentionPollIntervalMs ?? 60_000;
+  if (!Number.isSafeInteger(retentionPollIntervalMs) || retentionPollIntervalMs < 1_000 || retentionPollIntervalMs > 3_600_000)
+    throw new Error("Runner location retention pollIntervalMs must be between 1000 and 3600000");
   const createId = options.createId ?? (() => globalThis.crypto.randomUUID());
 
   let composition: RunnerPostgresComposition;
