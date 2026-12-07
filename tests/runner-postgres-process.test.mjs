@@ -2,8 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startRunnerPostgresProcess } from "../src/server/runner-postgres-process.ts";
 
-const ACCESS_TOKEN = "runner-supervised-process-token-123456";
-
 function fakePool(onConnect = () => {}) {
   let ended = false;
   let endCalls = 0;
