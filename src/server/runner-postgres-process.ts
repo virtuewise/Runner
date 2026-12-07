@@ -133,6 +133,7 @@ export async function startRunnerPostgresProcess(
   return {
     server,
     composition,
+    providerHealthCheck,
     stop: () => processHandle.stop(),
   };
 }
