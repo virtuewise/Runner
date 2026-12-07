@@ -2,25 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createFetchEventStreamAdapter } from "../src/api/fetch-event-stream-adapter.ts";
 
-function responseWithChunks(chunks, init = {}) {
+function responseWithByteChunks(chunks) {
   return new Response(new ReadableStream({
     start(controller) {
-      for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+      for (const chunk of chunks) controller.enqueue(chunk);
       controller.close();
     },
   }), {
     status: 200,
     headers: { "content-type": "text/event-stream; charset=utf-8" },
-    ...init,
   });
 }
 
-test("fetch stream adapter decodes split UTF-8 chunks and preserves request controls", async () => {
+test("fetch stream adapter decodes split UTF-8 bytes and preserves request controls", async () => {
   const controller = new AbortController();
   const requested = [];
+  const bytes = new TextEncoder().encode("data: café ☕\\n\\n");
+  const splitAt = bytes.findIndex((value, index) =>
+    value >= 0xc3 && value <= 0xf4 && index > 0,
+  ) + 1;
   const fetchImpl = async (input, init) => {
     requested.push({ input, init });
-    return responseWithChunks(["data: caf", "é ☕\\n", "\\n"]);
+    return responseWithByteChunks([bytes.slice(0, splitAt), bytes.slice(splitAt)]);
   };
   const open = createFetchEventStreamAdapter(fetchImpl);
   const headers = new Headers({ authorization: "Bearer test", accept: "text/event-stream" });
