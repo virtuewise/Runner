@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { resolveDispatcherMapStyleUrl } from "../src/domain/mission/dispatcher-map-style.ts";
+
+test("accepts a public HTTPS style URL and normalizes it", () => {
+  assert.equal(
+    resolveDispatcherMapStyleUrl(" https://tiles.example.com/styles/runner "),
+    "https://tiles.example.com/styles/runner",
+  );
+});
+
+test("missing, non-string and blank configuration disables embedded maps", () => {
+  for (const value of [undefined, null, 42, "", "   "]) {
+    assert.equal(resolveDispatcherMapStyleUrl(value), null);
+  }
+});
+
+test("rejects non-HTTPS, malformed and overlong URLs", () => {
+  for (const value of [
+    "http://tiles.example.com/style.json",
+    "file:///tmp/style.json",
+    "not a URL",
+    `https://tiles.example.com/${"a".repeat(2_049)}`,
+  ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
+});
+
+test("rejects embedded credentials, query tokens and fragments", () => {
+  for (const value of [
+    "https://user:password@tiles.example.com/style.json",
+    "https://tiles.example.com/style.json?key=secret",
+    "https://tiles.example.com/style.json#access-token",
+  ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
+});
+
+test("rejects demo tiles and the public OpenStreetMap tile endpoint", () => {
+  for (const value of [
+    "https://demotiles.maplibre.org/style.json",
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
+});
+
+test("rejects local development hosts", () => {
+  for (const value of [
+    "https://localhost:8443/style.json",
+    "https://map.local/style.json",
+    "https://dev.localhost/style.json",
+  ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
+});
