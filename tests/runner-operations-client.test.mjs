@@ -27,6 +27,7 @@ function mockSession() {
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
       if (path.includes("/transition")) return { incident: { incidentId: "incident-1", status: body.nextStatus, version: body.expectedVersion + 1 }, replayed: false };
+      if (path.endsWith("/safety-hold")) return { placed: true, replayed: false };
       if (path.endsWith("/confirm"))
         return { challenge: { id: "challenge-1", status: "pending" } };
       return {};
@@ -208,5 +209,23 @@ test("Runner operations client requires resolution evidence for terminal inciden
     resolutionCode: "verified",
     resolutionNote: "Evidence reviewed and issue resolved",
   }), /Invalid incident idempotency key/);
+  assert.equal(session.calls.length, 0);
+});
+
+
+test("Runner operations client places a mission safety hold with reason and idempotency", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const result = await client.placeMissionSafetyHold("mission-1", { reason: "Safety review required before movement", idempotencyKey: "safety-hold-mission-0001" });
+  assert.deepEqual(result, { placed: true, replayed: false });
+  assert.deepEqual(session.calls.at(-1), { method: "POST", path: "/v1/missions/mission-1/safety-hold", body: { reason: "Safety review required before movement", idempotencyKey: "safety-hold-mission-0001" } });
+});
+
+test("Runner operations client rejects unsafe mission safety hold input before network calls", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  await assert.rejects(() => client.placeMissionSafetyHold("mission-1", { reason: "x", idempotencyKey: "safety-hold-mission-0001" }), /Safety hold reason/);
+  await assert.rejects(() => client.placeMissionSafetyHold("mission-1", { reason: "Valid reason", idempotencyKey: "short" }), /idempotency key/);
+  await assert.rejects(() => client.placeMissionSafetyHold("", { reason: "Valid reason", idempotencyKey: "safety-hold-mission-0001" }), /Invalid mission ID/);
   assert.equal(session.calls.length, 0);
 });
