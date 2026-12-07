@@ -103,7 +103,9 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
           const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
           if (snapshot.version > lastVersion || eventSequence > lastEventSequence || lastVersion < 0) {
             lastVersion = Math.max(lastVersion, snapshot.version);
-            lastEventSequence = Math.max(lastEventSequence, eventSequence);
+            if (!options.readEvents || lastVersion < 0) {
+              lastEventSequence = Math.max(lastEventSequence, eventSequence);
+            }
             options.onUpdate(snapshot);
           }
           lastSnapshotAt = now();
