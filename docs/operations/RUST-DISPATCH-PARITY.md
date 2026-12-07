@@ -53,5 +53,5 @@ The command runs the optimized Rust benchmark and the JavaScript reference seque
 On Windows PowerShell, redirect the report to a file with:
 
 ```powershell
-npm run benchmark:dispatch:compare | Out-File -Encoding utf8 dispatch-benchmark-report.json
+node scripts/compare-dispatch-benchmarks.mjs | Out-File -Encoding utf8 dispatch-benchmark-report.json
 ```
