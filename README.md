@@ -138,7 +138,7 @@ Copy `.env.example` to `.env`. Compose database credentials are for local develo
 ## Repository guide
 
 | Path | Purpose |
-|---|---|
+| --- | --- |
 | `app/` | Expo Router application |
 | `src/domain/mission/` | Mission domain, relay, dispatch and persistence logic |
 | `src/api/` | Framework-neutral API handlers |
