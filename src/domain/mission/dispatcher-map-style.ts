@@ -8,6 +8,11 @@ function isIpLiteral(hostname: string): boolean {
   return hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
 }
 
+function isBlockedTileHost(hostname: string): boolean {
+  return BLOCKED_HOSTS.has(hostname) ||
+    hostname.endsWith(".tile.openstreetmap.org");
+}
+
 /**
  * Validate a deployment-supplied public map style URL.
  *
@@ -45,7 +50,7 @@ export function resolveDispatcherMapStyleUrl(value: unknown): string | null {
     hostname.endsWith(".internal") ||
     hostname.endsWith(".lan") ||
     hostname.endsWith(".home.arpa") ||
-    BLOCKED_HOSTS.has(hostname)
+    isBlockedTileHost(hostname)
   ) {
     return null;
   }
