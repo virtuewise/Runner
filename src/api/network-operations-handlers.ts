@@ -306,7 +306,6 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       const url = new URL(request.url);
       const rawAfter = url.searchParams.get("after");
       const lastEventId = request.headers.get("last-event-id");
-      if (rawAfter !== null && lastEventId !== null && rawAfter !== lastEventId) return invalidRequest();
       const cursor = lastEventId ?? rawAfter ?? "0";
       if (!/^(0|[1-9][0-9]*)$/.test(cursor)) return invalidRequest();
       const afterSequence = Number(cursor);
