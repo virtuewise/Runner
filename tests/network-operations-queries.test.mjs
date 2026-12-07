@@ -182,6 +182,7 @@ test("dispatcher queue distinguishes fresh, stale and unavailable consented Runn
   assert.equal(queue[0].runnerLocationStatus, "fresh");
   assert.equal(queue[0].runnerLocation.latitude, -26.2);
   assert.equal(queue[1].runnerLocationStatus, "stale");
+  assert.equal(queue[1].runnerLocationExpiresAt, "2026-11-26T11:55:00.000Z");
   assert.equal(queue[1].runnerLocation, null, "stale coordinates must never be exposed");
   assert.equal(queue[2].runnerLocationStatus, "not_shared");
   assert.equal(queue[2].runnerLocation, null);
