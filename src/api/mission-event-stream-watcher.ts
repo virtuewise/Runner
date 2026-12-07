@@ -83,6 +83,7 @@ export function createMissionEventStreamWatcher(options: MissionEventStreamWatch
         for await (const chunk of response.chunks) {
           if (abort.signal.aborted || !active || !online || currentGeneration !== generation) break;
           decoder.push(chunk);
+          if (abort.signal.aborted || !active || !online || currentGeneration !== generation) break;
         }
         decoder.finish();
         if (abort.signal.aborted && (!active || !online || currentGeneration !== generation)) break;
