@@ -1,4 +1,4 @@
-use runner_dispatch_core::{rank_candidates, Candidate, RankingRequest};
+use runner_dispatch_core::{Candidate, RankingRequest, rank_candidates};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -29,13 +29,17 @@ fn main() {
             max_candidates: 100,
         };
         for _ in 0..30 {
-            black_box(rank_candidates(request, black_box(&candidates)).expect("valid benchmark input"));
+            black_box(
+                rank_candidates(request, black_box(&candidates)).expect("valid benchmark input"),
+            );
         }
 
         let mut samples = Vec::with_capacity(120);
         for _ in 0..120 {
             let started = Instant::now();
-            black_box(rank_candidates(request, black_box(&candidates)).expect("valid benchmark input"));
+            black_box(
+                rank_candidates(request, black_box(&candidates)).expect("valid benchmark input"),
+            );
             samples.push(started.elapsed().as_nanos());
         }
         samples.sort_unstable();
