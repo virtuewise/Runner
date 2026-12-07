@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Pressable,
   SafeAreaView,
@@ -71,6 +71,23 @@ export default function CustodyHandoverScreen() {
     setToken("");
     setShowToken(false);
   }), []);
+
+  useEffect(() => {
+    if (!challenge || challenge.status !== "pending" || !token) return;
+    const expiresAt = Date.parse(challenge.expiresAt);
+    if (!Number.isFinite(expiresAt)) {
+      setToken("");
+      setShowToken(false);
+      return;
+    }
+    const delay = Math.max(0, expiresAt - Date.now());
+    const expiryTimer = setTimeout(() => {
+      setToken("");
+      setShowToken(false);
+      setMessage("The custody challenge has expired. Issue a new challenge before attempting the handover.");
+    }, delay);
+    return () => clearTimeout(expiryTimer);
+  }, [challenge?.expiresAt, challenge?.status, token]);
 
   const issue = async () => {
     const client = getRunnerOperationsClient();
