@@ -69,12 +69,12 @@ test("mission event stream closes promptly when its request is aborted", async (
   });
   const reader = response.body.getReader();
   const pending = reader.read();
+  await new Promise(resolve => setImmediate(resolve));
   abort.abort();
   const result = await pending;
   assert.equal(result.done, true);
   assert.equal(reads, 1);
 });
-
 
 test("mission event stream enforces a process-local connection ceiling", async () => {
   const streams = Array.from({ length: 100 }, () => createMissionEventStream({
