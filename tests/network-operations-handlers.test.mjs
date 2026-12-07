@@ -277,3 +277,38 @@ test("mission event replay authenticates, validates cursors and delegates partic
   assert.deepEqual(await response.json(), { events: [], hasMore: false, nextCursor: null });
   assert.deepEqual(allowed.calls, [["mission-events", "requester-auth", 12, 25]]);
 });
+
+
+test("mission event stream authenticates and resumes from Last-Event-ID", async () => {
+  const allowed = fixture({ actorId: "requester-auth", role: "requester" });
+  const abort = new AbortController();
+  const response = await allowed.handlers.missionEventStream(new Request(
+    "https://runner.test/v1/missions/mission/events/stream?after=2",
+    { headers: { "last-event-id": "12" }, signal: abort.signal },
+  ), "mission");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "text/event-stream; charset=utf-8");
+  const reader = response.body.getReader();
+  const pending = reader.read();
+  await new Promise(resolve => setImmediate(resolve));
+  abort.abort();
+  const result = await pending;
+  assert.equal(result.done, true);
+  assert.deepEqual(allowed.calls, [["mission-events", "requester-auth", 12, 100]]);
+});
+
+test("mission event stream rejects malformed cursors and unauthenticated callers", async () => {
+  const allowed = fixture({ actorId: "requester-auth", role: "requester" });
+  const invalid = await allowed.handlers.missionEventStream(new Request(
+    "https://runner.test/v1/missions/mission/events/stream?after=1.5",
+  ), "mission");
+  assert.equal(invalid.status, 400);
+  assert.equal(allowed.calls.length, 0);
+
+  const denied = fixture(null);
+  const response = await denied.handlers.missionEventStream(new Request(
+    "https://runner.test/v1/missions/mission/events/stream",
+  ), "mission");
+  assert.equal(response.status, 401);
+  assert.equal(denied.calls.length, 0);
+});
