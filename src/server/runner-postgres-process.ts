@@ -39,6 +39,7 @@ export interface RunnerPostgresProcessOptions {
   /** Bounded deletion of expired latest-location snapshots; defaults to 250 rows/minute. */
   readonly locationRetentionPolicy?: RunnerLocationRetentionPolicy;
   readonly locationRetentionPollIntervalMs?: number;
+  readonly onLocationRetentionBatch?: (deleted: number) => void;
   readonly now?: () => string;
   readonly createId?: () => string;
   readonly onBatch?: (result: OutboxBatchResult) => void;
@@ -142,6 +143,7 @@ export async function startRunnerPostgresProcess(
           store: createPostgresRunnerLocationRetentionStore(options.pool),
           onError: options.onError,
           now,
+          ...(options.onLocationRetentionBatch === undefined ? {} : { onBatch: options.onLocationRetentionBatch }),
           ...(options.locationRetentionPolicy === undefined ? {} : { policy: options.locationRetentionPolicy }),
           ...(options.locationRetentionPollIntervalMs === undefined
             ? {}
