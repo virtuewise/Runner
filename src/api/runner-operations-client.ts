@@ -4,6 +4,7 @@ import type { IncidentTimelineEntry } from "../domain/mission/incident-operation
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
+  MissionEventReplayPage,
   MissionTrackingView,
   RunnerAvailabilityView,
   RunnerOfferInboxItem,
@@ -228,6 +229,17 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
         `/v1/missions/${resourceId(missionId, "mission ID")}/tracking`,
       );
       return result.mission;
+    },
+
+    async getMissionEvents(missionId: string, afterSequence = 0, limit = 100): Promise<MissionEventReplayPage> {
+      const id = resourceId(missionId, "mission ID");
+      if (!Number.isSafeInteger(afterSequence) || afterSequence < 0)
+        throw new Error("Mission event cursor must be a non-negative safe integer");
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Mission event page size must be between 1 and 100");
+      return await session.get<MissionEventReplayPage>(
+        `/v1/missions/${id}/events?after=${afterSequence}&limit=${limit}`,
+      );
     },
     async issueCustodyChallenge(input: CustodyChallengeIssueInput): Promise<CustodyChallengeIssueResult> {
       if (input.receivingLegId && input.receivingLegId === input.legId)
