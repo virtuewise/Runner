@@ -109,7 +109,6 @@ test("Node HTTP adapter streams Fetch responses and suppresses HEAD bodies", asy
   });
 });
 
-
 test("Node HTTP adapter carries SSE frames and aborts the stream on client disconnect", async () => {
   await withServer(request => createMissionEventStream({
     afterSequence: 0,
