@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { startRunnerPostgresProcess } from "../src/server/runner-postgres-process.ts";
 
-function fakePool(onConnect = () => {}) {
+function fakePool(onConnect = () => {}, onQuery = () => {}) {
   let ended = false;
   let endCalls = 0;
   return {
     async query(sql) {
+      onQuery(sql);
       if (String(sql).toLowerCase().includes("select 1 as ready")) {
         return { rows: [{ ready: 1 }], rowCount: 1 };
       }
@@ -68,14 +69,18 @@ function options(pool, overrides = {}) {
 test("PostgreSQL process starts HTTP before outbox polling and closes the shared pool after drain", async () => {
   let resolveClaim;
   const claimStarted = new Promise(resolve => { resolveClaim = resolve; });
-  const pool = fakePool(() => resolveClaim());
+  let resolveRetention;
+  const retentionStarted = new Promise(resolve => { resolveRetention = resolve; });
+  const pool = fakePool(() => resolveClaim(), sql => {
+    if (String(sql).toLowerCase().includes("delete from public.runner_location_snapshots")) resolveRetention();
+  });
   const errors = [];
   const runtime = await startRunnerPostgresProcess(options(pool, {
     onError: error => errors.push(error),
   }));
 
   assert.equal(runtime.server.listening, true);
-  await claimStarted;
+  await Promise.all([claimStarted, retentionStarted]);
   assert.ok(runtime.composition.missionApi.repository);
   assert.ok(runtime.composition.operationsApi.executionRepository);
   assert.ok(runtime.composition.custodyApi.authorization);
@@ -168,6 +173,17 @@ test("PostgreSQL process releases HTTP and pool when outbox worker startup fails
   await assert.rejects(
     startRunnerPostgresProcess(options(pool, { outboxPollIntervalMs: 0 })),
     /pollIntervalMs must be an integer/,
+  );
+  assert.equal(pool.wasEnded(), true);
+  assert.equal(pool.endCalls(), 1);
+});
+
+
+test("PostgreSQL process rejects unsafe location retention configuration and closes the owned pool", async () => {
+  const pool = fakePool();
+  await assert.rejects(
+    startRunnerPostgresProcess(options(pool, { locationRetentionPollIntervalMs: 999 })),
+    /location retention pollIntervalMs/,
   );
   assert.equal(pool.wasEnded(), true);
   assert.equal(pool.endCalls(), 1);
