@@ -155,6 +155,7 @@ export default function MissionTrackingScreen() {
     streamWatcher?.start();
     void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
       feed.setOnline(false);
+      streamWatcher?.setOnline(false);
       if (!disposed) {
         setNetworkOnline(false);
         setFeedStatus("offline");
