@@ -16,6 +16,7 @@ function mockSession() {
       if (path.endsWith("/timeline")) return { events: [{ sequence: 1, actorId: "trust-1", actorRole: "trust_operator", eventType: "incident.reported", payload: {}, occurredAt: "2026-12-07T09:00:00.000Z" }] };
       if (path.startsWith("/v1/operations/outbox/dead-letters")) return { deadLetters: [{ id: "message-1", eventType: "mission.created", attempts: 8 }], metrics: { pending: 2, leased: 1, deadLettered: 1, published: 12, oldestPendingAgeSeconds: 90, averageDeliveryLatencySeconds: 3 } };
       if (path.includes("/tracking")) return { mission: { missionId: "mission/with spaces" } };
+      if (path.includes("/events?")) return { events: [{ eventId: "event-2", sequence: 2 }], hasMore: false, nextCursor: 2 };
       throw new Error("Unexpected GET " + path);
     },
     async post(path, body) {
@@ -46,7 +47,10 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.equal((await client.getIncidentQueue(10))[0].incidentId, "incident-1");
   assert.equal((await client.getIncidentTimeline("incident-1"))[0].eventType, "incident.reported");
   assert.equal((await client.getMissionTracking("mission/with spaces")).missionId, "mission/with spaces");
+  const replay = await client.getMissionEvents("mission/with spaces", 1, 25);
+  assert.equal(replay.events[0].sequence, 2);
   assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/tracking"));
+  assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/events?after=1&limit=25"));
   assert.ok(session.calls.some(call => call.path === "/v1/operations/dispatch-queue?limit=25"));
   assert.ok(session.calls.some(call => call.path === "/v1/incidents/incident-1/timeline"));
 });
@@ -249,4 +253,15 @@ test("Runner operations client validates and submits versioned safety-hold relea
   expectedVersion:7,justification:"short",idempotencyKey:"safety-release-client-003",
  }),/Release justification/);
  assert.equal(session.calls.length,1);
+});
+
+
+test("Runner operations client rejects invalid mission replay cursors and page sizes before network calls", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  await assert.rejects(() => client.getMissionEvents("mission-1", -1), /non-negative safe integer/);
+  await assert.rejects(() => client.getMissionEvents("mission-1", Number.MAX_SAFE_INTEGER + 1), /non-negative safe integer/);
+  await assert.rejects(() => client.getMissionEvents("mission-1", 0, 101), /between 1 and 100/);
+  await assert.rejects(() => client.getMissionEvents("", 0, 10), /Invalid mission ID/);
+  assert.equal(session.calls.length, 0);
 });

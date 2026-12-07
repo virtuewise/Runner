@@ -1,33 +1,44 @@
-import type { MissionTrackingView } from "../domain/mission/network-operations-queries.ts";
+import type {
+  MissionEventReplayPage,
+  MissionTrackingView,
+} from "../domain/mission/network-operations-queries.ts";
 
 export interface MissionTrackingFeedOptions {
   readonly missionId: string;
   readonly read: (missionId: string) => Promise<MissionTrackingView>;
+  readonly readEvents?: (missionId: string, afterSequence: number) => Promise<MissionEventReplayPage>;
   readonly onUpdate: (snapshot: MissionTrackingView) => void;
   readonly onError?: (error: unknown) => void;
   readonly pollIntervalMs?: number;
+  readonly snapshotRefreshIntervalMs?: number;
   readonly maxBackoffMs?: number;
   readonly requestTimeoutMs?: number;
+  readonly now?: () => number;
   readonly setTimer?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   readonly clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
 }
 
 /**
- * Transport-neutral live tracking feed. Uses versioned conditional polling today;
- * a future SSE/WebSocket adapter can preserve this lifecycle and monotonicity contract.
+ * Reconnect-safe tracking feed. When event replay is configured, durable mission
+ * events drive prompt snapshot refreshes while a slower snapshot refresh keeps
+ * consented location projections current even when no mission event is emitted.
  */
 export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
   const interval = options.pollIntervalMs ?? 5_000;
+  const snapshotRefreshInterval = options.snapshotRefreshIntervalMs ?? 30_000;
   const maxBackoff = options.maxBackoffMs ?? 60_000;
   const requestTimeout = options.requestTimeoutMs ?? 15_000;
   if (!options.missionId || options.missionId.length > 128) throw new Error("Invalid mission ID");
   if (!Number.isSafeInteger(interval) || interval < 250) throw new Error("Polling interval must be at least 250ms");
+  if (!Number.isSafeInteger(snapshotRefreshInterval) || snapshotRefreshInterval < interval)
+    throw new Error("Snapshot refresh interval must be >= polling interval");
   if (!Number.isSafeInteger(maxBackoff) || maxBackoff < interval) throw new Error("Maximum backoff must be >= polling interval");
   if (!Number.isSafeInteger(requestTimeout) || requestTimeout < 250 || requestTimeout > 120_000)
     throw new Error("Request timeout must be between 250ms and 120000ms");
 
   const schedule = options.setTimer ?? ((callback, delay) => setTimeout(callback, delay));
   const cancel = options.clearTimer ?? (timer => clearTimeout(timer));
+  const now = options.now ?? Date.now;
   let active = false;
   let online = true;
   let inFlightGeneration: number | null = null;
@@ -36,13 +47,15 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
   let failures = 0;
   let lastVersion = -1;
   let lastEventSequence = -1;
+  let lastSnapshotAt = Number.NEGATIVE_INFINITY;
 
   function clearScheduled(): void {
     if (timer !== null) cancel(timer);
     timer = null;
   }
 
-  function nextDelay(): number {
+  function nextDelay(hasMoreEvents = false): number {
+    if (hasMoreEvents) return 0;
     return Math.min(maxBackoff, interval * (2 ** Math.min(failures, 10)));
   }
 
@@ -63,20 +76,49 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     }
     inFlightGeneration = currentGeneration;
     let timeout: ReturnType<typeof setTimeout> | null = null;
+    let hasMoreEvents = false;
+    let eventsAdvanced = false;
+    let pendingReplayCursor: number | null = null;
     try {
-      const snapshot = await Promise.race([
-        options.read(options.missionId),
+      await Promise.race([
+        (async () => {
+          let shouldReadSnapshot = !options.readEvents || lastVersion < 0 ||
+            now() - lastSnapshotAt >= snapshotRefreshInterval;
+          if (options.readEvents && lastVersion >= 0) {
+            const page = await options.readEvents(options.missionId, Math.max(0, lastEventSequence));
+            if (!active || !online || currentGeneration !== generation) return;
+            let pageCursor = lastEventSequence;
+            for (const event of page.events) {
+              if (!Number.isSafeInteger(event.sequence) || event.sequence <= pageCursor)
+                throw new Error("MISSION_EVENT_REPLAY_SEQUENCE_INVALID");
+              pageCursor = event.sequence;
+            }
+            if (page.events.length > 0) {
+              pendingReplayCursor = pageCursor;
+              eventsAdvanced = true;
+              shouldReadSnapshot = true;
+            }
+            hasMoreEvents = page.hasMore;
+          }
+          if (!shouldReadSnapshot) return;
+          const snapshot = await options.read(options.missionId);
+          if (!active || !online || currentGeneration !== generation) return;
+          const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
+          const initialSnapshot = lastVersion < 0;
+          if (eventsAdvanced || snapshot.version > lastVersion || eventSequence > lastEventSequence || initialSnapshot) {
+            lastVersion = Math.max(lastVersion, snapshot.version);
+            if (!options.readEvents || initialSnapshot) {
+              lastEventSequence = Math.max(lastEventSequence, eventSequence);
+            }
+            options.onUpdate(snapshot);
+          }
+          if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
+          lastSnapshotAt = now();
+        })(),
         new Promise<never>((_, reject) => {
           timeout = schedule(() => reject(new Error("MISSION_TRACKING_REQUEST_TIMEOUT")), requestTimeout);
         }),
       ]);
-      if (!active || !online || currentGeneration !== generation) return;
-      const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
-      if (snapshot.version > lastVersion || eventSequence > lastEventSequence) {
-        lastVersion = Math.max(lastVersion, snapshot.version);
-        lastEventSequence = Math.max(lastEventSequence, eventSequence);
-        options.onUpdate(snapshot);
-      }
       failures = 0;
     } catch (error) {
       if (active && online && currentGeneration === generation) {
@@ -86,7 +128,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     } finally {
       if (timeout !== null) cancel(timeout);
       if (inFlightGeneration === currentGeneration) inFlightGeneration = null;
-      scheduleNext(nextDelay(), currentGeneration);
+      scheduleNext(nextDelay(hasMoreEvents), currentGeneration);
     }
   }
 
@@ -118,8 +160,22 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
         void poll(generation);
       }
     },
-    state(): Readonly<{ active: boolean; online: boolean; inFlight: boolean; lastVersion: number; failures: number }> {
-      return { active, online, inFlight: inFlightGeneration === generation, lastVersion, failures };
+    state(): Readonly<{
+      active: boolean;
+      online: boolean;
+      inFlight: boolean;
+      lastVersion: number;
+      lastEventSequence: number;
+      failures: number;
+    }> {
+      return {
+        active,
+        online,
+        inFlight: inFlightGeneration === generation,
+        lastVersion,
+        lastEventSequence,
+        failures,
+      };
     },
   };
 }

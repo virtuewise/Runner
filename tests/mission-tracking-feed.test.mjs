@@ -182,3 +182,150 @@ test("feed rejects unsafe request timeout bounds", () => {
     requestTimeoutMs: 100,
   }), /Request timeout must be between/);
 });
+
+
+test("replay feed advances durable cursors, refreshes snapshots on events and drains full pages", async () => {
+  const clock = scheduler();
+  let currentTime = 1_000;
+  const updates = [];
+  const cursors = [];
+  let reads = 0;
+  let eventReads = 0;
+  const pages = [
+    { events: [], hasMore: false, nextCursor: null },
+    { events: [{ sequence: 2 }, { sequence: 3 }], hasMore: true, nextCursor: 3 },
+    { events: [{ sequence: 4 }], hasMore: false, nextCursor: 4 },
+  ];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: async () => {
+      reads += 1;
+      return snapshot(reads === 1 ? 1 : 4, reads === 1 ? 1 : 4);
+    },
+    readEvents: async (_missionId, afterSequence) => {
+      cursors.push(afterSequence);
+      eventReads += 1;
+      return pages.shift();
+    },
+    onUpdate: value => updates.push(value.version),
+    pollIntervalMs: 500,
+    snapshotRefreshIntervalMs: 2_000,
+    now: () => currentTime,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  assert.deepEqual(updates, [1]);
+  assert.equal(feed.state().lastEventSequence, 1);
+
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(eventReads, 1);
+  assert.equal(reads, 1, "no snapshot read when no events arrive before the refresh interval");
+
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  assert.deepEqual(updates, [1, 4]);
+  assert.equal(feed.state().lastEventSequence, 3, "cursor stays at the end of the acknowledged page");
+  assert.equal(clock.nextDelay, 0, "remaining replay pages are drained immediately");
+
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(cursors, [1, 1, 3]);
+  assert.equal(reads, 3, "each acknowledged replay page refreshes the mission projection");
+  assert.equal(feed.state().lastEventSequence, 4);
+  feed.stop();
+  assert.equal(clock.pending, 0);
+});
+
+test("replay feed periodically refreshes location snapshots when no mission events are emitted", async () => {
+  const clock = scheduler();
+  let currentTime = 1_000;
+  let reads = 0;
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: async () => snapshot(++reads),
+    readEvents: async () => ({ events: [], hasMore: false, nextCursor: null }),
+    onUpdate: () => undefined,
+    pollIntervalMs: 500,
+    snapshotRefreshIntervalMs: 2_000,
+    now: () => currentTime,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 1);
+  currentTime += 2_001;
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  feed.stop();
+});
+
+test("replay feed rejects non-monotonic server event cursors without advancing the checkpoint", async () => {
+  const clock = scheduler();
+  const errors = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: async () => snapshot(1, 1),
+    readEvents: async () => ({ events: [{ sequence: 1 }], hasMore: false, nextCursor: 1 }),
+    onUpdate: () => undefined,
+    onError: error => errors.push(error.message),
+    pollIntervalMs: 500,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(errors, ["MISSION_EVENT_REPLAY_SEQUENCE_INVALID"]);
+  assert.equal(feed.state().lastEventSequence, 1);
+  feed.stop();
+});
+
+
+test("replay cursor is committed only after the matching snapshot refresh succeeds", async () => {
+  const clock = scheduler();
+  let reads = 0;
+  let eventReads = 0;
+  const errors = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: async () => {
+      reads += 1;
+      if (reads === 2) throw new Error("snapshot unavailable");
+      return snapshot(reads === 1 ? 1 : 2, reads === 1 ? 1 : 2);
+    },
+    readEvents: async (_missionId, afterSequence) => {
+      eventReads += 1;
+      assert.equal(afterSequence, 1);
+      return { events: [{ sequence: 2 }], hasMore: false, nextCursor: 2 };
+    },
+    onUpdate: () => undefined,
+    onError: error => errors.push(error.message),
+    pollIntervalMs: 500,
+    maxBackoffMs: 2_000,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(feed.state().lastEventSequence, 1);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(feed.state().lastEventSequence, 1);
+  assert.deepEqual(errors, ["snapshot unavailable"]);
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(eventReads, 2, "failed snapshot retries from the last committed cursor");
+  assert.equal(feed.state().lastEventSequence, 2);
+  feed.stop();
+});
