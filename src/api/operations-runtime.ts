@@ -40,6 +40,7 @@ export async function configureRunnerMobileSession(
   const previous = locationRuntime;
   locationRuntime = null;
   if (previous) await previous.signOut();
+  if (generation !== runtimeGeneration) return;
   configureRunnerOperationsSession(session);
 
   const { createExpoRunnerLocationRuntime } = await import("../mobile/expo-runner-location.ts");
@@ -55,10 +56,11 @@ export async function configureRunnerMobileSession(
 
 /** Revoke local queued coordinates and server consent before clearing identity. */
 export async function signOutRunnerOperationsSession(): Promise<void> {
-  ++runtimeGeneration;
+  const generation = ++runtimeGeneration;
   const active = locationRuntime;
   locationRuntime = null;
   if (active) await active.signOut();
+  if (generation !== runtimeGeneration) return;
   clearRunnerOperationsSession();
 }
 

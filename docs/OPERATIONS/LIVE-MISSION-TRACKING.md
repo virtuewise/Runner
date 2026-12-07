@@ -9,6 +9,27 @@ replay read; replay plus a fresh tracking snapshot remain authoritative for
 sequence acknowledgement. Sessions without streaming retain replay-aware
 polling. No live production endpoint is deployed.
 
+## Expo authenticated host installation
+
+- `src/mobile/expo-runner-session.ts` provides the single mobile host entry
+  point: `configureExpoRunnerMobileSession({ baseUrl, accountId, getAccessToken })`.
+- Call it from the approved identity provider's verified sign-in/session
+  callback. Supply the stable authenticated subject as `accountId`, a
+  configured HTTPS API origin as `baseUrl`, and a callback that obtains a
+  fresh access token from the identity SDK. Do not persist tokens or embed them directly in source code
+  in Runner application code.
+- The bridge creates the Expo SDK 58 streaming API session and installs it
+  together with the native location runtime. The mission screen will then
+  advertise SSE wake-ups when this installed session supports streaming.
+- Call `signOutExpoRunnerMobileSession()` from the identity provider's
+  sign-out path so queued location state, consent and the API session are
+  cleared through the existing supervised runtime.
+- No identity provider is selected or wired into the app in this change.
+  The host integration callback, issuer/audience configuration, token
+  verification keys and production API origin remain deployment inputs.
+  Until that host callback is connected, the mission screen remains in its
+  authenticated-session-required state; no demo identity or token is created.
+
 ## Replay API
 
 - `GET /v1/missions/{missionId}/events?after={sequence}&limit={limit}` returns
