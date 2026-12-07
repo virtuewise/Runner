@@ -229,7 +229,7 @@ test("replay feed advances durable cursors, refreshes snapshots on events and dr
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(reads, 2);
   assert.deepEqual(updates, [1, 4]);
-  assert.equal(feed.state().lastEventSequence, 4);
+  assert.equal(feed.state().lastEventSequence, 3, "cursor stays at the end of the acknowledged page");
   assert.equal(clock.nextDelay, 0, "remaining replay pages are drained immediately");
 
   clock.runNext();
