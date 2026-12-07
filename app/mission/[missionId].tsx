@@ -48,12 +48,14 @@ export default function MissionTrackingScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+  const [sessionRevision, setSessionRevision] = useState(0);
   const [networkOnline, setNetworkOnline] = useState(false);
   const [feedStatus, setFeedStatus] = useState<"connecting" | "live" | "offline" | "degraded">("connecting");
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const feedRef = useRef<ReturnType<typeof createMissionTrackingFeed> | null>(null);
 
   useEffect(() => subscribeRunnerOperationsSession(() => {
+    setSessionRevision(revision => revision + 1);
     const ready = hasRunnerOperationsSession();
     setSessionReady(ready);
     if (!ready) {
@@ -170,7 +172,7 @@ export default function MissionTrackingScreen() {
       networkSubscription.remove();
       appSubscription.remove();
     };
-  }, [missionId, sessionReady]);
+  }, [missionId, sessionReady, sessionRevision]);
 
   const refresh = () => {
     if (!feedRef.current || !networkOnline) return;
