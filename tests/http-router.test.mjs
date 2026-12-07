@@ -90,7 +90,9 @@ test("HTTP router extracts mission, incident, custody and outbox identifiers", a
   await router(new Request("https://api.runner.test/v1/custody/challenges", { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/custody/challenges/${challengeId}/confirm`, { method: "POST" }));
   assert.deepEqual(h.calls.map(call => [call.label, call.args[1]]), [
-    ["missionTracking", missionId], ["missionEvents", missionId], ["missionEventStream", missionId], ["placeSafetyHold", missionId], ["releaseSafetyHold", missionId],
+    ["missionTracking", missionId], ["missionEvents", missionId],
+    ["missionEventStream", missionId], ["placeSafetyHold", missionId],
+    ["releaseSafetyHold", missionId],
     ["transitionIncident", incidentId], ["incidentTimeline", incidentId], ["outboxReplay", missionId],
     ["custodyIssue", undefined], ["custodyConfirm", challengeId],
   ]);
