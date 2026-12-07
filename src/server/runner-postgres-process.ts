@@ -74,8 +74,9 @@ export async function startRunnerPostgresProcess(
   let providerHealthCheck: () => Promise<ProviderHealthReport>;
   try {
     validateRunnerLocationRetentionPolicy(options.locationRetentionPolicy ?? { batchSize: 250 });
-    const retentionPollIntervalMs = options.locationRetentionPollIntervalMs ?? 60_000;
-    if (!Number.isSafeInteger(retentionPollIntervalMs) || retentionPollIntervalMs < 1_000 || retentionPollIntervalMs > 3_600_000)
+    if (!Number.isSafeInteger(options.locationRetentionPollIntervalMs ?? 60_000) ||
+        (options.locationRetentionPollIntervalMs ?? 60_000) < 1_000 ||
+        (options.locationRetentionPollIntervalMs ?? 60_000) > 3_600_000)
       throw new Error("Runner location retention pollIntervalMs must be between 1000 and 3600000");
     const providerRegistry = createProviderRegistry({
       providers: options.providers ?? [],
