@@ -67,16 +67,16 @@ export async function startRunnerPostgresProcess(
   options: RunnerPostgresProcessOptions,
 ): Promise<RunnerPostgresProcess> {
   const now = options.now ?? (() => new Date().toISOString());
-  validateRunnerLocationRetentionPolicy(options.locationRetentionPolicy ?? { batchSize: 250 });
-  const retentionPollIntervalMs = options.locationRetentionPollIntervalMs ?? 60_000;
-  if (!Number.isSafeInteger(retentionPollIntervalMs) || retentionPollIntervalMs < 1_000 || retentionPollIntervalMs > 3_600_000)
-    throw new Error("Runner location retention pollIntervalMs must be between 1000 and 3600000");
   const createId = options.createId ?? (() => globalThis.crypto.randomUUID());
 
   let composition: RunnerPostgresComposition;
   let server: Server;
   let providerHealthCheck: () => Promise<ProviderHealthReport>;
   try {
+    validateRunnerLocationRetentionPolicy(options.locationRetentionPolicy ?? { batchSize: 250 });
+    const retentionPollIntervalMs = options.locationRetentionPollIntervalMs ?? 60_000;
+    if (!Number.isSafeInteger(retentionPollIntervalMs) || retentionPollIntervalMs < 1_000 || retentionPollIntervalMs > 3_600_000)
+      throw new Error("Runner location retention pollIntervalMs must be between 1000 and 3600000");
     const providerRegistry = createProviderRegistry({
       providers: options.providers ?? [],
       requiredCapabilities: options.requiredProviderCapabilities ?? [],
