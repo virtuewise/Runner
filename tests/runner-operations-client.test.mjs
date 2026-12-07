@@ -13,6 +13,7 @@ function mockSession() {
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
       if (path.startsWith("/v1/operations/dispatch-queue")) return { queue: [{ missionId: "mission-1" }] };
       if (path.startsWith("/v1/operations/incidents")) return { incidents: [{ incidentId: "incident-1" }] };
+      if (path.startsWith("/v1/operations/outbox/dead-letters")) return { deadLetters: [{ id: "message-1", eventType: "mission.created", attempts: 8 }], metrics: { pending: 2, leased: 1, deadLettered: 1, published: 12, oldestPendingAgeSeconds: 90, averageDeliveryLatencySeconds: 3 } };
       if (path.includes("/tracking")) return { mission: { missionId: "mission/with spaces" } };
       throw new Error("Unexpected GET " + path);
     },
@@ -23,6 +24,7 @@ function mockSession() {
       if (path === "/v1/runner/location") return { status: "recorded" };
       if (path === "/v1/custody/challenges")
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
+      if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
       if (path.endsWith("/confirm"))
         return { challenge: { id: "challenge-1", status: "pending" } };
       return {};
@@ -129,4 +131,33 @@ test("Runner operations client submits location without client identity and vali
 
   await assert.rejects(() => client.submitLocation({ ...location, latitude: 120 }), /Invalid Runner location snapshot/);
   assert.equal(session.calls.length, 1);
+});
+
+
+test("Runner operations client reads outbox metadata and replays with reason and idempotency key", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const result = await client.getOutboxOperations(20);
+  assert.equal(result.deadLetters[0].id, "message-1");
+  assert.equal(result.metrics.deadLettered, 1);
+  assert.ok(session.calls.some(call => call.path === "/v1/operations/outbox/dead-letters?limit=20"));
+
+  const replay = await client.replayOutboxDeadLetter("message-1", {
+    reason: "Provider recovered; retrying delivery", idempotencyKey: "replay-attempt-001",
+  });
+  assert.deepEqual(replay, { replayed: true, alreadyReplayed: false });
+  assert.deepEqual(session.calls.at(-1), {
+    method: "POST",
+    path: "/v1/operations/outbox/dead-letters/message-1/replay",
+    body: { reason: "Provider recovered; retrying delivery", idempotencyKey: "replay-attempt-001" },
+  });
+});
+
+test("Runner operations client rejects unsafe outbox replay input before network calls", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  await assert.rejects(() => client.getOutboxOperations(0), /Limit must be/);
+  await assert.rejects(() => client.replayOutboxDeadLetter("message-1", { reason: "x", idempotencyKey: "key" }), /Replay reason/);
+  await assert.rejects(() => client.replayOutboxDeadLetter("message-1", { reason: "valid reason", idempotencyKey: "" }), /idempotency key/);
+  assert.equal(session.calls.length, 0);
 });
