@@ -56,6 +56,7 @@ export function createMissionEventStreamWatcher(options: MissionEventStreamWatch
     while (active && online && currentGeneration === generation) {
       const abort = new AbortController();
       controller = abort;
+      let reconnectRequested = false;
       try {
         const cursor = options.acknowledgedSequence();
         if (!Number.isSafeInteger(cursor) || cursor < 0)
@@ -64,7 +65,7 @@ export function createMissionEventStreamWatcher(options: MissionEventStreamWatch
         const decoder = createMissionSseDecoder({
           onFrame(frame) {
             if (frame.event === "reconnect") {
-              abort.abort();
+              reconnectRequested = true;
               return;
             }
             if (frame.event !== "mission") return;
@@ -83,11 +84,11 @@ export function createMissionEventStreamWatcher(options: MissionEventStreamWatch
         for await (const chunk of response.chunks) {
           if (abort.signal.aborted || !active || !online || currentGeneration !== generation) break;
           decoder.push(chunk);
-          if (abort.signal.aborted || !active || !online || currentGeneration !== generation) break;
+          if (abort.signal.aborted || reconnectRequested || !active || !online || currentGeneration !== generation) break;
         }
         decoder.finish();
-        if (abort.signal.aborted && (!active || !online || currentGeneration !== generation)) break;
-        throw new Error("MISSION_EVENT_STREAM_ENDED");
+        if (!active || !online || currentGeneration !== generation) break;
+        throw new Error(reconnectRequested ? "MISSION_EVENT_STREAM_RECONNECT" : "MISSION_EVENT_STREAM_ENDED");
       } catch (error) {
         if (!active || !online || currentGeneration !== generation) break;
         failures += 1;
