@@ -23,6 +23,7 @@ function item(overrides = {}) {
     activeOfferId: null,
     activeOfferStatus: null,
     offerExpiresAt: null,
+    runnerLocationStatus: "unavailable",
     runnerLocation: null,
     ...overrides,
   };
@@ -66,4 +67,17 @@ test("service-window deadline is not overdue at the exact boundary and terminal 
 test("invalid time inputs fail closed instead of silently misclassifying the queue", () => {
   assert.throws(()=>summarizeDispatcherQueue([],"not-a-date"),/Invalid dispatcher queue summary time/);
   assert.throws(()=>filterDispatcherQueue([],"overdue","not-a-date"),/Invalid dispatcher queue filter time/);
+});
+
+test("dispatcher location-gap insights classify stale and unshared fixes as gaps", () => {
+  const fresh = item({
+    missionId: "fresh", legId: "fresh-leg", runnerLocationStatus: "fresh",
+    runnerLocation: { latitude: -26.2, longitude: 28.0, accuracyMetres: 10, capturedAt: now, expiresAt: "2026-12-04T12:05:00.000Z" },
+  });
+  const stale = item({ missionId: "stale", legId: "stale-leg", runnerLocationStatus: "stale" });
+  const notShared = item({ missionId: "private", legId: "private-leg", runnerLocationStatus: "not_shared" });
+  const unavailable = item({ missionId: "missing", legId: "missing-leg", runnerLocationStatus: "unavailable" });
+  const queue = [fresh, stale, notShared, unavailable];
+  assert.equal(summarizeDispatcherQueue(queue, now).locationGaps, 3);
+  assert.deepEqual(filterDispatcherQueue(queue, "location_gap", now), [stale, notShared, unavailable]);
 });
