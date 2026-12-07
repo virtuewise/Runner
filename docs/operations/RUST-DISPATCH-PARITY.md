@@ -39,3 +39,21 @@ Do not route production dispatch through Rust until all of the following are tru
 5. The existing transactional TypeScript path revalidates every candidate and can fall back without changing offer semantics.
 
 No Rust result may authorize dispatch or bypass the transactional eligibility checks.
+
+## Produce a comparable report
+
+On a machine with the pinned Rust toolchain and the repository's supported Node.js version installed, run:
+
+```sh
+npm run benchmark:dispatch:compare
+```
+
+The command runs the optimized Rust benchmark and the JavaScript reference sequentially. It validates that both emitted all four dataset sizes, then prints one JSON report.
+
+The report captures CPU model, operating system, architecture, logical CPU count, Node version, Rust compiler details, Cargo version, warm-up count, measured iteration count and p50/p95 results. Save the complete output alongside the commit SHA when sharing results. Do not compare reports from different machines as if they were controlled A/B measurements.
+
+On Windows PowerShell, redirect the report to a file with:
+
+```powershell
+node scripts/compare-dispatch-benchmarks.mjs | Out-File -Encoding utf8 dispatch-benchmark-report.json
+```
