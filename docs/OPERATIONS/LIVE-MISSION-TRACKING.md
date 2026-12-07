@@ -2,8 +2,9 @@
 
 Status: Durable mission replay is available over authenticated HTTP. The bounded
 Server-Sent Events endpoint is available on the server, and an incremental,
-transport-neutral mobile frame decoder is now covered by tests. The authenticated
-mobile session does not yet expose a streaming transport, so the mission screen
+transport-neutral mobile frame decoder is covered by tests. The authenticated
+session now defines an optional, host-injected streaming boundary; no native
+Android streaming adapter is supplied or enabled, so the mission screen
 continues to use replay-aware polling. No live production endpoint is deployed.
 
 ## Replay API
@@ -55,7 +56,7 @@ continues to use replay-aware polling. No live production endpoint is deployed.
 - The feed suppresses duplicate and stale snapshots using mission version and
   event sequence. A stopped feed ignores late in-flight responses.
 
-## Mobile SSE decoder foundation
+## Mobile SSE decoder and authenticated transport boundary
 
 - `src/api/mission-event-sse.ts` incrementally parses decoded text chunks
   without owning the HTTP connection or authentication.
@@ -65,11 +66,19 @@ continues to use replay-aware polling. No live production endpoint is deployed.
   ignores comments and retry hints.
 - Enforces bounded line and frame sizes and discards incomplete frames at
   end-of-stream.
-- The decoder is transport-neutral and is not wired into the mission screen.
-  The current authenticated session contract exposes request/response methods
-  only; a host-owned, abortable streaming method and Android device validation
-  are still required before enabling SSE.
-- The replay-aware polling feed remains the current mobile transport and
+- `createApiSession` now exposes `openEventStream(path, signal)` and injects
+  a fresh bearer token, same-origin `/v1/` path validation, no-store headers
+  and the `text/event-stream` accept header.
+- The stream is opened only through an explicitly injected host adapter. The
+  session validates HTTP 200 and the SSE content type, preserves numeric
+  `Retry-After` guidance for server capacity responses, and passes through the
+  caller's abort signal.
+- The adapter contract uses an async iterable of decoded text chunks. This
+  deliberately avoids assuming that React Native's global fetch exposes a
+  standards-compliant streaming response body.
+- No Android/native adapter is implemented or wired into the mission screen.
+  Native capability and real-device lifecycle behavior must be verified before
+  SSE is enabled. Replay-aware polling remains the active mobile transport and
   authoritative recovery fallback.
 
 ## User-visible behavior
@@ -98,6 +107,7 @@ continues to use replay-aware polling. No live production endpoint is deployed.
 
 Tests cover replay cursor behavior, page draining, stale response protection,
 offline pause/reconnect, bounded backoff, stop-during-flight behavior, SSE
-framing, sequence monotonicity, authentication, cursor resume and request
-cancellation. Repository CI validates TypeScript, Android bundle export, lint
-and documentation.
+framing, authenticated stream request construction, HTTP and content-type
+validation, Retry-After handling, sequence monotonicity, authentication, cursor
+resume and request cancellation. Repository CI validates TypeScript, Android
+bundle export, lint and documentation.
