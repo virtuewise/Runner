@@ -11,9 +11,12 @@
 ```ts
 import { createRunnerPostgresPool } from "../../src/server/postgres-pool.ts";
 import { startRunnerPostgresProcess } from "../../src/server/runner-postgres-process.ts";
-import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
+import { createRemoteJwksAccessTokenVerifier } from "../../src/api/remote-jwks-access-token-verifier.ts";
 import { createNotificationPublisher } from "./notification-provider.ts";
 
+const accessTokenVerifier = createRemoteJwksAccessTokenVerifier({
+  jwksUri: process.env.AUTH_JWKS_URL!,
+});
 const onError = (error: unknown) =>
   logger.error({ error }, "RUNNER process error");
 const pool = createRunnerPostgresPool({
@@ -26,7 +29,7 @@ const runtime = await startRunnerPostgresProcess({
   host: process.env.BIND_HOST ?? "127.0.0.1",
   port: Number(process.env.PORT ?? 3000),
   http: { publicOrigin: process.env.PUBLIC_ORIGIN! },
-  accessTokenVerifier: createTrustedAccessTokenVerifier(),
+  accessTokenVerifier,
   bearerAuthentication: {
     issuer: process.env.AUTH_ISSUER!,
     audience: process.env.AUTH_AUDIENCE!,
@@ -45,7 +48,7 @@ const runtime = await startRunnerPostgresProcess({
 // Embedding hosts can set installSignalHandlers: false and call runtime.stop().
 ```
 
-The identity verifier, mission policies, notification publisher and logger are host implementations. Do not use unsigned JWT decoding, permissive screening defaults, client-supplied actor identities or a publisher that is not idempotent by outbox message ID.
+The RS256 verifier is built-in; the host configures its trusted JWKS URI, issuer, audience and key-rotation policy. Mission policies, notification publisher and logger remain host implementations. Do not use permissive screening defaults, client-supplied actor identities or a publisher that is not idempotent by outbox message ID.
 
 ## Lifecycle guarantees
 
@@ -64,7 +67,7 @@ The pool is owned by the runtime after it is passed to `startRunnerPostgresProce
 
 - Apply versioned database migrations before starting the process. This runtime does not run migrations automatically.
 - Supply TLS termination and bind the Node listener to a private interface.
-- Configure verified issuer keys, audience and key rotation.
+- Configure a trusted JWKS URI, issuer, audience and key-rotation policy.
 - Supply real pricing, distance and manifest-screening policies.
 - Supply a private notification provider with delivery timeouts and idempotency by outbox message ID.
 - Configure secrets, rate limits, structured logs, metrics, alerts, backup/restore and an outer process-manager termination grace period.

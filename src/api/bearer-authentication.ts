@@ -10,7 +10,7 @@ export interface VerifiedAccessTokenClaims {
   readonly role: OperationsPrincipal["role"];
 }
 
-/** Implement with a JOSE/JWT library configured for a fixed algorithm and trusted issuer keys. */
+/** Cryptographically verify signatures with fixed algorithms and trusted issuer keys. */
 export interface AccessTokenVerifier {
   verify(token: string): Promise<unknown>;
 }
