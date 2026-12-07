@@ -265,3 +265,39 @@ test("Runner operations client rejects invalid mission replay cursors and page s
   await assert.rejects(() => client.getMissionEvents("", 0, 10), /Invalid mission ID/);
   assert.equal(session.calls.length, 0);
 });
+
+
+test("Runner operations client opens mission SSE with a validated replay cursor", async () => {
+  const calls = [];
+  const session = {
+    async get() { throw new Error("unexpected replay request"); },
+    async post() { throw new Error("unexpected mutation"); },
+    async openEventStream(path, signal, lastEventId) {
+      calls.push({ path, signal, lastEventId });
+      return { status: 200, headers: { "content-type": "text/event-stream" }, chunks: (async function* () {})() };
+    },
+  };
+  const client = createRunnerOperationsClient(session);
+  const controller = new AbortController();
+  const response = await client.openMissionEventStream("mission/one", controller.signal, 17);
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls[0], {
+    path: "/v1/missions/mission%2Fone/events/stream?after=17",
+    signal: controller.signal,
+    lastEventId: "17",
+  });
+  await assert.rejects(
+    () => client.openMissionEventStream("mission-1", controller.signal, -1),
+    /non-negative safe integer/,
+  );
+  assert.equal(calls.length, 1);
+});
+
+test("Runner operations client fails closed when session has no stream capability", async () => {
+  const session = { async get() {}, async post() {} };
+  const client = createRunnerOperationsClient(session);
+  await assert.rejects(
+    () => client.openMissionEventStream("mission-1", new AbortController().signal),
+    /does not support event streaming/,
+  );
+});
