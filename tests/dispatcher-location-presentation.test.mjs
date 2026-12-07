@@ -34,3 +34,14 @@ test("clamps future capture timestamps to zero age and formats longer ages", () 
   assert.match(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T12:01:00.000Z" } }, now), /0s ago$/);
   assert.match(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T11:58:00.000Z" } }, now), /2m ago$/);
 });
+
+
+test("creates an OpenStreetMap deep link only for a fresh validated consented fix", async () => {
+  const { dispatcherOpenStreetMapUrl } = await import("../src/domain/mission/dispatcher-location-presentation.ts");
+  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: location }),
+    "https://www.openstreetmap.org/?mlat=-26.204100&mlon=28.047300#map=17/-26.204100/28.047300");
+  for (const runnerLocationStatus of ["stale", "not_shared", "unavailable"]) {
+    assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus, runnerLocation: location }), null);
+  }
+  assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: { ...location, latitude: 91 } }), null);
+});
