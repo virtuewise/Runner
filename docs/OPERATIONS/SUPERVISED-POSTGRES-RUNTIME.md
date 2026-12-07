@@ -11,9 +11,7 @@
 ```ts
 import { createRunnerPostgresPool } from "../../src/server/postgres-pool.ts";
 import { startRunnerPostgresProcess } from "../../src/server/runner-postgres-process.ts";
-import {
-  createRemoteJwksAccessTokenVerifier,
-} from "../../src/api/remote-jwks-access-token-verifier.ts";
+import { createRemoteJwksAccessTokenVerifier } from "../../src/api/remote-jwks-access-token-verifier.ts";
 import { createNotificationPublisher } from "./notification-provider.ts";
 
 const accessTokenVerifier = createRemoteJwksAccessTokenVerifier({
@@ -50,7 +48,7 @@ const runtime = await startRunnerPostgresProcess({
 // Embedding hosts can set installSignalHandlers: false and call runtime.stop().
 ```
 
-The RS256 verifier is built in; the host configures its trusted JWKS URI, issuer, audience and key-rotation policy. Mission policies, notification publisher and logger remain host implementations. Do not use permissive screening defaults, client-supplied actor identities or a publisher that is not idempotent by outbox message ID.
+The RS256 verifier is built-in; the host configures its trusted JWKS URI, issuer, audience and key-rotation policy. Mission policies, notification publisher and logger remain host implementations. Do not use permissive screening defaults, client-supplied actor identities or a publisher that is not idempotent by outbox message ID.
 
 ## Lifecycle guarantees
 
