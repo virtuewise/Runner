@@ -60,7 +60,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
 
   let cursor = afterSequence;
   let pending: readonly MissionEventReplayItem[] = [];
-  let startedAt = Date.now();
+  const startedAt = Date.now();
   let lastHeartbeatAt = startedAt;
   let cancelled = false;
 
@@ -73,7 +73,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
         }
         const now = Date.now();
         if (now - startedAt >= maxDurationMs) {
-          controller.enqueue(new TextEncoder().encode("event: reconnect\\ndata: {}\\n\\n"));
+          controller.enqueue(new TextEncoder().encode("event: reconnect\ndata: {}\n\n"));
           controller.close();
           return;
         }
@@ -96,7 +96,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
           return;
         }
         if (page === null) {
-          controller.enqueue(new TextEncoder().encode("event: unavailable\\ndata: {}\\n\\n"));
+          controller.enqueue(new TextEncoder().encode("event: unavailable\ndata: {}\n\n"));
           controller.close();
           return;
         }
@@ -110,7 +110,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
         const elapsedSinceHeartbeat = Date.now() - lastHeartbeatAt;
         if (elapsedSinceHeartbeat >= heartbeatIntervalMs) {
           lastHeartbeatAt = Date.now();
-          controller.enqueue(new TextEncoder().encode(": keepalive\\n\\n"));
+          controller.enqueue(new TextEncoder().encode(": keepalive\n\n"));
           return;
         }
         const remainingHeartbeat = heartbeatIntervalMs - elapsedSinceHeartbeat;
