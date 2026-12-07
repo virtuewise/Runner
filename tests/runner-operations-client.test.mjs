@@ -13,6 +13,7 @@ function mockSession() {
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
       if (path.startsWith("/v1/operations/dispatch-queue")) return { queue: [{ missionId: "mission-1" }] };
       if (path.startsWith("/v1/operations/incidents")) return { incidents: [{ incidentId: "incident-1" }] };
+      if (path.endsWith("/timeline")) return { events: [{ sequence: 1, actorId: "trust-1", actorRole: "trust_operator", eventType: "incident.reported", payload: {}, occurredAt: "2026-12-07T09:00:00.000Z" }] };
       if (path.startsWith("/v1/operations/outbox/dead-letters")) return { deadLetters: [{ id: "message-1", eventType: "mission.created", attempts: 8 }], metrics: { pending: 2, leased: 1, deadLettered: 1, published: 12, oldestPendingAgeSeconds: 90, averageDeliveryLatencySeconds: 3 } };
       if (path.includes("/tracking")) return { mission: { missionId: "mission/with spaces" } };
       throw new Error("Unexpected GET " + path);
@@ -41,9 +42,11 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.equal((await client.getLocationSharing()).enabled, false);
   assert.equal((await client.getDispatcherQueue(25))[0].missionId, "mission-1");
   assert.equal((await client.getIncidentQueue(10))[0].incidentId, "incident-1");
+  assert.equal((await client.getIncidentTimeline("incident-1"))[0].eventType, "incident.reported");
   assert.equal((await client.getMissionTracking("mission/with spaces")).missionId, "mission/with spaces");
   assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/tracking"));
   assert.ok(session.calls.some(call => call.path === "/v1/operations/dispatch-queue?limit=25"));
+  assert.ok(session.calls.some(call => call.path === "/v1/incidents/incident-1/timeline"));
 });
 
 test("Runner operations client sends offer decisions and availability without client identity", async () => {
