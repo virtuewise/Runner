@@ -13,6 +13,8 @@ import { createPostgresOutboxOperationsStore } from "../src/domain/mission/postg
 import { processOutboxBatch } from "../src/domain/mission/outbox-worker.ts";
 import { ingestRunnerLocation, setRunnerLocationSharing, updateRunnerAvailability } from "../src/domain/mission/network-operations.ts";
 import { createPostgresNetworkOperationsRepository } from "../src/domain/mission/postgres-network-operations.ts";
+import { createPostgresRunnerLocationRetentionStore } from "../src/domain/mission/postgres-runner-location-retention.ts";
+import { purgeExpiredRunnerLocations } from "../src/domain/mission/location-retention.ts";
 import { createPostgresNetworkOperationsQueries } from "../src/domain/mission/network-operations-queries.ts";
 import { reportMissionIncident, transitionMissionIncident, placeMissionSafetyHold, releaseMissionSafetyHold } from "../src/domain/mission/incident-management.ts";
 import { createPostgresIncidentRepository } from "../src/domain/mission/postgres-incident-repository.ts";
@@ -100,6 +102,17 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const staleLocation=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runner,
       location:{...location,latitude:-26.2,sequence:1},now:stamp});
     assert.deepEqual(staleLocation,{ok:true,value:{status:"stale"}});
+    await pool.query("update public.runner_location_snapshots set received_at=$2,expires_at=$3 where runner_id=$1",
+      [runner,new Date(Date.parse(stamp)-120_000).toISOString(),new Date(Date.parse(stamp)-60_000).toISOString()]);
+    const expiredDeleted=await purgeExpiredRunnerLocations({
+      store:createPostgresRunnerLocationRetentionStore(pool),now:stamp,policy:{batchSize:10},
+    });
+    assert.equal(expiredDeleted,1,"expired latest-location snapshots are physically deleted");
+    const afterExpiry=await pool.query("select runner_id from public.runner_location_snapshots where runner_id=$1",[runner]);
+    assert.equal(afterExpiry.rows.length,0,"expired coordinates are not retained as historical breadcrumbs");
+    const refreshedLocation=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runner,
+      location:{...location,sequence:2},now:stamp});
+    assert.deepEqual(refreshedLocation,{ok:true,value:{status:"recorded"}});
     const storedLocation=await pool.query("select latitude,longitude,sequence from public.runner_location_snapshots where runner_id=$1",[runner]);
     assert.equal(storedLocation.rows[0].latitude,-26.2041,"duplicate or out-of-order device sequences cannot overwrite latest location");
     await setRunnerLocationSharing({repository:network,authenticatedRunnerId:runner,enabled:false,now:stamp});
