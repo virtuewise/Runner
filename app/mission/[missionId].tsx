@@ -89,6 +89,11 @@ export default function MissionTrackingScreen() {
         if (!activeClient) throw new Error("SESSION_UNAVAILABLE");
         return activeClient.getMissionTracking(id);
       },
+      readEvents: async (id, afterSequence) => {
+        const activeClient = getRunnerOperationsClient();
+        if (!activeClient) throw new Error("SESSION_UNAVAILABLE");
+        return activeClient.getMissionEvents(id, afterSequence);
+      },
       onUpdate: snapshot => {
         if (disposed) return;
         setMission(snapshot);
@@ -184,8 +189,8 @@ export default function MissionTrackingScreen() {
         </View>
 
         <View style={s.syncRow}>
-          <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : feedStatus === "degraded" ? s.alert : null]}>{feedStatus === "live" ? "LIVE POLLING" : feedStatus === "offline" ? "OFFLINE · PAUSED" : feedStatus === "degraded" ? "SYNC DEGRADED" : "CONNECTING"}</Text>
-          <Text style={s.small}>5-SECOND CHECK · LAST SYNC {timeLabel(lastSyncAt)}</Text>
+          <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : feedStatus === "degraded" ? s.alert : null]}>{feedStatus === "live" ? "LIVE · EVENT REPLAY" : feedStatus === "offline" ? "OFFLINE · PAUSED" : feedStatus === "degraded" ? "SYNC DEGRADED" : "CONNECTING"}</Text>
+          <Text style={s.small}>EVENT CHECK 5S · SNAPSHOT 30S · LAST SYNC {timeLabel(lastSyncAt)}</Text>
         </View>
 
         {!sessionReady ? (
