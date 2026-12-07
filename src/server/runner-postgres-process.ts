@@ -9,7 +9,10 @@ import {
   type RunnerPostgresComposition,
   type RunnerPostgresCompositionOptions,
 } from "./postgres-composition.ts";
-import { startOutboxWorker } from "./outbox-worker-runtime.ts";
+import { startOutboxWorker, type OutboxWorkerHandle } from "./outbox-worker-runtime.ts";
+import { createPostgresRunnerLocationRetentionStore } from "../domain/mission/postgres-runner-location-retention.ts";
+import type { RunnerLocationRetentionPolicy } from "../domain/mission/location-retention.ts";
+import { startRunnerLocationRetentionWorker } from "./location-retention-worker-runtime.ts";
 import { startRunnerProcess, type RunnerProcessHandle } from "./runner-process.ts";
 import type { NodeHttpAdapterOptions } from "./node-http-adapter.ts";
 import {
@@ -33,6 +36,9 @@ export interface RunnerPostgresProcessOptions {
   readonly onError: (error: unknown) => void;
   readonly outboxPolicy?: OutboxPolicy;
   readonly outboxPollIntervalMs?: number;
+  /** Bounded deletion of expired latest-location snapshots; defaults to 250 rows/minute. */
+  readonly locationRetentionPolicy?: RunnerLocationRetentionPolicy;
+  readonly locationRetentionPollIntervalMs?: number;
   readonly now?: () => string;
   readonly createId?: () => string;
   readonly onBatch?: (result: OutboxBatchResult) => void;
@@ -113,17 +119,45 @@ export async function startRunnerPostgresProcess(
     server,
     host: options.host,
     port: options.port,
-    startOutboxWorker: () => startOutboxWorker({
-      store: composition.outboxStore,
-      publisher: options.outboxPublisher,
-      onError: options.onError,
-      now,
-      ...(options.outboxPolicy === undefined ? {} : { policy: options.outboxPolicy }),
-      ...(options.outboxPollIntervalMs === undefined
-        ? {}
-        : { pollIntervalMs: options.outboxPollIntervalMs }),
-      ...(options.onBatch === undefined ? {} : { onBatch: options.onBatch }),
-    }),
+    startOutboxWorker: () => {
+      const workers: OutboxWorkerHandle[] = [];
+      try {
+        workers.push(startOutboxWorker({
+          store: composition.outboxStore,
+          publisher: options.outboxPublisher,
+          onError: options.onError,
+          now,
+          ...(options.outboxPolicy === undefined ? {} : { policy: options.outboxPolicy }),
+          ...(options.outboxPollIntervalMs === undefined
+            ? {}
+            : { pollIntervalMs: options.outboxPollIntervalMs }),
+          ...(options.onBatch === undefined ? {} : { onBatch: options.onBatch }),
+        }));
+        const retention = startRunnerLocationRetentionWorker({
+          store: createPostgresRunnerLocationRetentionStore(options.pool),
+          onError: options.onError,
+          now,
+          ...(options.locationRetentionPolicy === undefined ? {} : { policy: options.locationRetentionPolicy }),
+          ...(options.locationRetentionPollIntervalMs === undefined
+            ? {}
+            : { pollIntervalMs: options.locationRetentionPollIntervalMs }),
+        });
+        workers.push(retention);
+      } catch (startupError) {
+        for (const worker of workers) void worker.stop().catch(options.onError);
+        throw startupError;
+      }
+      return {
+        stop: async () => {
+          const results = await Promise.allSettled(workers.map(worker => worker.stop()));
+          const failures = results.filter(result => result.status === "rejected");
+          if (failures.length) throw new AggregateError(
+            failures.map(result => result.status === "rejected" ? result.reason : undefined),
+            "RUNNER background workers did not stop cleanly",
+          );
+        },
+      };
+    },
     closeDatabase: () => options.pool.end(),
     onError: options.onError,
     ...(options.installSignalHandlers === undefined
