@@ -1,0 +1,21 @@
+import type { DispatcherQueueItem } from "./network-operations-queries.ts";
+
+/** Formats coordinates only when the server marks the active-mission fix fresh and consented. */
+export function formatDispatcherLocation(
+  item: Pick<DispatcherQueueItem, "runnerLocationStatus" | "runnerLocation">,
+  now: number = Date.now(),
+): string | null {
+  const location = item.runnerLocation;
+  if (item.runnerLocationStatus !== "fresh" || !location) return null;
+  if (!Number.isFinite(now) || !Number.isFinite(location.latitude) ||
+      location.latitude < -90 || location.latitude > 90 ||
+      !Number.isFinite(location.longitude) || location.longitude < -180 || location.longitude > 180 ||
+      !Number.isFinite(location.accuracyMetres) || location.accuracyMetres < 0) return null;
+  const capturedAt = Date.parse(location.capturedAt);
+  if (!Number.isFinite(capturedAt)) return null;
+  const ageSeconds = Math.max(0, Math.floor((now - capturedAt) / 1000));
+  const age = ageSeconds < 60 ? `${ageSeconds}s ago` :
+    ageSeconds < 3600 ? `${Math.floor(ageSeconds / 60)}m ago` :
+      `${Math.floor(ageSeconds / 3600)}h ago`;
+  return `CONSENTED FIX · ${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)} · ±${Math.round(location.accuracyMetres)}m · ${age}`;
+}

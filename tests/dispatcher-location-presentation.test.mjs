@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
+
+const now = Date.parse("2026-12-07T12:00:30.000Z");
+const location = {
+  latitude: -26.2041,
+  longitude: 28.0473,
+  accuracyMetres: 18.4,
+  capturedAt: "2026-12-07T12:00:18.000Z",
+  expiresAt: "2026-12-07T12:01:18.000Z",
+};
+
+test("formats a fresh consented fix with coordinates, accuracy and age", () => {
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: location }, now),
+    "CONSENTED FIX · -26.20410, 28.04730 · ±18m · 12s ago");
+});
+
+test("never exposes coordinates for stale, unshared or unavailable locations", () => {
+  for (const runnerLocationStatus of ["stale", "not_shared", "unavailable"]) {
+    assert.equal(formatDispatcherLocation({ runnerLocationStatus, runnerLocation: location }, now), null);
+  }
+});
+
+test("fails closed for missing or invalid coordinate and timestamp data", () => {
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: null }, now), null);
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, latitude: 91 } }, now), null);
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, longitude: Number.NaN } }, now), null);
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "invalid" } }, now), null);
+  assert.equal(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: location }, Number.NaN), null);
+});
+
+test("clamps future capture timestamps to zero age and formats longer ages", () => {
+  assert.match(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T12:01:00.000Z" } }, now), /0s ago$/);
+  assert.match(formatDispatcherLocation({ runnerLocationStatus: "fresh", runnerLocation: { ...location, capturedAt: "2026-12-07T11:58:00.000Z" } }, now), /2m ago$/);
+});
