@@ -64,6 +64,8 @@ function boundedLimit(limit: number): number {
 /** Typed mobile-facing adapter for the authenticated, server-authoritative operations API. */
 export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
   return {
+    supportsEventStreaming: typeof session.openEventStream === "function",
+
     async getOffers(): Promise<readonly RunnerOfferInboxItem[]> {
       const result = await session.get<{ offers: readonly RunnerOfferInboxItem[] }>("/v1/runner/offers");
       return result.offers;
