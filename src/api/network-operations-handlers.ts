@@ -288,7 +288,9 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       const rawLimit = url.searchParams.get("limit");
       const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
       const limit = rawLimit === null ? 100 : Number(rawLimit);
-      if (!Number.isSafeInteger(afterSequence) || afterSequence < 0 ||
+      if ((rawAfter !== null && !/^(0|[1-9][0-9]*)$/.test(rawAfter)) ||
+          (rawLimit !== null && !/^(0|[1-9][0-9]*)$/.test(rawLimit)) ||
+          !Number.isSafeInteger(afterSequence) || afterSequence < 0 ||
           !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return invalidRequest();
       const page = await deps.queries.getMissionEvents({
         principal, missionId, afterSequence, limit,
