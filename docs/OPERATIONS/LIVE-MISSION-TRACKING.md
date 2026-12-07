@@ -73,6 +73,10 @@ continues to use replay-aware polling. No live production endpoint is deployed.
   session validates HTTP 200 and the SSE content type, preserves numeric
   `Retry-After` guidance for server capacity responses, and passes through the
   caller's abort signal.
+- The typed operations client exposes a mission-scoped stream method. It
+  validates the mission ID and non-negative safe-integer cursor, supplies the
+  cursor as both the initial `after` query and `Last-Event-ID` header, and
+  preserves the session's fail-closed behavior when streaming is unavailable.
 - The adapter contract uses an async iterable of decoded text chunks. This
   deliberately avoids assuming that React Native's global fetch exposes a
   standards-compliant streaming response body.
@@ -108,6 +112,7 @@ continues to use replay-aware polling. No live production endpoint is deployed.
 Tests cover replay cursor behavior, page draining, stale response protection,
 offline pause/reconnect, bounded backoff, stop-during-flight behavior, SSE
 framing, authenticated stream request construction, HTTP and content-type
-validation, Retry-After handling, sequence monotonicity, authentication, cursor
-resume and request cancellation. Repository CI validates TypeScript, Android
+validation, Retry-After handling, safe `Last-Event-ID` resume headers, typed
+mission stream routing, sequence monotonicity, authentication, cursor resume
+and request cancellation. Repository CI validates TypeScript, Android
 bundle export, lint and documentation.
