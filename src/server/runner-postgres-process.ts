@@ -10,7 +10,7 @@ import {
   type RunnerPostgresComposition,
   type RunnerPostgresCompositionOptions,
 } from "./postgres-composition.ts";
-import { startOutboxWorker, type OutboxWorkerHandle } from "./outbox-worker-runtime.ts";
+import { startOutboxWorker } from "./outbox-worker-runtime.ts";
 import { startRunnerProcess, type RunnerProcessHandle } from "./runner-process.ts";
 import type { NodeHttpAdapterOptions } from "./node-http-adapter.ts";
 
@@ -37,7 +37,6 @@ export interface RunnerPostgresProcessOptions {
 export interface RunnerPostgresProcess extends RunnerProcessHandle {
   readonly server: Server;
   readonly composition: RunnerPostgresComposition;
-  readonly outboxWorker: OutboxWorkerHandle;
 }
 
 /**
@@ -110,10 +109,6 @@ export async function startRunnerPostgresProcess(
   return {
     server,
     composition,
-    outboxWorker: {
-      // The supervisor owns the worker lifecycle; this view is informational only.
-      stop: () => processHandle.stop(),
-    },
     stop: () => processHandle.stop(),
   };
 }
