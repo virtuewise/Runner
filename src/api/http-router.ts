@@ -18,7 +18,12 @@ export interface OperationsApiHandlers {
   missionTracking(request: Request, missionId: string): Promise<Response>;
 }
 
-export interface OutboxOperationsApiHandlers {\n  deadLetters(request: Request): Promise<Response>;\n  replay(request: Request, messageId: string): Promise<Response>;\n}\n\nexport interface CustodyApiHandlers {
+export interface OutboxOperationsApiHandlers {
+  deadLetters(request: Request): Promise<Response>;
+  replay(request: Request, messageId: string): Promise<Response>;
+}
+
+export interface CustodyApiHandlers {
   issue(request: Request): Promise<Response>;
   confirm(request: Request, challengeId: string): Promise<Response>;
 }
@@ -26,7 +31,8 @@ export interface OutboxOperationsApiHandlers {\n  deadLetters(request: Request):
 export interface RunnerApiRouterDependencies {
   readonly missionApi: ApiRequestHandler;
   readonly operations: OperationsApiHandlers;
-  readonly custody: CustodyApiHandlers;\n  readonly outboxOperations: OutboxOperationsApiHandlers;
+  readonly custody: CustodyApiHandlers;
+  readonly outboxOperations: OutboxOperationsApiHandlers;
 }
 
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -65,7 +71,12 @@ export interface OperationsApiHandlers {
   missionTracking(request: Request, missionId: string): Promise<Response>;
 }
 
-export interface OutboxOperationsApiHandlers {\n  deadLetters(request: Request): Promise<Response>;\n  replay(request: Request, messageId: string): Promise<Response>;\n}\n\nexport interface CustodyApiHandlers {
+export interface OutboxOperationsApiHandlers {
+  deadLetters(request: Request): Promise<Response>;
+  replay(request: Request, messageId: string): Promise<Response>;
+}
+
+export interface CustodyApiHandlers {
   issue(request: Request): Promise<Response>;
   confirm(request: Request, challengeId: string): Promise<Response>;
 }
@@ -73,7 +84,8 @@ export interface OutboxOperationsApiHandlers {\n  deadLetters(request: Request):
 export interface RunnerApiRouterDependencies {
   readonly missionApi: ApiRequestHandler;
   readonly operations: OperationsApiHandlers;
-  readonly custody: CustodyApiHandlers;\n  readonly outboxOperations: OutboxOperationsApiHandlers;
+  readonly custody: CustodyApiHandlers;
+  readonly outboxOperations: OutboxOperationsApiHandlers;
 }
 
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -92,7 +104,8 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
   const tracking = new RegExp(`^/v1/missions/(${UUID})/tracking$`);
   const safetyHold = new RegExp(`^/v1/missions/(${UUID})/safety-hold$`);
   const incidentTransition = new RegExp(`^/v1/incidents/(${UUID})/transition$`);
-);\n  const outboxReplay = new RegExp(`^/v1/operations/outbox/dead-letters/(${UUID})/replayexport type ApiRequestHandler = (request: Request) => Promise<Response>;
+);
+  const outboxReplay = new RegExp(`^/v1/operations/outbox/dead-letters/(${UUID})/replayexport type ApiRequestHandler = (request: Request) => Promise<Response>;
 
 export interface MissionApiHandlers {
   readonly handle: ApiRequestHandler;
@@ -112,7 +125,12 @@ export interface OperationsApiHandlers {
   missionTracking(request: Request, missionId: string): Promise<Response>;
 }
 
-export interface OutboxOperationsApiHandlers {\n  deadLetters(request: Request): Promise<Response>;\n  replay(request: Request, messageId: string): Promise<Response>;\n}\n\nexport interface CustodyApiHandlers {
+export interface OutboxOperationsApiHandlers {
+  deadLetters(request: Request): Promise<Response>;
+  replay(request: Request, messageId: string): Promise<Response>;
+}
+
+export interface CustodyApiHandlers {
   issue(request: Request): Promise<Response>;
   confirm(request: Request, challengeId: string): Promise<Response>;
 }
@@ -120,7 +138,8 @@ export interface OutboxOperationsApiHandlers {\n  deadLetters(request: Request):
 export interface RunnerApiRouterDependencies {
   readonly missionApi: ApiRequestHandler;
   readonly operations: OperationsApiHandlers;
-  readonly custody: CustodyApiHandlers;\n  readonly outboxOperations: OutboxOperationsApiHandlers;
+  readonly custody: CustodyApiHandlers;
+  readonly outboxOperations: OutboxOperationsApiHandlers;
 }
 
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -158,7 +177,10 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     const incidentMatch = pathname.match(incidentTransition);
     if (incidentMatch) return deps.operations.transitionIncident(request, incidentMatch[1]!);
 
-    const outboxReplayMatch = pathname.match(outboxReplay);\n    if (outboxReplayMatch) return deps.outboxOperations.replay(request, outboxReplayMatch[1]!);\n\n    const custodyConfirmMatch = pathname.match(custodyConfirm);
+    const outboxReplayMatch = pathname.match(outboxReplay);
+    if (outboxReplayMatch) return deps.outboxOperations.replay(request, outboxReplayMatch[1]!);
+
+    const custodyConfirmMatch = pathname.match(custodyConfirm);
     if (custodyConfirmMatch) return deps.custody.confirm(request, custodyConfirmMatch[1]!);
 
     if (pathname === "/v1/custody/challenges") return deps.custody.issue(request);
@@ -167,7 +189,8 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     if (pathname === "/v1/runner/availability") return deps.operations.runnerAvailability(request);
     if (pathname === "/v1/runner/offers") return deps.operations.runnerOffers(request);
     if (pathname === "/v1/runner/offers/respond") return deps.operations.respondToOffer(request);
-    if (pathname === "/v1/operations/outbox/dead-letters") return deps.outboxOperations.deadLetters(request);\n    if (pathname === "/v1/operations/dispatch-queue") return deps.operations.dispatcherQueue(request);
+    if (pathname === "/v1/operations/outbox/dead-letters") return deps.outboxOperations.deadLetters(request);
+    if (pathname === "/v1/operations/dispatch-queue") return deps.operations.dispatcherQueue(request);
     if (pathname === "/v1/operations/incidents") return deps.operations.incidentQueue(request);
     if (pathname === "/v1/incidents") return deps.operations.reportIncident(request);
 
