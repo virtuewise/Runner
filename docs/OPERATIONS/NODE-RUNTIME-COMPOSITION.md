@@ -16,7 +16,9 @@ import {
   createPostgresReadinessProbe,
   createRunnerPostgresPool,
 } from "../../src/server/postgres-pool.ts";
-import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
+import {
+  createRemoteJwksAccessTokenVerifier,
+} from "../../src/api/remote-jwks-access-token-verifier.ts";
 import { createRunnerPostgresComposition } from "../../src/server/postgres-composition.ts";
 import {
   pricingPolicy,
@@ -24,6 +26,10 @@ import {
   screenManifest,
   pricingServiceActorId,
 } from "./mission-policies.ts";
+
+const accessTokenVerifier = createRemoteJwksAccessTokenVerifier({
+  jwksUri: process.env.AUTH_JWKS_URI!,
+});
 
 const onPostgresError = (error: Error) => {
   logger.error({ error }, "RUNNER PostgreSQL pool error");
@@ -47,7 +53,7 @@ const repositories = createRunnerPostgresComposition(pool, {
 });
 const server = createRunnerNodeServer(
   {
-    accessTokenVerifier: createTrustedAccessTokenVerifier(),
+    accessTokenVerifier,
     bearerAuthentication: {
       issuer: process.env.AUTH_ISSUER!,
       audience: process.env.AUTH_AUDIENCE!,
@@ -91,8 +97,8 @@ The recipient is never accepted from the request body. The adapter reads the aut
 
 ## Still required before production
 
-- A supported identity provider and key-rotation/JWKS implementation.
-- A configured identity verifier, pricing/distance/screening policies, pool lifecycle, migration orchestration and readiness checks.
+- A selected identity provider with a configured trusted JWKS URI, issuer, audience and key-rotation policy.
+- Configured identity, pricing, distance and screening policies, pool lifecycle, migration orchestration and readiness checks.
 - Private custody object storage, key management and malware/content validation.
 - Pricing, distance, manifest-screening and notification provider implementations.
 - Rate limiting, TLS termination, private binding, background workers, metrics, alerts, backup/restore and operational runbooks.
