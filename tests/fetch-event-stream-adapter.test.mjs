@@ -17,7 +17,7 @@ function responseWithByteChunks(chunks) {
 test("fetch stream adapter decodes split UTF-8 bytes and preserves request controls", async () => {
   const controller = new AbortController();
   const requested = [];
-  const bytes = new TextEncoder().encode("data: café ☕\\n\\n");
+  const bytes = new TextEncoder().encode("data: café ☕\n\n");
   const splitAt = bytes.findIndex((value, index) =>
     value >= 0xc3 && value <= 0xf4 && index > 0,
   ) + 1;
@@ -33,7 +33,7 @@ test("fetch stream adapter decodes split UTF-8 bytes and preserves request contr
   for await (const chunk of response.chunks) received.push(chunk);
 
   assert.equal(response.status, 200);
-  assert.equal(received.join(""), "data: café ☕\\n\\n");
+  assert.equal(received.join(""), "data: café ☕\n\n");
   assert.equal(requested.length, 1);
   assert.equal(requested[0].input, url);
   assert.equal(requested[0].init.headers, headers);
