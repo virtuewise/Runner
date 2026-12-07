@@ -6,13 +6,13 @@ state transitions or become a source of truth for mission state.
 
 ## Capability boundary
 
-| Capability | Contract owner | Production rule |
-| --- | --- | --- |
-| Identity | API authentication boundary | Trusted issuer, audience, expiry and role validation; no permissive fallback |
-| Pricing | Mission policy host | Versioned, deterministic quote inputs and auditable outputs |
-| Routing | Mission policy host | Explicit distance/duration units, bounded requests and provider attribution |
-| Manifest screening | Mission policy host | Fail closed when required screening is unavailable or inconclusive |
-| Notifications | Transactional outbox publisher | At-least-once delivery, idempotency by outbox message ID and delivery receipts |
+| Capability         | Contract owner                  | Production rule                                                        |
+| ------------------ | ------------------------------- | ---------------------------------------------------------------------- |
+| Identity           | API authentication boundary     | Trusted issuer, audience, expiry and role validation; no permissive fallback |
+| Pricing            | Mission policy host             | Versioned, deterministic quote inputs and auditable outputs            |
+| Routing            | Mission policy host             | Explicit distance/duration units, bounded requests and provider attribution |
+| Manifest screening | Mission policy host             | Fail closed when required screening is unavailable or inconclusive    |
+| Notifications       | Transactional outbox publisher  | At-least-once delivery, idempotency by outbox message ID and delivery receipts |
 
 The provider implementation is injected into the existing host-owned dependencies.
 No provider SDK or vendor-specific model is allowed to leak into domain entities or
