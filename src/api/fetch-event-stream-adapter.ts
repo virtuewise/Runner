@@ -1,7 +1,7 @@
 import type { ApiEventStreamResponse, ApiSessionOptions } from "./api-session.ts";
 
 async function* emptyChunks(): AsyncIterable<string> {
-  return;
+  yield* [];
 }
 
 /**
