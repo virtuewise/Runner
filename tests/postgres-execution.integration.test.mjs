@@ -321,7 +321,18 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const recoveredLease=await outbox.claimBatch({now:new Date(Date.parse(deliveryNow)+6000).toISOString(),limit:1,leaseSeconds:5});
     assert.equal(recoveredLease[0].id,crashId,"expired worker lease must make an unacknowledged message claimable");
     assert.equal(recoveredLease[0].attempts,2);
-    await outbox.markPublished({id:crashId,publishedAt:new Date(Date.parse(deliveryNow)+6000).toISOString()});
+    assert.notEqual(firstLease[0].leaseToken,recoveredLease[0].leaseToken,
+      "every reclaim must rotate the fencing token");
+    const staleAcknowledgement=await outbox.markPublished({
+      id:crashId,leaseToken:firstLease[0].leaseToken,
+      publishedAt:new Date(Date.parse(deliveryNow)+6000).toISOString(),
+    });
+    assert.equal(staleAcknowledgement,false,"a stale worker cannot acknowledge a reclaimed message");
+    const currentAcknowledgement=await outbox.markPublished({
+      id:crashId,leaseToken:recoveredLease[0].leaseToken,
+      publishedAt:new Date(Date.parse(deliveryNow)+6000).toISOString(),
+    });
+    assert.equal(currentAcknowledgement,true,"only the current lease owner can acknowledge the message");
 
     const rollbackId=randomUUID();
     await assert.rejects(execution.transaction(async tx=>{

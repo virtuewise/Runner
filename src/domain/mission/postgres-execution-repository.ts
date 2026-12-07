@@ -3,10 +3,10 @@ import type { CustodyChallenge, CustodyEvidenceRecord, CustodyEvidenceType } fro
 import type { ExecutionRepository, ExecutionTransaction } from "./execution-persistence.ts";
 import type { DispatchRepository } from "./dispatch.ts";
 import type { CustodyRepository } from "./custody.ts";
-import type { OutboxMessage, OutboxStore } from "./outbox-worker.ts";
+import type { OutboxStore } from "./outbox-worker.ts";
 
 interface QueryResult<Row> { readonly rows: readonly Row[]; readonly rowCount: number | null; }
-interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: any[]): Promise<QueryResult<Row>>; }
+interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>; }
 interface PgClient extends PgQueryable { release(): void; }
 export interface ExecutionPgPool extends PgQueryable { connect(): Promise<PgClient>; }
 interface LegRow {
@@ -393,36 +393,44 @@ export function createPostgresOutboxStore(pool:ExecutionPgPool):OutboxStore{
       const client=await pool.connect();
       try{
         await client.query("begin");
-        const q=await client.query<{id:string;aggregate_id:string;event_type:string;payload:Record<string,unknown>;attempts:number}>(
+        const q=await client.query<{id:string;aggregate_id:string;event_type:string;payload:Record<string,unknown>;attempts:number;lease_token:string}>(
           `with claimed as (
             select id from public.transactional_outbox
             where published_at is null and dead_lettered_at is null and available_at<=$1
               and (lease_until is null or lease_until<=$1)
             order by available_at,created_at limit $2 for update skip locked
           ) update public.transactional_outbox o
-            set lease_until=$1::timestamptz+($3::text||' seconds')::interval,attempts=o.attempts+1
+            set lease_until=$1::timestamptz+($3::text||' seconds')::interval,lease_token=gen_random_uuid(),attempts=o.attempts+1
             from claimed where o.id=claimed.id
-            returning o.id,o.aggregate_id,o.event_type,o.payload,o.attempts`,
+            returning o.id,o.aggregate_id,o.event_type,o.payload,o.attempts,o.lease_token`,
           [input.now,input.limit,input.leaseSeconds]);
         await client.query("commit");
         return q.rows.map(row=>({id:row.id,aggregateId:row.aggregate_id,eventType:row.event_type,
-          payload:row.payload,attempts:Number(row.attempts)}));
+          payload:row.payload,attempts:Number(row.attempts),leaseToken:row.lease_token}));
       }catch(error){
         try{await client.query("rollback");}catch{/* preserve original error */}
         throw error;
       }finally{client.release();}
     },
     async markPublished(input){
-      await pool.query(`update public.transactional_outbox set published_at=$2,lease_until=null
-        where id=$1 and published_at is null`,[input.id,input.publishedAt]);
+      const q=await pool.query(`update public.transactional_outbox set published_at=$3,lease_until=null,lease_token=null
+        where id=$1 and lease_token=$2::uuid and published_at is null and dead_lettered_at is null returning id`,
+        [input.id,input.leaseToken,input.publishedAt]);
+      return q.rows.length === 1;
     },
     async scheduleRetry(input){
-      await pool.query(`update public.transactional_outbox set available_at=$2,last_error_code=$3,lease_until=null
-        where id=$1 and published_at is null and dead_lettered_at is null`,[input.id,input.availableAt,input.errorCode]);
+      const q=await pool.query(`update public.transactional_outbox set available_at=$3,last_error_code=$4,
+        lease_until=null,lease_token=null
+        where id=$1 and lease_token=$2::uuid and published_at is null and dead_lettered_at is null returning id`,
+        [input.id,input.leaseToken,input.availableAt,input.errorCode]);
+      return q.rows.length === 1;
     },
     async moveToDeadLetter(input){
-      await pool.query(`update public.transactional_outbox set dead_lettered_at=$2,last_error_code=$3,lease_until=null
-        where id=$1 and published_at is null`,[input.id,input.failedAt,input.errorCode]);
+      const q=await pool.query(`update public.transactional_outbox set dead_lettered_at=$3,last_error_code=$4,
+        lease_until=null,lease_token=null
+        where id=$1 and lease_token=$2::uuid and published_at is null and dead_lettered_at is null returning id`,
+        [input.id,input.leaseToken,input.failedAt,input.errorCode]);
+      return q.rows.length === 1;
     },
   };
 }
