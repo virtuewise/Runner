@@ -11,7 +11,6 @@ function response(label) {
     status: 200, headers: { "content-type": "application/json" },
   });
 }
-
 function handlers() {
   const calls = [];
   const make = label => async (...args) => {
@@ -39,10 +38,7 @@ function handlers() {
         deadLetters: make("outboxDeadLetters"),
         replay: make("outboxReplay"),
       },
-      custody: {
-        issue: make("custodyIssue"),
-        confirm: make("custodyConfirm"),
-      },
+      custody: { issue: make("custodyIssue"), confirm: make("custodyConfirm") },
     },
   };
 }
@@ -50,20 +46,15 @@ function handlers() {
 test("HTTP router dispatches mission API resources and commands", async () => {
   const h = handlers();
   const router = createRunnerApiRouter(h.deps);
-  for (const path of [
-    "/health",
-    "/v1/missions",
-    `/v1/missions/${missionId}`,
-    `/v1/missions/${missionId}/quote`,
-    `/v1/missions/${missionId}/publish`,
-  ]) {
+  for (const path of ["/health", "/v1/missions", `/v1/missions/${missionId}`,
+    `/v1/missions/${missionId}/quote`, `/v1/missions/${missionId}/publish`]) {
     await router(new Request(`https://api.runner.test${path}`));
   }
   assert.equal(h.calls.length, 5);
   assert.ok(h.calls.every(call => call.label === "missionApi"));
 });
 
-test("HTTP router dispatches Runner, dispatch and incident operations", async () => {
+test("HTTP router dispatches Runner, dispatch, incident and outbox operations", async () => {
   const h = handlers();
   const router = createRunnerApiRouter(h.deps);
   const paths = [
@@ -72,7 +63,7 @@ test("HTTP router dispatches Runner, dispatch and incident operations", async ()
     ["/v1/runner/availability", "runnerAvailability"],
     ["/v1/runner/offers", "runnerOffers"],
     ["/v1/runner/offers/respond", "respondToOffer"],
-    ["/v1/operations/outbox/dead-letters", "outboxDeadLetters"],\n    ["/v1/operations/outbox/dead-letters", "outboxDeadLetters"],
+    ["/v1/operations/outbox/dead-letters", "outboxDeadLetters"],
     ["/v1/operations/dispatch-queue", "dispatcherQueue"],
     ["/v1/operations/incidents", "incidentQueue"],
     ["/v1/incidents", "reportIncident"],
@@ -81,22 +72,19 @@ test("HTTP router dispatches Runner, dispatch and incident operations", async ()
   assert.deepEqual(h.calls.map(call => call.label), paths.map(([, label]) => label));
 });
 
-test("HTTP router extracts and passes mission, incident and custody identifiers", async () => {
+test("HTTP router extracts mission, incident, custody and outbox identifiers", async () => {
   const h = handlers();
   const router = createRunnerApiRouter(h.deps);
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/tracking`));
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/safety-hold`, { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/incidents/${incidentId}/transition`, { method: "POST" }));
-  await router(new Request(`https://api.runner.test/v1/operations/outbox/dead-letters/${missionId}/replay`, { method: "POST" }));\n  await router(new Request(`https://api.runner.test/v1/operations/outbox/dead-letters/${missionId}/replay`, { method: "POST" }));
+  await router(new Request(`https://api.runner.test/v1/operations/outbox/dead-letters/${missionId}/replay`, { method: "POST" }));
   await router(new Request("https://api.runner.test/v1/custody/challenges", { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/custody/challenges/${challengeId}/confirm`, { method: "POST" }));
   assert.deepEqual(h.calls.map(call => [call.label, call.args[1]]), [
-    ["missionTracking", missionId],
-    ["placeSafetyHold", missionId],
-    ["transitionIncident", incidentId],
-    ["outboxReplay", missionId],\n    ["outboxReplay", missionId],
-    ["custodyIssue", undefined],
-    ["custodyConfirm", challengeId],
+    ["missionTracking", missionId], ["placeSafetyHold", missionId],
+    ["transitionIncident", incidentId], ["outboxReplay", missionId],
+    ["custodyIssue", undefined], ["custodyConfirm", challengeId],
   ]);
 });
 
