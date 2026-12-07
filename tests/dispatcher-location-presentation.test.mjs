@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
+import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 
 const now = Date.parse("2026-12-07T12:00:30.000Z");
 const location = {
@@ -37,7 +37,6 @@ test("clamps future capture timestamps to zero age and formats longer ages", () 
 
 
 test("creates an OpenStreetMap deep link only for a fresh validated consented fix", async () => {
-  const { dispatcherOpenStreetMapUrl } = await import("../src/domain/mission/dispatcher-location-presentation.ts");
   assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: location }),
     "https://www.openstreetmap.org/?mlat=-26.204100&mlon=28.047300#map=17/-26.204100/28.047300");
   for (const runnerLocationStatus of ["stale", "not_shared", "unavailable"]) {
