@@ -12,6 +12,7 @@ import {
 import { createPostgresIncidentRepository } from "../domain/mission/postgres-incident-repository.ts";
 import { createPostgresNetworkOperationsRepository } from "../domain/mission/postgres-network-operations.ts";
 import { createPostgresNetworkOperationsQueries } from "../domain/mission/network-operations-queries.ts";
+import { getIncidentTimeline } from "../domain/mission/incident-operations-queries.ts";
 import { createPostgresMissionRepository } from "../domain/mission/postgres-repository.ts";
 import { PostgresCustodyEvidenceQueries } from "../domain/mission/postgres-custody-evidence-queries.ts";
 import { createPostgresOutboxOperationsStore } from "../domain/mission/postgres-outbox-operations.ts";
@@ -49,6 +50,7 @@ export function createRunnerPostgresComposition(
       executionRepository,
       availabilityRepository: createPostgresNetworkOperationsRepository(pool),
       incidentRepository: createPostgresIncidentRepository(pool),
+      incidentTimeline: ({ principal, incidentId }) => getIncidentTimeline({ pool, actor: principal, incidentId }),
       queries: createPostgresNetworkOperationsQueries(pool),
     },
     custodyApi: {
