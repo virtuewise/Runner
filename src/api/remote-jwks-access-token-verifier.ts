@@ -252,7 +252,9 @@ export function createRemoteJwksAccessTokenVerifier(
 
   const getSigningKey = async (kid: string): Promise<KeyObject | null> => {
     let currentTime = now();
-    if (currentTime >= expiresAt) {
+    if (refreshPromise) {
+      await refreshPromise;
+    } else if (currentTime >= expiresAt) {
       if (currentTime - lastRefreshAt < minRefreshIntervalMs) {
         throw new Error("JWKS refresh is temporarily throttled");
       }
@@ -263,8 +265,13 @@ export function createRemoteJwksAccessTokenVerifier(
     if (cached) return cached;
 
     currentTime = now();
-    if (currentTime - lastRefreshAt < minRefreshIntervalMs) return null;
-    await refresh();
+    if (refreshPromise) {
+      await refreshPromise;
+    } else if (currentTime - lastRefreshAt < minRefreshIntervalMs) {
+      return null;
+    } else {
+      await refresh();
+    }
     return signingKeys.get(kid) ?? null;
   };
 
