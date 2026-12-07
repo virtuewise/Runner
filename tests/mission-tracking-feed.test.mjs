@@ -235,7 +235,7 @@ test("replay feed advances durable cursors, refreshes snapshots on events and dr
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(cursors, [1, 1, 3]);
-  assert.equal(reads, 2);
+  assert.equal(reads, 3, "each acknowledged replay page refreshes the mission projection");
   assert.equal(feed.state().lastEventSequence, 4);
   feed.stop();
   assert.equal(clock.pending, 0);
