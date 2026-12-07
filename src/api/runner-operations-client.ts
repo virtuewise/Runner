@@ -1,4 +1,5 @@
 import type { CustodyChallenge } from "../domain/mission/custody.ts";
+import type { IncidentStatus } from "../domain/mission/incident-management.ts";
 import type {
   DispatcherQueueItem,
   IncidentQueueItem,
@@ -115,6 +116,45 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
         `/v1/operations/incidents?limit=${boundedLimit(limit)}`,
       );
       return result.incidents;
+    },
+
+    async transitionIncident(incidentId: string, input: {
+      readonly expectedVersion: number;
+      readonly nextStatus: IncidentStatus;
+      readonly idempotencyKey: string;
+      readonly resolutionCode?: string;
+      readonly resolutionNote?: string;
+    }): Promise<{ readonly incident: IncidentQueueItem; readonly replayed: boolean }> {
+      const id = resourceId(incidentId, "incident ID");
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)
+        throw new Error("Invalid incident version");
+      if (!input.idempotencyKey || input.idempotencyKey.length > 128 ||
+          !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey))
+        throw new Error("Invalid incident idempotency key");
+      const transitions: Readonly<Record<string, readonly IncidentStatus[]>> = {
+        open: ["triaged", "investigating", "dismissed"],
+        triaged: ["investigating", "resolved", "dismissed"],
+        investigating: ["resolved", "dismissed"],
+        resolved: [],
+        dismissed: [],
+      };
+      if (!Object.values(transitions).some(statuses => statuses.includes(input.nextStatus)))
+        throw new Error("Invalid incident status");
+      const terminal = input.nextStatus === "resolved" || input.nextStatus === "dismissed";
+      const resolutionCode = input.resolutionCode?.trim();
+      const resolutionNote = input.resolutionNote?.trim();
+      if (terminal && (!resolutionCode || resolutionCode.length < 2 || resolutionCode.length > 80 ||
+          !resolutionNote || resolutionNote.length < 3 || resolutionNote.length > 1000))
+        throw new Error("Resolution code and note are required");
+      return await session.post<{ readonly incident: IncidentQueueItem; readonly replayed: boolean }>(
+        `/v1/incidents/${id}/transition`,
+        {
+          expectedVersion: input.expectedVersion,
+          nextStatus: input.nextStatus,
+          idempotencyKey: input.idempotencyKey,
+          ...(terminal ? { resolutionCode, resolutionNote } : {}),
+        },
+      );
     },
 
     async getOutboxOperations(limit = 50): Promise<{
