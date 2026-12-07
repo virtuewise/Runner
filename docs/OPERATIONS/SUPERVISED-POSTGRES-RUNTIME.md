@@ -10,11 +10,14 @@
 
 ```ts
 import { createRunnerPostgresPool } from "../../src/server/postgres-pool.ts";
-import { startRunnerPostgresProcess } from "../../src/server/runner-postgres-process.ts";
+import {
+  startRunnerPostgresProcess,
+} from "../../src/server/runner-postgres-process.ts";
 import { createTrustedAccessTokenVerifier } from "./identity-provider.ts";
 import { createNotificationPublisher } from "./notification-provider.ts";
 
-const onError = (error: unknown) => logger.error({ error }, "RUNNER process error");
+const onError = (error: unknown) =>
+  logger.error({ error }, "RUNNER process error");
 const pool = createRunnerPostgresPool({
   connectionString: process.env.DATABASE_URL!,
   onError: error => onError(error),
