@@ -51,6 +51,12 @@ test("rejects local development hosts and private network IP literals", () => {
     "https://127.0.0.1/style.json",
     "https://192.168.1.10/style.json",
     "https://10.0.0.4/style.json",
+    "https://169.254.169.254/style.json",
+    "https://2130706433/style.json",
+    "https://0x7f000001/style.json",
+    "https://0177.0.0.1/style.json",
+    "https://0x7f.0.0.1/style.json",
     "https://[::1]/style.json",
+    "https://[::ffff:127.0.0.1]/style.json",
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
