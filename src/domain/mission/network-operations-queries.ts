@@ -343,15 +343,12 @@ export class PostgresNetworkOperationsQueries {
         where l.status not in ('delivered','cancelled','failed')
       )::integer as occupied_legs
       from public.runner_profiles rp
-      join public.runner_capabilities capability on capability.runner_id=rp.runner_id
-        and capability.status='verified'
-        and (capability.valid_until is null or capability.valid_until>$1::timestamptz)
+      left join public.mission_legs l on l.assigned_runner_id=rp.runner_id
+        and l.status not in ('delivered','cancelled','failed')
       where rp.identity_status='verified' and rp.qualification_status='qualified' and rp.is_active=true
         and exists(select 1 from public.runner_availability_windows window
           where window.runner_id=rp.runner_id and window.status='available'
             and window.available_from<=$1::timestamptz and window.available_until>$1::timestamptz)
-      left join public.mission_legs l on l.assigned_runner_id=rp.runner_id
-        and l.status not in ('delivered','cancelled','failed')
       group by rp.runner_id,rp.max_active_legs
     )
     select count(*)::integer as available_verified_runners,
