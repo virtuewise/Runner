@@ -6,7 +6,6 @@
 
 [Product vision](docs/PRODUCT/VISION.md) · [Architecture & decisions](docs/adr/) · [Documentation](docs/README.md) · [Go-live gates](docs/GO-LIVE.md)
 
-
 ---
 
 > **RUNNER isn't about what you're carrying. It's about getting it there.**
@@ -182,10 +181,6 @@ Before opening a pull request:
 
 ---
 
-<div align="center">
-
 **One mission. Every handoff accountable. Every destination matters.**
 
 _RUNNER — moving the world forward, one verified mission at a time._
-
-</div>
