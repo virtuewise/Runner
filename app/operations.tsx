@@ -16,6 +16,7 @@ import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../src/domain/mission/incident-operations-queries.ts";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
+import { assessDispatcherTriage, rankDispatcherQueueForTriage } from "../src/domain/mission/dispatcher-triage.ts";
 import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 import type {
@@ -328,6 +329,7 @@ export default function OperationsScreen() {
 
   const dispatchSummary = summarizeDispatcherQueue(dispatchQueue);
   const visibleDispatchQueue = filterDispatcherQueue(dispatchQueue, dispatchFilter);
+  const rankedDispatchQueue = rankDispatcherQueueForTriage(visibleDispatchQueue);
   const dispatchSignals: readonly {
     id: DispatcherQueueFilter;
     label: string;
@@ -559,7 +561,8 @@ export default function OperationsScreen() {
                 </RunnerMotionPressable>
               ))}
             </View>
-            {visibleDispatchQueue.length ? visibleDispatchQueue.map((item, index) => {
+            {rankedDispatchQueue.length ? rankedDispatchQueue.map((item, index) => {
+              const triage = assessDispatcherTriage(item);
               const overdue = Boolean(item.serviceWindowEnd) && Date.parse(item.serviceWindowEnd!) < Date.now() && !["delivered", "cancelled", "failed"].includes(item.legStatus);
               const locationLabel = formatDispatcherLocation(item);
               const locationMapUrl = dispatcherOpenStreetMapUrl(item);
@@ -569,6 +572,10 @@ export default function OperationsScreen() {
                   <View style={s.cardTop}>
                     <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                     <Text style={[s.status, (overdue || ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus)) && s.statusAlert]}>{overdue ? "SERVICE WINDOW MISSED" : item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
+                  </View>
+                  <View style={s.triageRow}>
+                    <Text style={[s.triageBadge, triage.level === "critical" && s.triageCritical, triage.level === "urgent" && s.triageUrgent, triage.level === "attention" && s.triageAttention, triage.level === "watch" && s.triageWatch]}>{triage.label}</Text>
+                    {triage.reasons.length ? <Text style={s.triageReasons}>{triage.reasons.map(reason => reason.replaceAll("_", " ").toUpperCase()).join(" · ")}</Text> : null}
                   </View>
                   <Text style={s.cardTitle}>{item.category.replaceAll("_", " ").toUpperCase()}</Text>
                   <View style={s.route}>
@@ -880,6 +887,13 @@ const s = StyleSheet.create({
   cardEyebrow: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.3 },
   status: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   statusAlert: { color: C.red },
+  triageRow: { gap: 5, marginTop: 2 },
+  triageBadge: { alignSelf: "flex-start", color: C.green, borderWidth: 1, borderColor: C.border, paddingHorizontal: 7, paddingVertical: 4, fontSize: 7, fontWeight: "900", letterSpacing: 0.9 },
+  triageCritical: { color: C.red, borderColor: C.red },
+  triageUrgent: { color: C.red, borderColor: C.red },
+  triageAttention: { color: C.orange, borderColor: C.orange },
+  triageWatch: { color: C.muted, borderColor: C.border },
+  triageReasons: { color: C.muted, fontSize: 7, lineHeight: 12, letterSpacing: 0.45 },
   cardTitle: { color: C.text, fontSize: 18, fontWeight: "900", letterSpacing: 0.2 },
   route: { flexDirection: "row", gap: 12, minHeight: 48 },
   routeRail: { width: 10, alignItems: "center", paddingTop: 4, paddingBottom: 4 },
