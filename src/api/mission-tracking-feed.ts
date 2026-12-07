@@ -78,6 +78,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let hasMoreEvents = false;
     let eventsAdvanced = false;
+    let pendingReplayCursor: number | null = null;
     try {
       await Promise.race([
         (async () => {
@@ -93,7 +94,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
               pageCursor = event.sequence;
             }
             if (page.events.length > 0) {
-              lastEventSequence = pageCursor;
+              pendingReplayCursor = pageCursor;
               eventsAdvanced = true;
               shouldReadSnapshot = true;
             }
@@ -111,6 +112,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
             }
             options.onUpdate(snapshot);
           }
+          if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
           lastSnapshotAt = now();
         })(),
         new Promise<never>((_, reject) => {
