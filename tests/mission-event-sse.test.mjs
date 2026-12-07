@@ -59,7 +59,7 @@ test("decoder bounds individual lines and complete frames", () => {
   const frameDecoder = createMissionSseDecoder({
     onFrame: () => undefined,
     maxLineCharacters: 8,
-    maxFrameCharacters: 10,
+    maxFrameCharacters: 8,
   });
   assert.throws(() => frameDecoder.push("data: 1234\n\n"), /MISSION_SSE_FRAME_TOO_LARGE/);
 });
