@@ -17,6 +17,7 @@ import {
 } from "../api/network-operations-handlers.ts";
 import { createRunnerApiRouter } from "../api/http-router.ts";
 import type { OperationsPrincipal } from "../domain/mission/network-operations-queries.ts";
+import type { ProviderHealthReport } from "./provider-runtime.ts";
 import {
   createNodeHttpServer,
   type NodeHttpAdapterOptions,
@@ -32,6 +33,7 @@ export interface RunnerNodeRuntimeDependencies {
   readonly now?: () => string;
   readonly createId?: () => string;
   readonly readinessCheck?: () => Promise<boolean>;
+  readonly providerHealthCheck?: () => Promise<ProviderHealthReport>;
 }
 
 /**
@@ -76,6 +78,38 @@ export function createRunnerNodeServer(
   const router = createRunnerApiRouter({ missionApi, operations, custody });
   const handler = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
+    if (url.pathname === "/v1/operations/provider-health" && request.method === "GET") {
+      const principal = await authenticate(request);
+      if (!principal) return new Response(JSON.stringify({ error: "UNAUTHENTICATED" }), {
+        status: 401,
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+      if (principal.role !== "dispatcher" && principal.role !== "trust_operator") {
+        return new Response(JSON.stringify({ error: "FORBIDDEN" }), {
+          status: 403,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+      if (!dependencies.providerHealthCheck) {
+        return new Response(JSON.stringify({ error: "PROVIDER_HEALTH_NOT_CONFIGURED" }), {
+          status: 503,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+      try {
+        const report = await dependencies.providerHealthCheck();
+        return new Response(JSON.stringify(report), {
+          status: report.status === "unavailable" ? 503 : 200,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
+      } catch (error) {
+        try { httpOptions.onError?.(error); } catch { /* Logging must not affect diagnostics. */ }
+        return new Response(JSON.stringify({ error: "PROVIDER_HEALTH_CHECK_FAILED" }), {
+          status: 503,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+    }
     if (url.pathname === "/ready" && request.method === "GET") {
       let ready = false;
       try {

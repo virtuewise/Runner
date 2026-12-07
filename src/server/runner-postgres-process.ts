@@ -12,6 +12,12 @@ import {
 import { startOutboxWorker } from "./outbox-worker-runtime.ts";
 import { startRunnerProcess, type RunnerProcessHandle } from "./runner-process.ts";
 import type { NodeHttpAdapterOptions } from "./node-http-adapter.ts";
+import {
+  createProviderRegistry,
+  type ProviderHealthReport,
+  type RunnerProviderCapability,
+  type RunnerProviderDefinition,
+} from "./provider-runtime.ts";
 
 export interface RunnerPostgresProcessOptions {
   /** Ownership transfers to this process runtime; the pool is closed on shutdown or startup failure. */
@@ -30,12 +36,17 @@ export interface RunnerPostgresProcessOptions {
   readonly now?: () => string;
   readonly createId?: () => string;
   readonly onBatch?: (result: OutboxBatchResult) => void;
+  /** Provider adapters are host-owned; no network clients or credentials are created by Runner. */
+  readonly providers?: readonly RunnerProviderDefinition[];
+  readonly requiredProviderCapabilities?: readonly RunnerProviderCapability[];
+  readonly providerProbeTimeoutMs?: number;
   readonly installSignalHandlers?: boolean;
 }
 
 export interface RunnerPostgresProcess extends RunnerProcessHandle {
   readonly server: Server;
   readonly composition: RunnerPostgresComposition;
+  readonly providerHealthCheck: () => Promise<ProviderHealthReport>;
 }
 
 /**
@@ -54,7 +65,14 @@ export async function startRunnerPostgresProcess(
 
   let composition: RunnerPostgresComposition;
   let server: Server;
+  let providerHealthCheck: () => Promise<ProviderHealthReport>;
   try {
+    const providerRegistry = createProviderRegistry({
+      providers: options.providers ?? [],
+      requiredCapabilities: options.requiredProviderCapabilities ?? [],
+      ...(options.providerProbeTimeoutMs === undefined ? {} : { probeTimeoutMs: options.providerProbeTimeoutMs }),
+    });
+    providerHealthCheck = () => providerRegistry.checkHealth();
     composition = createRunnerPostgresComposition(options.pool, {
       mission: options.mission,
     });
@@ -64,7 +82,14 @@ export async function startRunnerPostgresProcess(
       mission: composition.missionApi,
       operations: composition.operationsApi,
       custody: composition.custodyApi,
-      readinessCheck: createPostgresReadinessProbe(options.pool, options.onError),
+      readinessCheck: async () => {
+        const [databaseReady, providers] = await Promise.all([
+          createPostgresReadinessProbe(options.pool, options.onError)(),
+          providerHealthCheck(),
+        ]);
+        return databaseReady && providers.status !== "unavailable";
+      },
+      providerHealthCheck,
       now,
       createId,
     }, {
@@ -108,6 +133,7 @@ export async function startRunnerPostgresProcess(
   return {
     server,
     composition,
+    providerHealthCheck,
     stop: () => processHandle.stop(),
   };
 }

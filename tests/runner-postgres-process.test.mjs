@@ -93,6 +93,76 @@ test("PostgreSQL process starts HTTP before outbox polling and closes the shared
   assert.deepEqual(errors, []);
 });
 
+test("PostgreSQL process exposes provider health only to operational roles and gates readiness on required providers", async () => {
+  const pool = fakePool();
+  const runtime = await startRunnerPostgresProcess(options(pool, {
+    providers: [{
+      id: "notifications-primary",
+      capability: "notifications",
+      healthCheck: async () => "degraded",
+    }, {
+      id: "identity-primary",
+      capability: "identity",
+      healthCheck: async () => "ready",
+    }],
+    requiredProviderCapabilities: ["identity"],
+    accessTokenVerifier: {
+      async verify(token) {
+        return {
+          sub: "operator-1",
+          iss: "https://identity.runner.test",
+          aud: "runner-api",
+          exp: 3_000,
+          role: token.startsWith("dispatcher") ? "dispatcher" : "runner",
+        };
+      },
+    },
+  }));
+  const address = runtime.server.address();
+  assert.ok(address && typeof address !== "string");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  const anonymous = await fetch(`${baseUrl}/v1/operations/provider-health`);
+  assert.equal(anonymous.status, 401);
+  const runner = await fetch(`${baseUrl}/v1/operations/provider-health`, {
+    headers: { authorization: "Bearer runner-test-token-12345678901234567890" },
+  });
+  assert.equal(runner.status, 403);
+  const dispatcher = await fetch(`${baseUrl}/v1/operations/provider-health`, {
+    headers: { authorization: "Bearer dispatcher-test-token-1234567890" },
+  });
+  assert.equal(dispatcher.status, 200);
+  assert.deepEqual((await dispatcher.json()).providers.map(provider => provider.state), ["degraded", "ready"]);
+
+  const ready = await fetch(`${baseUrl}/ready`);
+  assert.equal(ready.status, 200, "optional provider degradation must not block readiness");
+
+  const health = await runtime.providerHealthCheck();
+  assert.equal(health.status, "degraded");
+  assert.equal(health.providers[0].required, false);
+  assert.equal(health.providers[1].required, true);
+
+  await runtime.stop();
+});
+
+test("PostgreSQL process marks readiness unavailable when a required provider is unavailable", async () => {
+  const pool = fakePool();
+  const runtime = await startRunnerPostgresProcess(options(pool, {
+    providers: [{
+      id: "identity-primary",
+      capability: "identity",
+      healthCheck: async () => "unavailable",
+    }],
+    requiredProviderCapabilities: ["identity"],
+  }));
+  const address = runtime.server.address();
+  assert.ok(address && typeof address !== "string");
+  const response = await fetch(`http://127.0.0.1:${address.port}/ready`);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { status: "not_ready" });
+  await runtime.stop();
+});
+
 test("PostgreSQL process releases HTTP and pool when outbox worker startup fails", async () => {
   const pool = fakePool();
   await assert.rejects(
