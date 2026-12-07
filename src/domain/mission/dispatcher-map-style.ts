@@ -8,6 +8,16 @@ function isIpLiteral(hostname: string): boolean {
   return hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
 }
 
+function isValidDnsHostname(hostname: string): boolean {
+  if (hostname.length > 253 || !hostname.includes(".")) return false;
+  const labels = hostname.split(".");
+  return labels.length >= 2 && labels.every((label) =>
+    label.length >= 1 &&
+    label.length <= 63 &&
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
+  );
+}
+
 function isBlockedTileHost(hostname: string): boolean {
   return BLOCKED_HOSTS.has(hostname) ||
     hostname.endsWith(".tile.openstreetmap.org");
@@ -36,9 +46,8 @@ export function resolveDispatcherMapStyleUrl(value: unknown): string | null {
   const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
   if (
     parsed.protocol !== "https:" ||
-    !hostname ||
+    !isValidDnsHostname(hostname) ||
     isIpLiteral(hostname) ||
-    !hostname.includes(".") ||
     parsed.username !== "" ||
     parsed.password !== "" ||
     parsed.search !== "" ||
