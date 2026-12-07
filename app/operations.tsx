@@ -596,7 +596,7 @@ function IncidentCard(props: {
           )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
         </View>
       ) : null}
-      {!safetyHoldPlaced ? (
+      {incident.missionStatus !== "safety_hold" && !safetyHoldPlaced ? (
         <View style={s.resolutionPanel}>
           <Text style={s.controlTitle}>MISSION-LEVEL SAFETY CONTROL</Text>
           <Text style={s.body}>Pause this mission immediately while the safety concern is reviewed. This action is audited and cannot be automatically reversed when the incident is resolved.</Text>
@@ -617,7 +617,8 @@ function IncidentCard(props: {
             </Pressable>
           </View>
         </View>
-      ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD PLACED · TRUST REVIEW REQUIRED FOR ANY RELEASE</Text>}
+      ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD ACTIVE · INCIDENT RESOLUTION DOES NOT RELEASE IT</Text>}
+      {incident.missionStatus === "safety_hold" && !safetyHoldReleased ? (
       {!safetyHoldReleased ? (
         <View style={s.resolutionPanel}>
           <Text style={s.controlTitle}>SAFETY-HOLD RECOVERY</Text>
@@ -639,7 +640,7 @@ function IncidentCard(props: {
             </Pressable>
           </View>
         </View>
-      ) : <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text>}
+      ) : incident.missionStatus === "safety_hold" ? <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text> : null}
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>
