@@ -159,3 +159,42 @@ test("Node runtime exposes non-sensitive readiness status", async () => {
     assert.deepEqual(await unavailable.json(), { status: "not_ready" });
   });
 });
+
+
+test("Node runtime protects outbox inspection with dispatcher and trust-operator authorization", async () => {
+  const dependencies = runtimeDependencies({
+    accessTokenVerifier: {
+      async verify(token) {
+        return {
+          sub: "operator-1",
+          iss: "https://identity.runner.test",
+          aud: "runner-api",
+          exp: 3_000,
+          role: token.startsWith("dispatcher") ? "dispatcher" : "runner",
+        };
+      },
+    },
+    outboxOperations: {
+      async listDeadLetters() { return []; },
+      async getMetrics() { return { pending: 3, leased: 1, deadLettered: 0, published: 8,
+        oldestPendingAgeSeconds: 12, averageDeliveryLatencySeconds: 1.5 }; },
+      async replayDeadLetter() { return "not_found"; },
+    },
+  });
+  await withServer(dependencies, async baseUrl => {
+    const anonymous = await fetch(`${baseUrl}/v1/operations/outbox/dead-letters`);
+    assert.equal(anonymous.status, 401);
+    const runner = await fetch(`${baseUrl}/v1/operations/outbox/dead-letters`, {
+      headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+    });
+    assert.equal(runner.status, 403);
+    const dispatcher = await fetch(`${baseUrl}/v1/operations/outbox/dead-letters`, {
+      headers: { authorization: "Bearer dispatcher-test-token-1234567890" },
+    });
+    assert.equal(dispatcher.status, 200);
+    assert.deepEqual((await dispatcher.json()).metrics, {
+      pending: 3, leased: 1, deadLettered: 0, published: 8,
+      oldestPendingAgeSeconds: 12, averageDeliveryLatencySeconds: 1.5,
+    });
+  });
+});
