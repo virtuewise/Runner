@@ -26,7 +26,9 @@ production endpoint is deployed.
   stream pull so downstream backpressure limits further database reads.
 - Empty event pages are polled at a bounded one-second cadence by default;
   comment heartbeats are emitted every 15 seconds.
-- Connections close after five minutes with a reconnect event. Clients must
+- The process enforces a ceiling of 100 concurrent streams and returns HTTP 503
+  with a five-second retry hint when full. Connections close after five minutes
+  with a reconnect event. Clients must
   reconnect using the last fully processed event ID; the durable replay log
   remains the recovery source of truth.
 - Request cancellation stops the stream. No background worker, broker, paid
