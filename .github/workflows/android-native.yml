@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  native-debug-build:
-    name: Prebuild and compile Android native app
+  native-preview-build:
+    name: Prebuild and package Android preview app
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -43,15 +43,17 @@ jobs:
         run: npm run doctor
       - name: Generate a clean Android native project
         run: npx expo prebuild --platform android --no-install --clean
-      - name: Compile Android debug application
+      # Debuggable Android variants expect Metro to serve JavaScript. Build the
+      # release variant for a standalone preview APK with the JS bundle embedded.
+      - name: Compile standalone Android preview
         working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
-      - name: Verify debug APK exists
-        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish installable debug APK artifact
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify standalone preview APK exists
+        run: test -s android/app/build/outputs/apk/release/app-release.apk
+      - name: Publish standalone Android preview artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: runner-android-debug-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: runner-android-preview-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 3
