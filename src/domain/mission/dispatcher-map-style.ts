@@ -4,6 +4,10 @@ const BLOCKED_HOSTS = new Set([
   "tile.openstreetmap.org",
 ]);
 
+function isIpLiteral(hostname: string): boolean {
+  return hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
 /**
  * Validate a deployment-supplied public map style URL.
  *
@@ -24,17 +28,27 @@ export function resolveDispatcherMapStyleUrl(value: unknown): string | null {
     return null;
   }
 
-  if (parsed.protocol !== "https:" ||
-      !parsed.hostname ||
-      parsed.username !== "" ||
-      parsed.password !== "" ||
-      parsed.search !== "" ||
-      parsed.hash !== "" ||
-      parsed.port !== "" ||
-      parsed.hostname === "localhost" ||
-      parsed.hostname.endsWith(".localhost") ||
-      parsed.hostname.endsWith(".local") ||
-      BLOCKED_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    parsed.protocol !== "https:" ||
+    !hostname ||
+    isIpLiteral(hostname) ||
+    !hostname.includes(".") ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    parsed.port !== "" ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    hostname.endsWith(".lan") ||
+    hostname.endsWith(".home.arpa") ||
+    BLOCKED_HOSTS.has(hostname)
+  ) {
+    return null;
+  }
 
   return parsed.toString();
 }
