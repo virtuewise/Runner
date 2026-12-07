@@ -97,8 +97,9 @@ export interface DispatcherQueueItem {
 }
 interface QueryResult<Row> { readonly rows: readonly Row[]; }
 interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>; }
-export interface NetworkOperationsReadPool extends PgQueryable {}
+export type NetworkOperationsReadPool = PgQueryable;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Driver rows are narrowed by the read-model mapping boundary.
 type RawRow = Record<string, any>;
 const asIso = (value: Date | string | null): string | null =>
   value === null ? null : value instanceof Date ? value.toISOString() : new Date(value).toISOString();
