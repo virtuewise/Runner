@@ -169,7 +169,7 @@ test("API session sends a validated Last-Event-ID for SSE reconnection", async (
     () => session.openEventStream(
       "/v1/missions/mission-1/events/stream",
       new AbortController().signal,
-      "42\\r\\nAuthorization: forged",
+      "42\r\nAuthorization: forged",
     ),
     /Invalid Last-Event-ID header/,
   );
