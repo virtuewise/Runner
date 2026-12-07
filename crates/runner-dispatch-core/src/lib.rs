@@ -293,3 +293,51 @@ mod tests {
         assert_eq!(result[0].runner_id, "runner-a");
     }
 }
+
+#[cfg(test)]
+mod shared_contract_tests {
+    use super::*;
+
+    #[test]
+    fn matches_the_shared_typescript_parity_fixture() {
+        let fixture = include_str!("../../../fixtures/dispatch-ranking.tsv");
+        let mut request = None;
+        let mut candidates = Vec::new();
+        let mut expected = Vec::new();
+
+        for line in fixture
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        {
+            let fields: Vec<&str> = line.split('|').collect();
+            match fields[0] {
+                "request" => {
+                    request = Some(RankingRequest {
+                        service_window_end_unix_seconds: fields[1].parse().unwrap(),
+                        max_distance_meters: fields[2].parse().unwrap(),
+                        max_candidates: fields[3].parse().unwrap(),
+                    });
+                }
+                "candidate" => candidates.push(Candidate {
+                    runner_id: fields[1].to_owned(),
+                    estimated_distance_meters: fields[2].parse().unwrap(),
+                    active_leg_count: fields[3].parse().unwrap(),
+                    capacity: fields[4].parse().unwrap(),
+                    reliability_basis_points: fields[5].parse().unwrap(),
+                    available_until_unix_seconds: fields[6].parse().unwrap(),
+                }),
+                "expected" => expected.push(RankedCandidate {
+                    runner_id: fields[1].to_owned(),
+                    score: fields[2].parse().unwrap(),
+                    estimated_distance_meters: fields[3].parse().unwrap(),
+                }),
+                _ => panic!("unknown fixture row"),
+            }
+        }
+
+        assert_eq!(
+            rank_candidates(request.expect("request row"), &candidates).unwrap(),
+            expected
+        );
+    }
+}

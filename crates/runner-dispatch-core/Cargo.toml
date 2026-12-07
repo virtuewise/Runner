@@ -8,3 +8,7 @@ description = "Deterministic, dependency-free candidate ranking primitives for R
 
 [lib]
 path = "src/lib.rs"
+
+[[bench]]
+name = "ranking"
+harness = false

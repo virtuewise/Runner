@@ -1,0 +1,12 @@
+# Shared Rust/TypeScript dispatch ranking contract fixture
+request|1000|10000|3
+candidate|runner-b|8000|2|3|9000|5000
+candidate|runner-a|1000|0|3|10000|5000
+candidate|runner-c|2500|1|4|8000|2000
+candidate|runner-d|10000|0|2|10000|4600
+candidate|too-far|10001|0|2|10000|5000
+candidate|full|100|2|2|10000|5000
+candidate|unavailable|100|0|2|10000|999
+expected|runner-a|450|1000
+expected|runner-c|3133|2500
+expected|runner-d|4500|10000
