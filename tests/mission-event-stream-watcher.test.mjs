@@ -20,7 +20,7 @@ test("stream frames wake replay from the acknowledged cursor without acknowledgi
   const opens = [];
   const received = [];
   const errors = [];
-  const chunks = async function* () {
+  const chunks = async function* (signal) {
     yield 'id: 8\nevent: mission\ndata: {"sequence":8}\n\n';
     await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
   };
@@ -28,7 +28,7 @@ test("stream frames wake replay from the acknowledged cursor without acknowledgi
     acknowledgedSequence: () => acknowledged,
     open: async (cursor, signal) => {
       opens.push(cursor);
-      return { chunks: chunks() };
+      return { chunks: chunks(signal) };
     },
     onEvent: sequence => {
       received.push(sequence);
@@ -49,10 +49,10 @@ test("stream watcher rejects mismatched event IDs and payload sequences", async 
   const errors = [];
   watcher = createMissionEventStreamWatcher({
     acknowledgedSequence: () => 2,
-    open: async () => ({
+    open: async (_cursor, signal) => ({
       chunks: (async function* () {
         yield 'id: 4\nevent: mission\ndata: {"sequence":3}\n\n';
-        await new Promise(() => undefined);
+        await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
       })(),
     }),
     onEvent: () => assert.fail("invalid event must not wake replay"),
