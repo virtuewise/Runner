@@ -30,14 +30,13 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
 
   let buffer = "";
   let eventName = "";
-  let eventId: string | null = null;
+  let lastEventId: string | null = null;
   let dataLines: string[] = [];
   let frameCharacters = 0;
   let closed = false;
 
   function resetFrame(): void {
     eventName = "";
-    eventId = null;
     dataLines = [];
     frameCharacters = 0;
   }
@@ -45,7 +44,7 @@ export function createMissionSseDecoder(options: MissionSseDecoderOptions) {
   function dispatch(): void {
     if (dataLines.length > 0) {
       options.onFrame({
-        id: eventId,
+        id: lastEventId,
         event: eventName || "message",
         data: dataLines.join("\n"),
       });
