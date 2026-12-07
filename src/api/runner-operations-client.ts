@@ -55,6 +55,23 @@ function resourceId(value: string, name: string): string {
   return encodeURIComponent(validatedId(value, name));
 }
 
+function locationSharingResponse(value: unknown): RunnerLocationSharing {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      (value as Record<string, unknown>).purpose !== "active_mission" ||
+      typeof (value as Record<string, unknown>).enabled !== "boolean")
+    throw new Error("Invalid Runner location-sharing response");
+  return value as RunnerLocationSharing;
+}
+
+function locationSubmissionResponse(value: unknown): {
+  readonly status: "recorded" | "stale" | "sharing_disabled";
+} {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      !["recorded", "stale", "sharing_disabled"].includes(String((value as Record<string, unknown>).status)))
+    throw new Error("Invalid Runner location-submission response");
+  return value as { readonly status: "recorded" | "stale" | "sharing_disabled" };
+}
+
 function boundedLimit(limit: number): number {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 250)
     throw new Error("Limit must be an integer between 1 and 250");
@@ -89,7 +106,7 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
           (location.headingDegrees !== undefined && (!Number.isFinite(location.headingDegrees) || location.headingDegrees < 0 || location.headingDegrees >= 360)) ||
           (location.speedMetresPerSecond !== undefined && (!Number.isFinite(location.speedMetresPerSecond) || location.speedMetresPerSecond < 0 || location.speedMetresPerSecond > 100)))
         throw new Error("Invalid Runner location snapshot");
-      return await session.post<{ readonly status: "recorded" | "stale" | "sharing_disabled" }>("/v1/runner/location", location);
+      return locationSubmissionResponse(await session.post<unknown>("/v1/runner/location", location));
     },
 
     async getAvailability(): Promise<readonly RunnerAvailabilityView[]> {
@@ -102,15 +119,20 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
           !Number.isFinite(Date.parse(window.availableUntil)) ||
           Date.parse(window.availableUntil) <= Date.parse(window.availableFrom))
         throw new Error("Availability must have a valid, increasing time window");
-      await session.post("/v1/runner/availability", window);
+      const result = await session.post<unknown>("/v1/runner/availability", window);
+      if (!result || typeof result !== "object" || (result as Record<string, unknown>).updated !== true)
+        throw new Error("Invalid Runner availability acknowledgement");
     },
 
-    getLocationSharing(): Promise<RunnerLocationSharing> {
-      return session.get<RunnerLocationSharing>("/v1/runner/location-sharing");
+    async getLocationSharing(): Promise<RunnerLocationSharing> {
+      return locationSharingResponse(await session.get<unknown>("/v1/runner/location-sharing"));
     },
 
-    setLocationSharing(enabled: boolean): Promise<RunnerLocationSharing> {
-      return session.post<RunnerLocationSharing>("/v1/runner/location-sharing", { enabled });
+    async setLocationSharing(enabled: boolean): Promise<RunnerLocationSharing> {
+      const result = locationSharingResponse(await session.post<unknown>("/v1/runner/location-sharing", { enabled }));
+      if (result.enabled !== enabled)
+        throw new Error("Runner location-sharing acknowledgement did not match the requested state");
+      return result;
     },
 
     async getDispatcherQueue(limit = 100): Promise<readonly DispatcherQueueItem[]> {

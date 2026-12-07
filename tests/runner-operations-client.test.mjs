@@ -24,6 +24,7 @@ function mockSession() {
       if (path === "/v1/runner/location-sharing")
         return { purpose: "active_mission", enabled: body.enabled };
       if (path === "/v1/runner/location") return { status: "recorded" };
+      if (path === "/v1/runner/availability") return { updated: true };
       if (path === "/v1/custody/challenges")
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
@@ -300,4 +301,43 @@ test("Runner operations client fails closed when session has no stream capabilit
     () => client.openMissionEventStream("mission-1", new AbortController().signal),
     /does not support event streaming/,
   );
+});
+
+test("Runner operations client fails closed on malformed location and availability acknowledgements", async () => {
+  const locationSession = {
+    async get() { return {}; },
+    async post(path) {
+      if (path === "/v1/runner/location") return { status: "accepted-ish" };
+      return { updated: false };
+    },
+  };
+  const client = createRunnerOperationsClient(locationSession);
+  const location = {
+    latitude: -26.2041,
+    longitude: 28.0473,
+    accuracyMetres: 12,
+    capturedAt: "2026-11-26T12:00:00.000Z",
+    sequence: 8,
+  };
+  await assert.rejects(() => client.submitLocation(location), /Invalid Runner location-submission response/);
+  await assert.rejects(() => client.setAvailability({
+    availableFrom: "2026-11-27T08:00:00.000Z",
+    availableUntil: "2026-11-27T17:00:00.000Z",
+    status: "available",
+  }), /Invalid Runner availability acknowledgement/);
+});
+
+test("Runner location-sharing responses must be valid and confirm the requested state", async () => {
+  const malformed = createRunnerOperationsClient({
+    async get() { return { purpose: "all_the_time", enabled: true }; },
+    async post() { return { purpose: "active_mission", enabled: false }; },
+  });
+  await assert.rejects(() => malformed.getLocationSharing(), /Invalid Runner location-sharing response/);
+  await assert.rejects(() => malformed.setLocationSharing(true), /did not match the requested state/);
+  const valid = createRunnerOperationsClient({
+    async get() { return { purpose: "active_mission", enabled: true }; },
+    async post() { return { purpose: "active_mission", enabled: true }; },
+  });
+  assert.deepEqual(await valid.getLocationSharing(), { purpose: "active_mission", enabled: true });
+  assert.deepEqual(await valid.setLocationSharing(true), { purpose: "active_mission", enabled: true });
 });
