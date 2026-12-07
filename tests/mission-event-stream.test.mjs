@@ -74,3 +74,20 @@ test("mission event stream closes promptly when its request is aborted", async (
   assert.equal(result.done, true);
   assert.equal(reads, 1);
 });
+
+
+test("mission event stream enforces a process-local connection ceiling", async () => {
+  const streams = Array.from({ length: 100 }, () => createMissionEventStream({
+    afterSequence: 0,
+    signal: new AbortController().signal,
+    readPage: async () => ({ events: [], hasMore: false, nextCursor: null }),
+  }));
+  const rejected = createMissionEventStream({
+    afterSequence: 0,
+    signal: new AbortController().signal,
+    readPage: async () => ({ events: [], hasMore: false, nextCursor: null }),
+  });
+  assert.equal(rejected.status, 503);
+  assert.equal(rejected.headers.get("retry-after"), "5");
+  for (const stream of streams) await stream.body.cancel();
+});
