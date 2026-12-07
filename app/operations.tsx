@@ -83,6 +83,7 @@ export default function OperationsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
   const [pendingIncidentId, setPendingIncidentId] = useState<string | null>(null);
+  const [pendingSafetyMissionId, setPendingSafetyMissionId] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const refreshInFlight = useRef(false);
 
@@ -228,6 +229,26 @@ export default function OperationsScreen() {
       }
     } finally {
       setPendingIncidentId(null);
+    }
+  };
+
+  const placeSafetyHold = async (missionId: string, reason: string): Promise<boolean> => {
+    const client = getRunnerOperationsClient();
+    if (!client) return false;
+    setPendingSafetyMissionId(missionId);
+    setError(null);
+    try {
+      await client.placeMissionSafetyHold(missionId, {
+        reason,
+        idempotencyKey: `safety-hold:${missionId}:${Date.now()}`,
+      });
+      await refresh();
+      return true;
+    } catch (cause) {
+      setError(errorLabel(cause));
+      return false;
+    } finally {
+      setPendingSafetyMissionId(null);
     }
   };
 
@@ -467,6 +488,8 @@ export default function OperationsScreen() {
               busy={pendingIncidentId === incident.incidentId}
               onTransition={transitionIncident}
               onLoadTimeline={loadIncidentTimeline}
+              safetyHoldBusy={pendingSafetyMissionId === incident.missionId}
+              onPlaceSafetyHold={placeSafetyHold}
             />
           )) : <Empty title="NO OPEN INCIDENTS" body="No open, triaged or investigating incidents are currently visible to this trust-operator account." />
         )}
@@ -486,6 +509,8 @@ function IncidentCard(props: {
   incident: IncidentQueueItem;
   busy: boolean;
   onLoadTimeline: (incidentId: string) => Promise<readonly IncidentTimelineEntry[]>;
+  safetyHoldBusy: boolean;
+  onPlaceSafetyHold: (missionId: string, reason: string) => Promise<boolean>;
   onTransition: (
     incident: IncidentQueueItem,
     nextStatus: IncidentStatus,
@@ -498,6 +523,8 @@ function IncidentCard(props: {
   const [timeline, setTimeline] = useState<readonly IncidentTimelineEntry[] | null>(null);
   const [timelineBusy, setTimelineBusy] = useState(false);
   const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [safetyHoldReason, setSafetyHoldReason] = useState("");
+  const [safetyHoldPlaced, setSafetyHoldPlaced] = useState(false);
   const incident = props.incident;
   const canResolve = incident.status === "investigating";
   const terminalReady = resolutionCode.trim().length >= 2 && resolutionNote.trim().length >= 3;
@@ -540,6 +567,28 @@ function IncidentCard(props: {
           )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
         </View>
       ) : null}
+      {!safetyHoldPlaced ? (
+        <View style={s.resolutionPanel}>
+          <Text style={s.controlTitle}>MISSION-LEVEL SAFETY CONTROL</Text>
+          <Text style={s.body}>Pause this mission immediately while the safety concern is reviewed. This action is audited and cannot be automatically reversed when the incident is resolved.</Text>
+          <TextInput
+            accessibilityLabel="Mission safety hold reason"
+            value={safetyHoldReason}
+            onChangeText={setSafetyHoldReason}
+            placeholder="Document why this mission must be paused"
+            placeholderTextColor={C.muted}
+            maxLength={500}
+            multiline
+            textAlignVertical="top"
+            style={[s.resolutionInput, s.resolutionNote]}
+          />
+          <View style={s.actions}>
+            <Pressable accessibilityRole="button" disabled={props.safetyHoldBusy || safetyHoldReason.trim().length < 3} onPress={() => void props.onPlaceSafetyHold(incident.missionId, safetyHoldReason).then(placed => { if (placed) setSafetyHoldPlaced(true); })} style={[s.secondaryButton, (props.safetyHoldBusy || safetyHoldReason.trim().length < 3) && s.disabledButton]}>
+              <Text style={s.secondaryText}>{props.safetyHoldBusy ? "PLACING HOLD…" : "PLACE MISSION SAFETY HOLD"}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD PLACED · TRUST REVIEW REQUIRED FOR ANY RELEASE</Text>}
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>

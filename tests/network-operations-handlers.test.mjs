@@ -127,7 +127,7 @@ test("only trust operators can transition incidents and place safety holds",asyn
   }));
   const hold=await handlers.placeSafetyHold(new Request("https://runner.test/missions/1/safety-hold",{
     method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({missionId:"mission",reason:"safety issue",idempotencyKey:"hold-1"}),
+    body:JSON.stringify({missionId:"mission",reason:"safety issue",idempotencyKey:"safety-hold-handler-0001"}),
   }));
   assert.equal(transition.status,403);assert.equal(hold.status,403);assert.equal(calls.length,0);
 });
@@ -135,7 +135,7 @@ test("trust operator can place a mission safety hold through the authenticated b
   const {handlers,calls}=fixture({actorId:"trust-operator",role:"trust_operator"});
   const response=await handlers.placeSafetyHold(new Request("https://runner.test/missions/1/safety-hold",{
     method:"POST",headers:{"content-type":"application/json"},
-    body:JSON.stringify({missionId:"mission",reason:"Safety review required",idempotencyKey:"hold-1"}),
+    body:JSON.stringify({missionId:"mission",reason:"Safety review required",idempotencyKey:"safety-hold-handler-0001"}),
   }));
   assert.equal(response.status,200);
   assert.deepEqual(calls,[["safety-hold","trust-operator"]]);
@@ -219,4 +219,14 @@ test("incident timeline requires authentication and delegates participant author
   assert.deepEqual(allowed.calls,[["incident-timeline","trust","00000000-0000-4000-8000-000000000001"]]);
   const invalid=await allowed.handlers.incidentTimeline(new Request("https://runner.test/timeline"),"not-a-uuid");
   assert.equal(invalid.status,400);
+});
+
+
+test("safety hold rejects malformed reason and idempotency key at the HTTP boundary",async()=>{
+  const {handlers,calls}=fixture({actorId:"trust-operator",role:"trust_operator"});
+  const shortReason=await handlers.placeSafetyHold(new Request("https://runner.test/missions/1/safety-hold",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({missionId:"mission",reason:"x",idempotencyKey:"safety-hold-handler-0001"})}));
+  const shortKey=await handlers.placeSafetyHold(new Request("https://runner.test/missions/1/safety-hold",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({missionId:"mission",reason:"Safety review required",idempotencyKey:"short"})}));
+  assert.equal(shortReason.status,400);
+  assert.equal(shortKey.status,400);
+  assert.equal(calls.length,0);
 });

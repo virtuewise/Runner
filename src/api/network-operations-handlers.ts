@@ -115,7 +115,8 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       const input = body as Record<string, unknown>;
       const missionId = pathMissionId ?? input.missionId;
       if (typeof missionId!=="string" || (pathMissionId && input.missionId !== undefined && input.missionId !== pathMissionId) ||
-          typeof input.reason!=="string" || typeof input.idempotencyKey!=="string") return invalidRequest();
+          typeof input.reason!=="string" || input.reason.trim().length<3 || input.reason.length>500 ||
+          typeof input.idempotencyKey!=="string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) return invalidRequest();
       const result = await placeMissionSafetyHold({
         repository:deps.incidentRepository,missionId,actor:principal,
         reason:input.reason,idempotencyKey:input.idempotencyKey,now:deps.now(),

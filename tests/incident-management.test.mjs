@@ -56,12 +56,18 @@ test("incident resolution requires an auditable resolution code and note",async(
 });
 test("safety hold is restricted to trust operators and supports idempotent replay",async()=>{
  const f=fixture();const denied=await placeMissionSafetyHold({repository:f.repository,missionId:"m1",
-  actor:{actorId:"runner",role:"runner"},reason:"Unsafe location",idempotencyKey:"hold-1",now});
+  actor:{actorId:"runner",role:"runner"},reason:"Unsafe location",idempotencyKey:"safety-hold-test-0001",now});
  assert.deepEqual(denied,{ok:false,reason:"FORBIDDEN"});
  const placed=await placeMissionSafetyHold({repository:f.repository,missionId:"m1",
-  actor:{actorId:"trust",role:"trust_operator"},reason:"Safety incident reported",idempotencyKey:"hold-1",now});
+  actor:{actorId:"trust",role:"trust_operator"},reason:"Safety incident reported",idempotencyKey:"safety-hold-test-0001",now});
  assert.deepEqual(placed,{ok:true});f.hold="replayed";
  const replay=await placeMissionSafetyHold({repository:f.repository,missionId:"m1",
-  actor:{actorId:"trust",role:"trust_operator"},reason:"Safety incident reported",idempotencyKey:"hold-1",now});
+  actor:{actorId:"trust",role:"trust_operator"},reason:"Safety incident reported",idempotencyKey:"safety-hold-test-0001",now});
  assert.deepEqual(replay,{ok:true,replayed:true});
+});
+
+
+test("safety hold rejects malformed idempotency keys before repository access",async()=>{
+ const f=fixture();
+ await assert.rejects(()=>placeMissionSafetyHold({repository:f.repository,missionId:"m1",actor:{actorId:"trust",role:"trust_operator"},reason:"Safety review required",idempotencyKey:"short",now}),/Invalid safety hold/);
 });

@@ -397,11 +397,11 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.deepEqual(incidentEvents.rows.map(row=>row.event_type),["incident.reported","incident.triaged","incident.resolved"]);
     const safetyHold=await placeMissionSafetyHold({repository:incidents,missionId:mission,
       actor:{actorId:dispatcher,role:"trust_operator"},reason:"Active safety review required",
-      idempotencyKey:"safety-hold-001",now:stamp});
+      idempotencyKey:"safety-hold-integration-001",now:stamp});
     assert.deepEqual(safetyHold,{ok:true});
     const safetyHoldReplay=await placeMissionSafetyHold({repository:incidents,missionId:mission,
       actor:{actorId:dispatcher,role:"trust_operator"},reason:"Active safety review required",
-      idempotencyKey:"safety-hold-001",now:stamp});
+      idempotencyKey:"safety-hold-integration-001",now:stamp});
     assert.deepEqual(safetyHoldReplay,{ok:true,replayed:true});
     const heldMission=await pool.query("select status from public.missions where id=$1",[mission]);
     assert.equal(heldMission.rows[0].status,"safety_hold");
