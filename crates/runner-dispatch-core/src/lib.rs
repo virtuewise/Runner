@@ -94,7 +94,7 @@ impl std::error::Error for RankingError {}
 /// the service-window end are filtered. Malformed records fail the entire
 /// request. Results are ordered by score, then distance, then Runner ID.
 ///
-/// The score weights distance (50%), current capacity utilisation (30%),
+/// The score weights distance (45%), current capacity utilisation (25%),
 /// reliability penalty (15%), and remaining availability slack (15%). These
 /// are initial technical defaults, not a substitute for business policy review.
 /// The score is advisory and must never bypass server-side revalidation.
