@@ -409,7 +409,7 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       expectedVersion:Number(heldMission.rows[0].version),
       justification:"Trust review verified the route and confirmed the reported hazard is mitigated.",
       idempotencyKey:"safety-release-integration-001",now:stamp};
-    const staleRelease=await releaseMissionSafetyHold({...releaseInput,expectedVersion:releaseInput.expectedVersion-1,
+    const staleRelease=await releaseMissionSafetyHold({...releaseInput,expectedVersion:releaseInput.expectedVersion+1,
       idempotencyKey:"safety-release-stale-001"});
     assert.deepEqual(staleRelease,{ok:false,reason:"CONFLICT"},"stale mission versions cannot release a hold");
     const released=await releaseMissionSafetyHold(releaseInput);
