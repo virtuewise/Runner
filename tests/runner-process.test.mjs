@@ -86,7 +86,7 @@ test("process supervisor closes PostgreSQL when the HTTP port cannot be bound", 
   blocker.listen(0, "127.0.0.1");
   await once(blocker, "listening");
   const address = blocker.address();
-  assert.ok(address && typeof address !== "string);
+  assert.ok(address && typeof address !== "string");
 
   const server = createServer();
   let databaseClosed = false;
