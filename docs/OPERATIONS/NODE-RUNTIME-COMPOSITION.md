@@ -28,7 +28,7 @@ import {
 } from "./mission-policies.ts";
 
 const accessTokenVerifier = createRemoteJwksAccessTokenVerifier({
-  jwksUri: process.env.AUTH_JWKS_URI!,
+  jwksUri: process.env.AUTH_JWKS_URL!,
 });
 
 const onPostgresError = (error: Error) => {
