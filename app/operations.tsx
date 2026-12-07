@@ -25,6 +25,9 @@ import type {
   RunnerAvailabilityView,
   RunnerOfferInboxItem,
 } from "../src/domain/mission/network-operations-queries.ts";
+import { RunnerLiveSignal } from "../src/ui/components/RunnerLiveSignal.tsx";
+import { RunnerMotionPressable } from "../src/ui/components/RunnerMotionPressable.tsx";
+import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
 import {
   getRunnerOperationsClient,
   hasRunnerOperationsSession,
@@ -36,16 +39,16 @@ type Workspace = "runner" | "dispatch" | "trust";
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 const C = {
-  bg: "#090B0E",
-  surface: "#11151A",
-  raised: "#171D24",
-  border: "#252D36",
-  text: "#F4F6F8",
-  muted: "#929DA8",
-  orange: "#FF6A2A",
-  orangeSoft: "#3A2118",
-  green: "#8DD7B0",
-  red: "#FF827A",
+  bg: RunnerTheme.color.canvas,
+  surface: RunnerTheme.color.surface,
+  raised: RunnerTheme.color.surfaceRaised,
+  border: RunnerTheme.color.line,
+  text: RunnerTheme.color.text,
+  muted: RunnerTheme.color.textSecondary,
+  orange: RunnerTheme.color.signal,
+  orangeSoft: RunnerTheme.color.signalSoft,
+  green: RunnerTheme.color.live,
+  red: RunnerTheme.color.danger,
 };
 
 function placeLabel(value: Readonly<Record<string, unknown>>): string {
@@ -347,7 +350,7 @@ export default function OperationsScreen() {
             <Text style={s.logo}>RUNNER<Text style={s.orange}>.</Text></Text>
           </Pressable>
           <View style={s.sessionPill}>
-            <View style={[s.dot, sessionReady ? s.dotLive : s.dotOff]} />
+            <RunnerLiveSignal active={sessionReady} />
             <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
           </View>
         </View>
@@ -371,9 +374,9 @@ export default function OperationsScreen() {
             <Text style={s.sectionTitle}>{title}</Text>
             <Text style={s.sectionSub}>SERVER-AUTHORITATIVE · NO DEMO RECORDS</Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
+          <RunnerMotionPressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
             <Text style={s.refreshText}>↻ REFRESH</Text>
-          </Pressable>
+          </RunnerMotionPressable>
           {workspace === "trust" ? (
             <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
               <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
