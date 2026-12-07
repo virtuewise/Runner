@@ -24,6 +24,16 @@ test("rejects non-HTTPS, malformed and overlong URLs", () => {
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
 
+test("rejects malformed DNS hostnames", () => {
+  for (const value of [
+    "https://-tiles.example.com/style.json",
+    "https://tiles-.example.com/style.json",
+    "https://tiles..example.com/style.json",
+    "https://tiles_example.com/style.json",
+    `https://${"a".repeat(64)}.example.com/style.json`,
+  ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
+});
+
 test("rejects embedded credentials, query tokens and fragments", () => {
   for (const value of [
     "https://user:password@tiles.example.com/style.json",
