@@ -16,6 +16,7 @@ const message = id => ({
   eventType: "mission.created",
   payload: { missionId: "mission-1" },
   attempts: 1,
+  leaseToken: `lease-${id}`,
 });
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -39,9 +40,9 @@ test("outbox runtime serializes batches and reports batch results", async () => 
       claimed += 1;
       return [message(`message-${claimed}`)];
     },
-    async markPublished() {},
-    async scheduleRetry() {},
-    async moveToDeadLetter() {},
+    async markPublished() { return true; },
+    async scheduleRetry() { return true; },
+    async moveToDeadLetter() { return true; },
   };
   const worker = startOutboxWorker({
     store,
@@ -133,7 +134,7 @@ test("outbox runtime reports store failures and resumes polling", async () => {
 
 test("outbox runtime rejects unsafe polling and retry policies before starting", () => {
   const options = {
-    store: { async claimBatch() { return []; }, async markPublished() {}, async scheduleRetry() {}, async moveToDeadLetter() {} },
+    store: { async claimBatch() { return []; }, async markPublished() { return true; }, async scheduleRetry() { return true; }, async moveToDeadLetter() { return true; } },
     publisher: { async publish() {} },
     onError() {},
   };
