@@ -1,14 +1,11 @@
 # RUNNER
 
-<div align="center">
-
 ## The movement network for a world that never stops moving
 
 **From the first request to the final handoff, RUNNER is being built to make every movement coordinated, accountable and visible.**
 
 [Product vision](docs/PRODUCT/VISION.md) · [Architecture & decisions](docs/adr/) · [Documentation](docs/README.md) · [Go-live gates](docs/GO-LIVE.md)
 
-</div>
 
 ---
 
@@ -22,12 +19,12 @@ Our ambition is global. Our approach is disciplined: build a reliable operating 
 
 ## The idea
 
-<pre>
+```text
 REQUEST  →  QUALIFY  →  PLAN  →  ASSIGN  →  HAND OFF  →  COMPLETE
    │           │         │        │          │            │
    └───────────┴─────────┴────────┴──────────┴────────────┘
                  One accountable mission record
-</pre>
+```
 
 A requester defines the outcome. The network evaluates the mission and available capacity. Dispatch coordinates feasible work. Runners perform authorized legs. Custody evidence and mission events create an accountable record from origin to destination.
 
@@ -67,7 +64,7 @@ Potential use cases include local delivery, business-to-business transfers, sche
 
 ## Current engineering status
 
-<strong>Early-stage engineering — not approved for production operations.</strong>
+**Early-stage engineering — not approved for production operations.**
 
 The repository currently contains foundations including:
 
