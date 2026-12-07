@@ -13,7 +13,8 @@ export function formatDispatcherLocation(
       !Number.isFinite(location.accuracyMetres) || location.accuracyMetres < 0) return null;
   const capturedAt = Date.parse(location.capturedAt);
   const expiresAt = Date.parse(location.expiresAt);
-  if (!Number.isFinite(capturedAt) || !Number.isFinite(expiresAt) || expiresAt <= now) return null;
+  if (!Number.isFinite(capturedAt) || !Number.isFinite(expiresAt) ||
+      capturedAt > now || expiresAt <= now || expiresAt <= capturedAt) return null;
   const ageSeconds = Math.max(0, Math.floor((now - capturedAt) / 1000));
   const age = ageSeconds < 60 ? `${ageSeconds}s ago` :
     ageSeconds < 3600 ? `${Math.floor(ageSeconds / 60)}m ago` :
