@@ -36,5 +36,5 @@ test("PostgreSQL composition wires built-in repositories and keeps provider poli
   assert.ok(composition.custodyApi.repository);
   assert.ok(composition.custodyApi.crypto);
   assert.ok(composition.custodyEvidenceQueries);
-  assert.ok(composition.outboxStore);
+  assert.ok(composition.outboxStore);\n  assert.ok(composition.outboxOperationsStore);
 });
