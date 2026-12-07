@@ -10,7 +10,7 @@ Runner's application and authoritative mission workflows are implemented in Type
 
 Introduce a small Rust workspace, pinned to stable Rust 1.100.1 and edition 2024. The first crate is a dependency-free, deterministic dispatch candidate ranker.
 
-The Rust ranker may order a bounded list of candidate Runner records using trusted upstream estimates for route distance, capacity utilisation, reliability and availability slack. It does not calculate routes, authenticate identities, decide jurisdictional eligibility, reserve capacity, create offers, or mutate mission state.
+The Rust ranker may order a bounded list of candidate Runner records using trusted upstream estimates for route distance, capacity utilisation, reliability and availability **Slack**. It does not calculate routes, authenticate identities, decide jurisdictional eligibility, reserve capacity, create offers, or mutate mission state.
 
 TypeScript and PostgreSQL remain authoritative. Existing dispatch code must revalidate every candidate and retain transactional idempotency, event audit and outbox behavior. Rust results are advisory only.
 
