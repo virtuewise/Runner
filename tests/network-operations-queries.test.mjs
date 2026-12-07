@@ -34,7 +34,7 @@ test("mission tracking only returns consented, unexpired location snapshots", as
     count++;
     if(count===1)return {rows:[{id:"mission",status:"in_custody",version:3,created_at:"2026-11-26T12:00:00Z",
       updated_at:"2026-11-26T12:01:00Z",pickup:{},destination:{}}]};
-    if(count===2){assert.ok(sql.includes("s.expires_at>$2"));assert.match(sql,/consent.enabled=true/);return {rows:[{
+    if(count===2){assert.ok(sql.includes("s.expires_at>$2"));assert.ok(sql.includes("s.captured_at<=$2"));assert.ok(sql.includes("s.expires_at>s.captured_at"));assert.match(sql,/consent.enabled=true/);return {rows:[{
       leg_id:"leg",leg_number:1,status:"in_custody",assigned_runner_id:"runner",origin:{},destination:{},
       service_window_start:null,service_window_end:null,location_latitude:-26.2,location_longitude:28.0,
       location_accuracy_metres:10,location_captured_at:"2026-11-26T12:00:30Z",location_expires_at:"2026-11-26T12:05:00Z",
@@ -65,6 +65,9 @@ test("dispatcher queue is ordered to surface safety holds and only exposes fresh
   });
   assert.match(sql,/safety_hold/);
   assert.ok(sql.includes("s.expires_at>$1"));
+  assert.ok(sql.includes("s.captured_at<=$1"));
+  assert.ok(sql.includes("s.expires_at>s.captured_at"));
+  assert.match(sql,/s.captured_at>\$1::timestamptz/);
   assert.match(sql,/consent.enabled=true/);
   assert.equal(values[1],75);
 });
