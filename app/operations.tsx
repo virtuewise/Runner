@@ -336,35 +336,35 @@ export default function OperationsScreen() {
     urgent: boolean;
   }[] = [
     {
-      id: "overdue",
+      id: "overdue" as const,
       label: "SERVICE WINDOW BREACH",
       detail: "Review active legs whose service windows have elapsed.",
       count: dispatchSummary.overdue,
       urgent: true,
     },
     {
-      id: "priority",
+      id: "priority" as const,
       label: "TRUST-CRITICAL MISSIONS",
       detail: "Review safety holds, customs holds and disputed missions.",
       count: dispatchSummary.priority,
       urgent: true,
     },
     {
-      id: "unassigned",
+      id: "unassigned" as const,
       label: "ASSIGNMENT REQUIRED",
       detail: "Active legs do not yet have a Runner assigned.",
       count: dispatchSummary.unassigned,
       urgent: false,
     },
     {
-      id: "location_gap",
+      id: "location_gap" as const,
       label: "LOCATION VISIBILITY GAP",
       detail: "Assigned active legs have no fresh consented location fix.",
       count: dispatchSummary.locationGaps,
       urgent: false,
     },
     {
-      id: "offer_pending",
+      id: "offer_pending" as const,
       label: "OFFER AWAITING RESPONSE",
       detail: "Review active offers and their expiry windows.",
       count: dispatchSummary.offersPending,
