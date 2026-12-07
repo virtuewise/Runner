@@ -24,6 +24,13 @@ test("rejects non-HTTPS, malformed and overlong URLs", () => {
   ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
 });
 
+test("rejects explicit HTTPS ports including the normalized default port", () => {
+  for (const value of [
+    "https://tiles.example.com:443/style.json",
+    "https://tiles.example.com:8443/style.json",
+  ]) assert.equal(resolveDispatcherMapStyleUrl(value), null);
+});
+
 test("rejects malformed DNS hostnames", () => {
   for (const value of [
     "https://-tiles.example.com/style.json",
