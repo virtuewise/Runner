@@ -192,9 +192,9 @@ test("replay feed advances durable cursors, refreshes snapshots on events and dr
   let reads = 0;
   let eventReads = 0;
   const pages = [
+    { events: [], hasMore: false, nextCursor: null },
     { events: [{ sequence: 2 }, { sequence: 3 }], hasMore: true, nextCursor: 3 },
     { events: [{ sequence: 4 }], hasMore: false, nextCursor: 4 },
-    { events: [], hasMore: false, nextCursor: null },
   ];
   const feed = createMissionTrackingFeed({
     missionId: "mission-1",
@@ -234,7 +234,7 @@ test("replay feed advances durable cursors, refreshes snapshots on events and dr
 
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(cursors, [1, 3]);
+  assert.deepEqual(cursors, [1, 1, 3]);
   assert.equal(reads, 2);
   assert.equal(feed.state().lastEventSequence, 4);
   feed.stop();
