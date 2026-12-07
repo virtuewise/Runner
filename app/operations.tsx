@@ -26,6 +26,7 @@ import type {
   RunnerOfferInboxItem,
 } from "../src/domain/mission/network-operations-queries.ts";
 import { RunnerLiveSignal } from "../src/ui/components/RunnerLiveSignal.tsx";
+import { RunnerReveal } from "../src/ui/components/RunnerReveal.tsx";
 import { RunnerMotionPressable } from "../src/ui/components/RunnerMotionPressable.tsx";
 import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
 import {
@@ -436,8 +437,9 @@ export default function OperationsScreen() {
             <Text style={s.smallMeta}>FOREGROUND GPS · ENCRYPTED ON-DEVICE QUEUE · SERVER-CHECKED ACTIVE-MISSION CONSENT</Text>
             {!getRunnerLocationRuntime() ? <Text style={s.smallMeta}>NATIVE LOCATION RUNTIME NOT CONNECTED · SHARING REMAINS OFF</Text> : null}
           </View>
-          {offers.length ? offers.map(offer => (
-            <View key={offer.offerId} style={s.card}>
+          {offers.length ? offers.map((offer, index) => (
+            <RunnerReveal key={offer.offerId} delayMs={index * 45}>
+            <View style={s.card}>
               <View style={s.cardTop}>
                 <Text style={s.cardEyebrow}>MISSION OFFER · LEG {offer.legNumber}</Text>
                 <Text style={s.status}>{offer.status.toUpperCase()}</Text>
@@ -463,6 +465,7 @@ export default function OperationsScreen() {
                 </Pressable>
               </View>
             </View>
+            </RunnerReveal>
           )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />}
           </>
         ) : workspace === "dispatch" ? (
@@ -481,12 +484,13 @@ export default function OperationsScreen() {
                 </Pressable>
               ))}
             </View>
-            {visibleDispatchQueue.length ? visibleDispatchQueue.map(item => {
+            {visibleDispatchQueue.length ? visibleDispatchQueue.map((item, index) => {
               const overdue = Boolean(item.serviceWindowEnd) && Date.parse(item.serviceWindowEnd!) < Date.now() && !["delivered", "cancelled", "failed"].includes(item.legStatus);
               const locationLabel = formatDispatcherLocation(item);
               const locationMapUrl = dispatcherOpenStreetMapUrl(item);
               return (
-                <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
+                <RunnerReveal key={item.legId} delayMs={index * 35}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
                   <View style={s.cardTop}>
                     <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                     <Text style={[s.status, (overdue || ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus)) && s.statusAlert]}>{overdue ? "SERVICE WINDOW MISSED" : item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
@@ -508,11 +512,13 @@ export default function OperationsScreen() {
                   {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
                   {locationMapUrl ? <Text accessibilityRole="link" accessibilityLabel="Open fresh consented runner location in OpenStreetMap" onPress={() => { void Linking.openURL(locationMapUrl).catch(() => setError("MAP_LINK_UNAVAILABLE")); }} style={s.mapLink}>OPEN IN OPENSTREETMAP ↗</Text> : null}
                 </Pressable>
+                </RunnerReveal>
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
           </>
         ) : (
-          incidents.length ? incidents.map(incident => (
+          incidents.length ? incidents.map((incident, index) => (
+            <RunnerReveal key={incident.incidentId} delayMs={index * 35}>
             <IncidentCard
               key={incident.incidentId}
               incident={incident}
@@ -524,6 +530,7 @@ export default function OperationsScreen() {
               safetyReleaseBusy={pendingSafetyMissionId === incident.missionId}
               onReleaseSafetyHold={releaseSafetyHold}
             />
+            </RunnerReveal>
           )) : <Empty title="NO OPEN INCIDENTS OR SAFETY HOLDS" body="No active incidents or held missions currently require Trust review or recovery." />
         )}
 
