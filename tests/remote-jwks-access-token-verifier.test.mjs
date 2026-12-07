@@ -73,6 +73,32 @@ test("remote JWKS verifier validates RS256 signatures and caches trusted keys", 
   assert.equal(endpoint.calls(), 1);
 });
 
+test("remote JWKS verifier coalesces concurrent initial key-set fetches", async () => {
+  const key = createRsaKey();
+  let calls = 0;
+  let releaseFetch;
+  const gate = new Promise(resolve => { releaseFetch = resolve; });
+  const verifier = createRemoteJwksAccessTokenVerifier({
+    jwksUri: "https://identity.runner.test/keys",
+    now: () => 1_000_000,
+    fetch: async () => {
+      calls += 1;
+      await gate;
+      return new Response(JSON.stringify({ keys: [key.jwk] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  const token = createJwt(key.privateKey, validClaims);
+  const first = verifier.verify(token);
+  const second = verifier.verify(token);
+  releaseFetch();
+
+  assert.deepEqual(await Promise.all([first, second]), [validClaims, validClaims]);
+  assert.equal(calls, 1);
+});
+
 test("remote JWKS verifier fails closed on tampering and unsupported JWT algorithms", async () => {
   const key = createRsaKey();
   const endpoint = jwksFetch({ keys: [key.jwk] });
