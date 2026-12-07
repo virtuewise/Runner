@@ -106,6 +106,17 @@ test("PostgreSQL process exposes provider health only to operational roles and g
       healthCheck: async () => "ready",
     }],
     requiredProviderCapabilities: ["identity"],
+    accessTokenVerifier: {
+      async verify(token) {
+        return {
+          sub: "operator-1",
+          iss: "https://identity.runner.test",
+          aud: "runner-api",
+          exp: 3_000,
+          role: token.startsWith("dispatcher") ? "dispatcher" : "runner",
+        };
+      },
+    },
   }));
   const address = runtime.server.address();
   assert.ok(address && typeof address !== "string");
@@ -113,6 +124,15 @@ test("PostgreSQL process exposes provider health only to operational roles and g
 
   const anonymous = await fetch(`${baseUrl}/v1/operations/provider-health`);
   assert.equal(anonymous.status, 401);
+  const runner = await fetch(`${baseUrl}/v1/operations/provider-health`, {
+    headers: { authorization: "Bearer runner-test-token-12345678901234567890" },
+  });
+  assert.equal(runner.status, 403);
+  const dispatcher = await fetch(`${baseUrl}/v1/operations/provider-health`, {
+    headers: { authorization: "Bearer dispatcher-test-token-1234567890" },
+  });
+  assert.equal(dispatcher.status, 200);
+  assert.deepEqual((await dispatcher.json()).providers.map(provider => provider.state), ["degraded", "ready"]);
 
   const ready = await fetch(`${baseUrl}/ready`);
   assert.equal(ready.status, 200, "optional provider degradation must not block readiness");
