@@ -45,7 +45,6 @@ Status: engineering foundation only; not production-ready.
 
 GPS is supporting situational data only. It never proves pickup, transfer or delivery.
 
-
 ## Expired location snapshot retention
 
 The supervised PostgreSQL process runs a bounded cleanup worker alongside the transactional outbox worker. It deletes only rows whose `expires_at` is at or before the worker's current timestamp, orders by expiry, and uses `FOR UPDATE SKIP LOCKED` so multiple instances can safely share cleanup responsibility.
