@@ -138,6 +138,25 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       );
     },
 
+    async releaseMissionSafetyHold(missionId: string, input: {
+      readonly expectedVersion: number;
+      readonly justification: string;
+      readonly idempotencyKey: string;
+    }): Promise<{ readonly released: boolean; readonly replayed: boolean }> {
+      const id = resourceId(missionId, "mission ID");
+      const justification = input.justification.trim();
+      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)
+        throw new Error("Invalid mission version");
+      if (justification.length < 10 || justification.length > 1000)
+        throw new Error("Release justification must contain between 10 and 1000 characters");
+      if (!input.idempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey))
+        throw new Error("Invalid safety hold release idempotency key");
+      return await session.post<{ readonly released: boolean; readonly replayed: boolean }>(
+        `/v1/missions/${id}/safety-hold/release`,
+        { expectedVersion:input.expectedVersion,justification,idempotencyKey:input.idempotencyKey },
+      );
+    },
+
     async transitionIncident(incidentId: string, input: {
       readonly expectedVersion: number;
       readonly nextStatus: IncidentStatus;
