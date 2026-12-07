@@ -20,6 +20,7 @@ import { assessDispatcherTriage, rankDispatcherQueueForTriage } from "../src/dom
 import { filterDispatcherQueue, summarizeDispatcherQueue, summarizeDispatcherNetworkPulse } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 import type {
+  DispatcherCapacitySnapshot,
   DispatcherQueueItem,
   IncidentQueueItem,
   RunnerAvailabilityView,
@@ -84,6 +85,7 @@ export default function OperationsScreen() {
   const [locationBusy, setLocationBusy] = useState(false);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [dispatchQueue, setDispatchQueue] = useState<readonly DispatcherQueueItem[]>([]);
+  const [dispatchCapacity, setDispatchCapacity] = useState<DispatcherCapacitySnapshot | null>(null);
   const [dispatchFilter, setDispatchFilter] = useState<DispatcherQueueFilter>("all");
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +107,7 @@ export default function OperationsScreen() {
       setAvailability([]);
       setLocationSharing(null);
       setDispatchQueue([]);
+      setDispatchCapacity(null);
       setIncidents([]);
       refreshInFlight.current = false;
       return;
@@ -121,7 +124,11 @@ export default function OperationsScreen() {
         setAvailability(nextAvailability);
         setLocationSharing(sharing.enabled);
       } else if (workspace === "dispatch") {
-        setDispatchQueue(await client.getDispatcherQueue());
+        const [queue, capacity] = await Promise.all([
+          client.getDispatcherQueue(), client.getDispatcherCapacitySnapshot(),
+        ]);
+        setDispatchQueue(queue);
+        setDispatchCapacity(capacity);
       } else {
         setIncidents(await client.getIncidentQueue());
       }
@@ -523,6 +530,36 @@ export default function OperationsScreen() {
               <View style={s.dispatchMetric}><Text style={[s.dispatchMetricValue, dispatchSummary.overdue > 0 && s.metricAlert]}>{dispatchSummary.overdue}</Text><Text style={s.dispatchMetricLabel}>OVERDUE</Text></View>
             </View>
             <Text style={s.dispatchAge}>OLDEST ACTIVE MISSION · {formatAge(dispatchSummary.oldestMissionAgeSeconds)}</Text>
+            {dispatchCapacity ? (
+              <View style={s.networkPulsePanel}>
+                <View style={s.intelligenceHead}>
+                  <View>
+                    <Text style={s.intelligenceEyebrow}>NETWORK CAPACITY / DECLARED AVAILABILITY</Text>
+                    <Text style={s.controlTitle}>AVAILABLE RUNNER CAPACITY</Text>
+                  </View>
+                  <Text style={s.intelligenceCount}>AS OF {timeLabel(dispatchCapacity.asOf)}</Text>
+                </View>
+                <View style={s.capacityGrid}>
+                  <View style={s.capacityCell}>
+                    <Text style={s.capacityValue}>{dispatchCapacity.availableVerifiedRunners}</Text>
+                    <Text style={s.dispatchMetricLabel}>AVAILABLE VERIFIED RUNNERS</Text>
+                  </View>
+                  <View style={s.capacityCell}>
+                    <Text style={s.capacityValue}>{dispatchCapacity.uncommittedCapacitySlots}</Text>
+                    <Text style={s.dispatchMetricLabel}>DECLARED OPEN SLOTS</Text>
+                  </View>
+                  <View style={s.capacityCell}>
+                    <Text style={s.capacityValue}>{dispatchCapacity.occupiedActiveLegs}</Text>
+                    <Text style={s.dispatchMetricLabel}>ACTIVE ASSIGNMENTS</Text>
+                  </View>
+                  <View style={s.capacityCell}>
+                    <Text style={s.capacityValue}>{dispatchCapacity.runnersAtDeclaredCapacity}</Text>
+                    <Text style={s.dispatchMetricLabel}>AT DECLARED CAPACITY</Text>
+                  </View>
+                </View>
+                <Text style={s.intelligenceFoot}>LIVE AVAILABILITY WINDOWS · VERIFIED AND QUALIFIED PROFILES · DECLARED SLOTS ONLY · NOT ROUTE-ELIGIBLE SUPPLY</Text>
+              </View>
+            ) : null}
             <View style={s.networkPulsePanel}>
               <View style={s.intelligenceHead}>
                 <View>
@@ -891,6 +928,9 @@ const s = StyleSheet.create({
   dispatchAge: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginBottom: 4 },
   intelligencePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 12 },
   networkPulsePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 14 },
+  capacityGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  capacityCell: { minWidth: "46%", flexGrow: 1, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 10, gap: 5 },
+  capacityValue: { color: C.orange, fontSize: 22, fontWeight: "900" },
   coverageMetric: { gap: 6 },
   coverageLabels: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   coverageTitle: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
