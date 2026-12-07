@@ -59,7 +59,7 @@ production endpoint is deployed.
 
 - Every read and stream open uses verified bearer authentication and server-side mission authorization.
 - The stream exposes event metadata only; it never serializes raw event payloads.
-- The feed stores no mission payload in persistent local storage.
+- The feed stores no mission payload in persistent localStorage.
 - Polling is stopped and listeners are removed when the screen unmounts or the mission/session changes.
 - App background and offline states stop mobile network reads; no background location or background tracking is introduced.
 - Neither replay nor SSE implies a deployed production identity provider, push notifications, production uptime SLO or production network operations.
