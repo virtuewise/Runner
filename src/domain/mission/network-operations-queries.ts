@@ -56,6 +56,8 @@ export interface MissionTrackingView {
 export interface IncidentQueueItem {
   readonly incidentId: string;
   readonly missionId: string;
+  readonly missionStatus: string;
+  readonly missionVersion: number;
   readonly legId: string | null;
   readonly category: string;
   readonly severity: string;
@@ -218,14 +220,16 @@ export class PostgresNetworkOperationsQueries {
     const limit = input.limit ?? 100;
     if (!input.principal.actorId || !Number.isFinite(Date.parse(input.now)) ||
         !Number.isSafeInteger(limit) || limit < 1 || limit > 250) throw new Error("Invalid incident queue query");
-    const result = await this.pool.query<RawRow>(`select id as incident_id,mission_id,leg_id,category,severity,status,
-      title,description,reporter_role,created_at,updated_at,version,assigned_operator_id,evidence_refs
-      from public.mission_incidents
-      where status in ('open','triaged','investigating')
-      order by case severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,
-        created_at asc limit $1`,[limit]);
+    const result = await this.pool.query<RawRow>(`select i.id as incident_id,i.mission_id,m.status as mission_status,
+      m.version as mission_version,i.leg_id,i.category,i.severity,i.status,i.title,i.description,i.reporter_role,
+      i.created_at,i.updated_at,i.version,i.assigned_operator_id,i.evidence_refs
+      from public.mission_incidents i join public.missions m on m.id=i.mission_id
+      where i.status in ('open','triaged','investigating')
+      order by case i.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,
+        i.created_at asc limit $1`,[limit]);
     return result.rows.map(row => ({
-      incidentId:row.incident_id,missionId:row.mission_id,legId:row.leg_id,
+      incidentId:row.incident_id,missionId:row.mission_id,missionStatus:row.mission_status,
+      missionVersion:Number(row.mission_version),legId:row.leg_id,
       category:row.category,severity:row.severity,status:row.status,title:row.title,description:row.description,
       reporterRole:row.reporter_role,createdAt:asIso(row.created_at)!,updatedAt:asIso(row.updated_at)!,
       version:Number(row.version),assignedOperatorId:row.assigned_operator_id,evidenceRefs:row.evidence_refs??[],
