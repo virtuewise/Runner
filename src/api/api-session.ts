@@ -82,6 +82,14 @@ export function createApiSession(options: ApiSessionOptions) {
     return await response.json() as T;
   }
 
+  function hasUnsafeHeaderValue(value: string): boolean {
+    for (let index = 0; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code === 0 || code === 10 || code === 13) return true;
+    }
+    return false;
+  }
+
   async function openEventStream(path: string, signal: AbortSignal, lastEventId?: string): Promise<ApiEventStreamResponse> {
     const url = resolveApiUrl(path, base);
     if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
@@ -91,7 +99,7 @@ export function createApiSession(options: ApiSessionOptions) {
     if (signal.aborted) throw new DOMException("The operation was aborted", "AbortError");
     const headers = authenticatedHeaders(token, "text/event-stream");
     if (lastEventId !== undefined) {
-      if (!lastEventId || lastEventId.length > 128 || /[\u0000\r\n]/.test(lastEventId))
+      if (!lastEventId || lastEventId.length > 128 || hasUnsafeHeaderValue(lastEventId))
         throw new Error("Invalid Last-Event-ID header");
       headers.set("last-event-id", lastEventId);
     }
