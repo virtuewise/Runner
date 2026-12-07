@@ -102,8 +102,8 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const staleLocation=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runner,
       location:{...location,latitude:-26.2,sequence:1},now:stamp});
     assert.deepEqual(staleLocation,{ok:true,value:{status:"stale"}});
-    await pool.query("update public.runner_location_snapshots set expires_at=$2 where runner_id=$1",
-      [runner,new Date(Date.parse(stamp)-1).toISOString()]);
+    await pool.query("update public.runner_location_snapshots set received_at=$2,expires_at=$3 where runner_id=$1",
+      [runner,new Date(Date.parse(stamp)-120_000).toISOString(),new Date(Date.parse(stamp)-60_000).toISOString()]);
     const expiredDeleted=await purgeExpiredRunnerLocations({
       store:createPostgresRunnerLocationRetentionStore(pool),now:stamp,policy:{batchSize:10},
     });
