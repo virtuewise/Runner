@@ -20,7 +20,7 @@ const onError = (error: unknown) =>
   logger.error({ error }, "RUNNER process error");
 const pool = createRunnerPostgresPool({
   connectionString: process.env.DATABASE_URL!,
-  onError: error => onError(error),
+  onError: (error) => onError(error),
 });
 
 const runtime = await startRunnerPostgresProcess({
