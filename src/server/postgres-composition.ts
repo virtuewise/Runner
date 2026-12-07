@@ -13,7 +13,7 @@ import { createPostgresIncidentRepository } from "../domain/mission/postgres-inc
 import { createPostgresNetworkOperationsRepository } from "../domain/mission/postgres-network-operations.ts";
 import { createPostgresNetworkOperationsQueries } from "../domain/mission/network-operations-queries.ts";
 import { createPostgresMissionRepository } from "../domain/mission/postgres-repository.ts";
-import { PostgresCustodyEvidenceQueries } from "../domain/mission/postgres-custody-evidence-queries.ts";
+import { PostgresCustodyEvidenceQueries } from "../domain/mission/postgres-custody-evidence-queries.ts";\nimport { createPostgresOutboxOperationsStore } from "../domain/mission/postgres-outbox-operations.ts";
 
 export interface RunnerPostgresCompositionOptions {
   /** Pricing, distance and manifest screening remain explicit host policy dependencies. */
@@ -25,7 +25,7 @@ export interface RunnerPostgresComposition {
   readonly operationsApi: Omit<NetworkOperationsHandlerDependencies, "authenticate" | "now">;
   readonly custodyApi: Omit<CustodyHandlerDependencies, "authenticate" | "now" | "createId">;
   readonly custodyEvidenceQueries: PostgresCustodyEvidenceQueries;
-  readonly outboxStore: ReturnType<typeof createPostgresOutboxStore>;
+  readonly outboxStore: ReturnType<typeof createPostgresOutboxStore>;\n  readonly outboxOperationsStore: ReturnType<typeof createPostgresOutboxOperationsStore>;
 }
 
 /**
@@ -55,6 +55,6 @@ export function createRunnerPostgresComposition(
       crypto: productionCustodyCrypto,
     },
     custodyEvidenceQueries: new PostgresCustodyEvidenceQueries(pool),
-    outboxStore: createPostgresOutboxStore(pool),
+    outboxStore: createPostgresOutboxStore(pool),\n    outboxOperationsStore: createPostgresOutboxOperationsStore(pool),
   };
 }
