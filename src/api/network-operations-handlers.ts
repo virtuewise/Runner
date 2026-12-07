@@ -1,7 +1,7 @@
 import { acceptDispatchOffer, declineDispatchOffer } from "../domain/mission/dispatch-lifecycle.ts";
 import { ingestRunnerLocation, setRunnerLocationSharing, updateRunnerAvailability } from "../domain/mission/network-operations.ts";
 import type { NetworkOperationsRepository, RunnerAvailabilityInput, RunnerLocationInput } from "../domain/mission/network-operations.ts";
-import { placeMissionSafetyHold, reportMissionIncident, transitionMissionIncident } from "../domain/mission/incident-management.ts";
+import { placeMissionSafetyHold, releaseMissionSafetyHold, reportMissionIncident, transitionMissionIncident } from "../domain/mission/incident-management.ts";
 import type { IncidentRepository, IncidentCategory, IncidentSeverity, IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { ExecutionRepository } from "../domain/mission/execution-persistence.ts";
 import type { OperationsPrincipal, PostgresNetworkOperationsQueries } from "../domain/mission/network-operations-queries.ts";
@@ -123,6 +123,31 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       });
       return result.ok ? json({placed:true,replayed:result.replayed===true}) :
         json({error:result.reason},result.reason==="FORBIDDEN"?403:result.reason==="NOT_FOUND"?404:409);
+    },
+
+    async releaseSafetyHold(request: Request, pathMissionId?: string): Promise<Response> {
+      if (request.method !== "POST") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      if (principal.role !== "trust_operator") return forbidden();
+      let body: unknown;
+      try { body = await request.json(); } catch { return invalidRequest(); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return invalidRequest();
+      const input = body as Record<string, unknown>;
+      const missionId = pathMissionId ?? input.missionId;
+      if (typeof missionId !== "string" || (pathMissionId && input.missionId !== undefined && input.missionId !== pathMissionId) ||
+          typeof input.expectedVersion !== "number" || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
+          typeof input.justification !== "string" || input.justification.trim().length < 10 || input.justification.length > 1000 ||
+          typeof input.idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey))
+        return invalidRequest();
+      const result = await releaseMissionSafetyHold({
+        repository:deps.incidentRepository,missionId,actor:principal,expectedVersion:input.expectedVersion,
+        justification:input.justification,idempotencyKey:input.idempotencyKey,now:deps.now(),
+      });
+      if (result.ok) return json({released:true,replayed:result.replayed===true});
+      const status = result.reason === "FORBIDDEN" ? 403 : result.reason === "NOT_FOUND" ? 404 :
+        result.reason === "NOT_HELD" ? 409 : 409;
+      return json({error:result.reason},status);
     },
 
     async runnerLocationSharing(request: Request): Promise<Response> {
