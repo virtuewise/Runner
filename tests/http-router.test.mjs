@@ -31,6 +31,7 @@ function handlers() {
         incidentQueue: make("incidentQueue"),
         reportIncident: make("reportIncident"),
         transitionIncident: make("transitionIncident"),
+        incidentTimeline: make("incidentTimeline"),
         placeSafetyHold: make("placeSafetyHold"),
         missionTracking: make("missionTracking"),
       },
@@ -78,12 +79,13 @@ test("HTTP router extracts mission, incident, custody and outbox identifiers", a
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/tracking`));
   await router(new Request(`https://api.runner.test/v1/missions/${missionId}/safety-hold`, { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/incidents/${incidentId}/transition`, { method: "POST" }));
+  await router(new Request(`https://api.runner.test/v1/incidents/${incidentId}/timeline`));
   await router(new Request(`https://api.runner.test/v1/operations/outbox/dead-letters/${missionId}/replay`, { method: "POST" }));
   await router(new Request("https://api.runner.test/v1/custody/challenges", { method: "POST" }));
   await router(new Request(`https://api.runner.test/v1/custody/challenges/${challengeId}/confirm`, { method: "POST" }));
   assert.deepEqual(h.calls.map(call => [call.label, call.args[1]]), [
     ["missionTracking", missionId], ["placeSafetyHold", missionId],
-    ["transitionIncident", incidentId], ["outboxReplay", missionId],
+    ["transitionIncident", incidentId], ["incidentTimeline", incidentId], ["outboxReplay", missionId],
     ["custodyIssue", undefined], ["custodyConfirm", challengeId],
   ]);
 });
