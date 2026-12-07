@@ -141,3 +141,49 @@ test("mission event replay returns no record for unauthorized participants and r
     principal: { actorId: "requester", role: "requester" }, missionId: "mission", afterSequence: 0, limit: 101,
   }), /Invalid mission event replay query/);
 });
+
+test("dispatcher queue distinguishes fresh, stale and unavailable consented Runner locations without exposing stale coordinates", async () => {
+  let sql;
+  const queries = createPostgresNetworkOperationsQueries({ async query(q) {
+    sql = q;
+    return { rows: [
+      {
+        mission_id: "mission-fresh", mission_status: "runner_en_route", mission_created_at: "2026-11-26T11:00:00Z",
+        category: "parcel", pickup: {}, destination: {}, leg_id: "leg-fresh", leg_number: 1, leg_status: "runner_en_route",
+        service_window_start: null, service_window_end: null, assigned_runner_id: "runner-fresh",
+        active_offer_id: null, active_offer_status: null, offer_expires_at: null,
+        runner_location_status: "fresh", location_latitude: -26.2, location_longitude: 28.0,
+        location_accuracy_metres: 10, location_captured_at: "2026-11-26T11:59:30Z", location_expires_at: "2026-11-26T12:04:30Z",
+      },
+      {
+        mission_id: "mission-stale", mission_status: "runner_en_route", mission_created_at: "2026-11-26T10:00:00Z",
+        category: "parcel", pickup: {}, destination: {}, leg_id: "leg-stale", leg_number: 1, leg_status: "runner_en_route",
+        service_window_start: null, service_window_end: null, assigned_runner_id: "runner-stale",
+        active_offer_id: null, active_offer_status: null, offer_expires_at: null,
+        runner_location_status: "stale", location_latitude: null, location_longitude: null,
+        location_accuracy_metres: null, location_captured_at: null, location_expires_at: "2026-11-26T11:55:00Z",
+      },
+      {
+        mission_id: "mission-private", mission_status: "assigned", mission_created_at: "2026-11-26T09:00:00Z",
+        category: "parcel", pickup: {}, destination: {}, leg_id: "leg-private", leg_number: 1, leg_status: "assigned",
+        service_window_start: null, service_window_end: null, assigned_runner_id: "runner-private",
+        active_offer_id: null, active_offer_status: null, offer_expires_at: null,
+        runner_location_status: "not_shared", location_latitude: null, location_longitude: null,
+        location_accuracy_metres: null, location_captured_at: null, location_expires_at: null,
+      },
+    ] };
+  }});
+  const queue = await queries.getDispatcherQueue({
+    principal: { actorId: "dispatcher", role: "dispatcher" }, now: "2026-11-26T12:00:00Z",
+  });
+  assert.match(sql, /consent\.enabled is distinct from true/);
+  assert.match(sql, /s\.expires_at<=\$1::timestamptz/);
+  assert.match(sql, /case when s\.expires_at>\$1::timestamptz then s\.latitude else null end/);
+  assert.equal(queue[0].runnerLocationStatus, "fresh");
+  assert.equal(queue[0].runnerLocation.latitude, -26.2);
+  assert.equal(queue[1].runnerLocationStatus, "stale");
+  assert.equal(queue[1].runnerLocationExpiresAt, "2026-11-26T11:55:00.000Z");
+  assert.equal(queue[1].runnerLocation, null, "stale coordinates must never be exposed");
+  assert.equal(queue[2].runnerLocationStatus, "not_shared");
+  assert.equal(queue[2].runnerLocation, null);
+});

@@ -101,6 +101,8 @@ export interface DispatcherQueueItem {
   readonly activeOfferId: string | null;
   readonly activeOfferStatus: string | null;
   readonly offerExpiresAt: string | null;
+  readonly runnerLocationStatus: "fresh" | "stale" | "not_shared" | "unavailable";
+  readonly runnerLocationExpiresAt: string | null;
   readonly runnerLocation: null | {
     readonly latitude: number;
     readonly longitude: number;
@@ -311,17 +313,24 @@ export class PostgresNetworkOperationsQueries {
       m.category,m.pickup,m.destination,l.id as leg_id,l.leg_number,l.status as leg_status,
       l.service_window_start,l.service_window_end,l.assigned_runner_id,
       o.id as active_offer_id,o.status as active_offer_status,o.expires_at as offer_expires_at,
-      s.latitude as location_latitude,s.longitude as location_longitude,
-      s.accuracy_metres as location_accuracy_metres,s.captured_at as location_captured_at,
-      s.expires_at as location_expires_at
+      case when s.expires_at>$1::timestamptz then s.latitude else null end as location_latitude,
+      case when s.expires_at>$1::timestamptz then s.longitude else null end as location_longitude,
+      case when s.expires_at>$1::timestamptz then s.accuracy_metres else null end as location_accuracy_metres,
+      case when s.expires_at>$1::timestamptz then s.captured_at else null end as location_captured_at,
+      s.expires_at as location_expires_at,
+      case when l.assigned_runner_id is null then 'unavailable'
+        when consent.enabled is distinct from true then 'not_shared'
+        when s.runner_id is null then 'unavailable'
+        when s.expires_at<=$1::timestamptz then 'stale'
+        else 'fresh' end as runner_location_status
       from public.missions m join public.mission_legs l on l.mission_id=m.id
       left join lateral (select offer.id,offer.status,offer.expires_at from public.dispatch_offers offer
         where offer.leg_id=l.id and offer.status in ('offered','accepted')
         order by offer.created_at desc limit 1) o on true
+      left join public.runner_location_sharing consent on consent.runner_id=l.assigned_runner_id
+        and consent.purpose='active_mission'
       left join public.runner_location_snapshots s on s.runner_id=l.assigned_runner_id
-        and s.expires_at>$1::timestamptz
-        and exists(select 1 from public.runner_location_sharing consent
-          where consent.runner_id=s.runner_id and consent.purpose='active_mission' and consent.enabled=true)
+        and consent.enabled=true
       where m.status in ('open','matching','assigned','runner_en_route','at_pickup','in_custody',
         'en_route_to_destination','disputed','safety_hold','customs_hold')
         and l.status not in ('delivered','cancelled','failed')
@@ -336,6 +345,8 @@ export class PostgresNetworkOperationsQueries {
       serviceWindowStart: asIso(row.service_window_start), serviceWindowEnd: asIso(row.service_window_end),
       assignedRunnerId: row.assigned_runner_id, activeOfferId: row.active_offer_id,
       activeOfferStatus: row.active_offer_status, offerExpiresAt: asIso(row.offer_expires_at),
+      runnerLocationStatus: row.runner_location_status,
+      runnerLocationExpiresAt: asIso(row.location_expires_at),
       runnerLocation: mapLocation(row),
     }));
   }

@@ -498,7 +498,7 @@ export default function OperationsScreen() {
                   </View>
                   <Text style={s.smallMeta}>SERVICE WINDOW · {timeLabel(item.serviceWindowStart)} — {timeLabel(item.serviceWindowEnd)}</Text>
                   <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
-                  {item.runnerLocation ? <Text style={s.consent}>● CONSENTED LOCATION AVAILABLE · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>{item.assignedRunnerId ? "RUNNER LOCATION NOT AVAILABLE OR NOT SHARED" : "LOCATION PENDING RUNNER ASSIGNMENT"}</Text>}
+                  {item.runnerLocationStatus === "fresh" && item.runnerLocation ? <Text style={s.consent}>● FRESH CONSENTED LOCATION · {timeLabel(item.runnerLocation.capturedAt)}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
                 </Pressable>
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
