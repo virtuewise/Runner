@@ -10,6 +10,8 @@ export interface MissionEventStreamOptions {
 }
 
 const MAX_PAGE_SIZE = 100;
+const MAX_ACTIVE_STREAMS = 100;
+let activeStreams = 0;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const DEFAULT_MAX_DURATION_MS = 5 * 60_000;
@@ -57,6 +59,26 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
   const maxDurationMs = boundedInteger(
     options.maxDurationMs ?? DEFAULT_MAX_DURATION_MS, "maxDurationMs", 1_000, 10 * 60_000,
   );
+  if (activeStreams >= MAX_ACTIVE_STREAMS) {
+    return new Response(JSON.stringify({ error: "STREAM_CAPACITY_EXCEEDED" }), {
+      status: 503,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": "5",
+      },
+    });
+  }
+  activeStreams += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeStreams -= 1;
+    options.signal.removeEventListener("abort", release);
+  };
+  options.signal.addEventListener("abort", release, { once: true });
+  if (options.signal.aborted) release();
 
   let cursor = afterSequence;
   let pending: readonly MissionEventReplayItem[] = [];
@@ -68,6 +90,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
     async pull(controller) {
       while (!cancelled) {
         if (options.signal.aborted) {
+          release();
           controller.close();
           return;
         }
@@ -81,6 +104,7 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
         const next = pending[0];
         if (next) {
           if (!Number.isSafeInteger(next.sequence) || next.sequence <= cursor) {
+            release();
             controller.error(new Error("Mission event stream received a non-monotonic sequence"));
             return;
           }
@@ -115,14 +139,21 @@ export function createMissionEventStream(options: MissionEventStreamOptions): Re
         }
         const remainingHeartbeat = heartbeatIntervalMs - elapsedSinceHeartbeat;
         if (!await waitFor(Math.min(pollIntervalMs, remainingHeartbeat), options.signal)) {
-          controller.close();
+          if (!cancelled) {
+            release();
+            controller.close();
+          }
           return;
         }
       }
-      controller.close();
+      if (!cancelled) {
+        release();
+        controller.close();
+      }
     },
     cancel() {
       cancelled = true;
+      release();
     },
   });
 
