@@ -224,7 +224,7 @@ export class PostgresNetworkOperationsQueries {
       m.version as mission_version,i.leg_id,i.category,i.severity,i.status,i.title,i.description,i.reporter_role,
       i.created_at,i.updated_at,i.version,i.assigned_operator_id,i.evidence_refs
       from public.mission_incidents i join public.missions m on m.id=i.mission_id
-      where i.status in ('open','triaged','investigating')
+      where i.status in ('open','triaged','investigating') or m.status='safety_hold'
       order by case i.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,
         i.created_at asc limit $1`,[limit]);
     return result.rows.map(row => ({
