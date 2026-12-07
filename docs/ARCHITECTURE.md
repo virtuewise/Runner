@@ -38,7 +38,7 @@ flowchart TB
   Events --> Notify[Notification Adapter]
 ```
 
-The API is currently a framework-neutral Fetch handler. Provider adapters, deployment HTTP server, authentication implementation and live event workers remain to be built.
+The API exposes framework-neutral Fetch handlers and a bounded Node.js HTTP adapter. The shared bearer authenticator and RS256 remote-JWKS verifier are implemented; live issuer configuration and external provider adapters remain host responsibilities.
 
 ## C4 — Component boundaries
 
@@ -92,10 +92,10 @@ Start with a modular monolith and explicit domain boundaries. Extract services o
 
 ## Current implementation status
 
-Implemented in repository: Expo client foundation; mission domain engine; pricing and relay candidate planner; PostgreSQL schema/repository adapter; initial Fetch-based mission API; automated domain/API tests.
+Implemented in repository: Expo client foundation; mission domain engine; pricing and relay candidate planner; PostgreSQL schema/repository adapter; Fetch-based mission API; bounded Node HTTP adapter; shared bearer authentication; RS256 remote-JWKS verifier; supervised PostgreSQL API/outbox runtime; automated domain/API tests.
 
 Implemented but not deployed: consent-gated Runner latest-location ingestion and transactional availability-window updates (migration 202611260003); domain validation and PostgreSQL adapter are covered by automated tests.
 
-Not implemented or deployed: production HTTP adapter, live identity provider, authenticated consent UI/endpoints, location expiry worker, screening/routing integrations, dispatch workers, custody challenge issuance, payments, realtime updates, cloud topology, observability deployment and native release builds.
+Not implemented or deployed: live identity-provider configuration, authenticated consent UI/endpoints, location expiry worker, screening/routing integrations, dispatch workers, custody challenge issuance, payments, realtime updates, cloud topology, observability deployment and native release builds.
 
 See [ADR index](adr/README.md), [data model](DATA-MODEL.md), [security plan](SECURITY-PRIVACY.md) and [go-live checklist](GO-LIVE.md).
