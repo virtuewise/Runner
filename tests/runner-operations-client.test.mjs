@@ -25,6 +25,7 @@ function mockSession() {
       if (path === "/v1/custody/challenges")
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
+      if (path.includes("/transition")) return { incident: { incidentId: "incident-1", status: body.nextStatus, version: body.expectedVersion + 1 }, replayed: false };
       if (path.endsWith("/confirm"))
         return { challenge: { id: "challenge-1", status: "pending" } };
       return {};
@@ -159,5 +160,50 @@ test("Runner operations client rejects unsafe outbox replay input before network
   await assert.rejects(() => client.getOutboxOperations(0), /Limit must be/);
   await assert.rejects(() => client.replayOutboxDeadLetter("message-1", { reason: "x", idempotencyKey: "key" }), /Replay reason/);
   await assert.rejects(() => client.replayOutboxDeadLetter("message-1", { reason: "valid reason", idempotencyKey: "" }), /idempotency key/);
+  assert.equal(session.calls.length, 0);
+});
+
+
+test("Runner operations client transitions incidents with optimistic version and idempotency", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const result = await client.transitionIncident("incident/one", {
+    expectedVersion: 4,
+    nextStatus: "investigating",
+    idempotencyKey: "incident-transition-0001",
+  });
+  assert.equal(result.incident.status, "investigating");
+  assert.equal(result.replayed, false);
+  assert.deepEqual(session.calls.at(-1), {
+    method: "POST",
+    path: "/v1/incidents/incident%2Fone/transition",
+    body: {
+      expectedVersion: 4,
+      nextStatus: "investigating",
+      idempotencyKey: "incident-transition-0001",
+    },
+  });
+});
+
+test("Runner operations client requires resolution evidence for terminal incident transitions", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  await assert.rejects(() => client.transitionIncident("incident-1", {
+    expectedVersion: 2,
+    nextStatus: "resolved",
+    idempotencyKey: "incident-transition-0002",
+  }), /Resolution code and note are required/);
+  await assert.rejects(() => client.transitionIncident("incident-1", {
+    expectedVersion: 0,
+    nextStatus: "triaged",
+    idempotencyKey: "incident-transition-0003",
+  }), /Invalid incident version/);
+  await assert.rejects(() => client.transitionIncident("incident-1", {
+    expectedVersion: 2,
+    nextStatus: "resolved",
+    idempotencyKey: "bad key",
+    resolutionCode: "verified",
+    resolutionNote: "Evidence reviewed and issue resolved",
+  }), /Invalid incident idempotency key/);
   assert.equal(session.calls.length, 0);
 });
