@@ -15,7 +15,7 @@ export interface NetworkOperationsHandlerDependencies {
   readonly incidentRepository: IncidentRepository;
   readonly incidentTimeline: (input: { readonly principal: OperationsPrincipal; readonly incidentId: string }) => Promise<readonly IncidentTimelineEntry[] | null>;
   readonly queries: Pick<PostgresNetworkOperationsQueries,
-    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getIncidentQueue">;
+    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getDispatcherCandidateRecommendations" | "getIncidentQueue">;
   readonly now: () => string;
 }
 const json = (body: unknown, status = 200): Response =>
