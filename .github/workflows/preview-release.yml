@@ -1,0 +1,126 @@
+---
+name: Preview release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-preview-release:
+    name: Build and publish Android preview release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up supported Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Verify release tag matches app and package versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          app_version="$(node -p "require('./app.json').expo.version")"
+          package_version="$(node -p "require('./package.json').version")"
+          test "$tag_version" = "$app_version"
+          test "$tag_version" = "$package_version"
+          echo "Validated release version: $tag_version"
+
+      - name: Verify Android toolchain
+        run: |
+          java -version
+          test -d "$ANDROID_HOME"
+          test -x "$ANDROID_HOME/platform-tools/adb"
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Type-check application
+        run: npm run typecheck
+
+      - name: Run mission and domain tests
+        run: npm test
+
+      - name: Validate Expo configuration
+        run: npm run doctor
+
+      - name: Install pinned stable Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+          components: clippy, rustfmt
+
+      - name: Validate Rust workspace
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+      - name: Generate a clean Android native project
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Compile standalone Android preview
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare release assets and provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$apk"
+          mkdir -p release-assets
+          asset="release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk"
+          cp "$apk" "$asset"
+          npm sbom --sbom-format cyclonedx --omit=dev \
+            > release-assets/runner-dependencies.cdx.json
+          cargo metadata --locked --format-version 1 \
+            > release-assets/runner-rust-metadata.json
+          cat > release-assets/BUILD-PROVENANCE.txt <<EOF
+          Product: Runner
+          Release channel: Preview (not production signed)
+          Version: ${GITHUB_REF_NAME#v}
+          Git tag: $GITHUB_REF_NAME
+          Source commit: $GITHUB_SHA
+          Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          EOF
+          (
+            cd release-assets
+            sha256sum -- ./*.apk ./*.json ./BUILD-PROVENANCE.txt > SHA256SUMS.txt
+          )
+
+      - name: Publish a draft prerelease with build assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "release-assets/runner-android-preview-${GITHUB_REF_NAME}.apk#Android preview APK" \
+            "release-assets/BUILD-PROVENANCE.txt#Build provenance" \
+            "release-assets/SHA256SUMS.txt#SHA-256 checksums" \
+            --draft \
+            --prerelease \
+            --title "Runner $GITHUB_REF_NAME — preview" \
+            --generate-notes

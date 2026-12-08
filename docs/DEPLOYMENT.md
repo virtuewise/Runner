@@ -1,0 +1,51 @@
+# Deployment architecture and operational contract
+
+## Current state
+
+Runner's repository has CI validation and Android preview builds. It does not currently contain a deployable, mounted production backend service or a configured hosting target. The mission API and provider adapters are foundations; they must not be represented as a live hosted service. No staging or production deployment is performed by this repository today.
+
+## Environment model
+
+Create two independent GitHub Environments before enabling deployments:
+
+- `staging`: integration environment, isolated database and non-production credentials.
+- `production`: protected environment with required reviewers, restricted deployment branches/tags and production-only credentials.
+
+Never reuse database credentials, signing keys, provider tokens or encryption keys between environments. Store secrets in the hosting platform or GitHub Environment only where the deployment mechanism requires them. Prefer OIDC/workload identity and short-lived credentials over long-lived cloud keys. Do not place secrets in build arguments, logs, artifacts or source control.
+
+## Required deployment contract
+
+A deployable service must provide, before automation is enabled:
+
+1. A named service, owner, supported runtime and immutable artifact identifier.
+2. A documented build command and reproducible dependency lock.
+3. A configured staging target and a separately approved production target.
+4. A health/readiness endpoint that checks process readiness and required dependencies without exposing secrets.
+5. Explicit database migration ownership, ordering, compatibility policy and recovery procedure.
+6. Structured logs, metrics, error reporting, alert ownership and operational runbooks.
+7. A rollback mechanism that restores the prior application artifact without silently rolling back destructive database changes.
+8. Documented backup retention and a tested restore procedure.
+
+## Deployment sequence
+
+1. Merge a reviewed commit after all required CI and security checks pass.
+2. Build an immutable artifact once; promote that exact artifact from staging to production rather than rebuilding different source.
+3. Deploy to staging and run health, migration-compatibility, smoke and critical mission-flow tests.
+4. Obtain production environment approval.
+5. Apply backward-compatible database migrations as a separately observable operation.
+6. Roll out the immutable artifact using the hosting provider's supported canary or rolling strategy.
+7. Verify readiness, error rate, latency, database connectivity and mission processing.
+8. Stop rollout and restore the previous application artifact if health gates fail; follow the migration recovery plan where schema changes are involved.
+9. Record the commit, artifact digest, environment, approver, migration version and outcome.
+
+## Database safety
+
+Prefer expand-and-contract migrations: add compatible schema first, deploy code that supports old and new shapes, migrate data, then remove obsolete schema in a later release. Do not run destructive migrations automatically as an unreviewed side effect of application startup. Backups are not proven until restore has been tested.
+
+## Mobile distribution
+
+The automated GitHub release workflow produces an Android preview APK. It is not a production-signed artifact. Production distribution requires protected signing material, a release build variant, signing verification, Play Console configuration, privacy/legal review and a separate approved release process.
+
+## Enablement gate
+
+Do not add provider-specific deployment credentials or claim deployment readiness until the hosting provider, service topology, regions, database ownership, identity integration, secrets model, support owner and rollback procedure have been selected and reviewed.
