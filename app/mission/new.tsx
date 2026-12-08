@@ -158,6 +158,7 @@ export default function NewMissionScreen() {
   const [pinTarget, setPinTarget] = useState<"pickup" | "destination">("pickup");
   const [deviceLocation, setDeviceLocation] = useState<Pin | null>(null);
   const [mission, setMission] = useState<Mission | null>(null);
+  const [createAttempted, setCreateAttempted] = useState(false);
   const [createKey] = useState(() => Crypto.randomUUID());
   const [quoteKey] = useState(() => Crypto.randomUUID());
   const [publishKey] = useState(() => Crypto.randomUUID());
@@ -244,6 +245,7 @@ export default function NewMissionScreen() {
     };
     const client = getRunnerOperationsClient();
     if (!client) return setError("Runner API session is not connected.");
+    setCreateAttempted(true);
     setBusy(true);
     try {
       const created = await client.createMission(terms, createKey);
@@ -312,7 +314,7 @@ export default function NewMissionScreen() {
 
         {!mission ? (
           <>
-            <View style={s.panel}>
+            <View pointerEvents={createAttempted ? "none" : "auto"} style={s.panel}>
               <Text style={s.section}>01 / ITEM DETAILS</Text>
               <View style={s.choiceRow}>
                 {(["document", "parcel", "retail_collection", "other"] as const).map(value => (
@@ -342,7 +344,7 @@ export default function NewMissionScreen() {
               <Field label="REQUIRED CAPABILITIES (COMMA SEPARATED)" value={capabilities} onChangeText={setCapabilities} placeholder="e.g. fragile, temperature-controlled" />
             </View>
 
-            <View style={s.panel}>
+            <View pointerEvents={createAttempted ? "none" : "auto"} style={s.panel}>
               <Text style={s.section}>02 / COLLECTION AND DELIVERY</Text>
               <View style={s.twoColumns}>
                 <View style={s.flex}>
@@ -395,9 +397,9 @@ export default function NewMissionScreen() {
             </View>
 
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => void createMission()} style={[s.primaryButton, busy ? s.disabled : null]}>
-              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.primaryText}>CREATE MISSION DRAFT ↗</Text>}
+              {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.primaryText}>{createAttempted ? "RETRY WITH THE SAME REQUEST ↗" : "CREATE MISSION DRAFT ↗"}</Text>}
             </Pressable>
-            <Text style={s.footnote}>No payment is collected here. Mission creation is subject to server-side manifest screening.</Text>
+            <Text style={s.footnote}>{createAttempted ? "Request details are locked so a retry reuses the same idempotency key and cannot create a second draft." : "No payment is collected here. Mission creation is subject to server-side manifest screening."}</Text>
           </>
         ) : (
           <View style={s.panel}>
