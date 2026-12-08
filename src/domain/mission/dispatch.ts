@@ -28,7 +28,7 @@ export interface DispatchTransaction {
   createOffer(offer: DispatchOffer): Promise<void>;
   appendEvent(input: { readonly missionId: string; readonly legId: string;
     readonly type: "dispatch.offer_created" | "dispatch.offer_rejected"; readonly actorId: string;
-    readonly reason: string; readonly occurredAt: string; readonly idempotencyKey: string }): Promise<void>;
+    readonly reason: string; readonly occurredAt: string; readonly idempotencyKey: string; readonly actorRole?: "dispatcher" | "trust_operator" }): Promise<void>;
   enqueueOutbox(input: { readonly eventId: string; readonly aggregateId: string; readonly eventType: string;
     readonly payload: Readonly<Record<string, string>> }): Promise<void>;
 }
@@ -91,7 +91,7 @@ export async function createDispatchOffer(input: {
 export async function createDispatchOfferForLeg(input: {
   readonly repository: DispatchRepository; readonly policy: DispatchPolicy; readonly now: string;
   readonly legId: string; readonly runnerId: string; readonly offerId: string; readonly eventId: string;
-  readonly dispatcherId: string; readonly idempotencyKey: string;
+  readonly dispatcherId: string; readonly dispatcherRole: "dispatcher" | "trust_operator"; readonly idempotencyKey: string;
 }): Promise<DispatchResult> {
   const now = Date.parse(input.now);
   if (!Number.isFinite(now) || !input.legId || !input.runnerId || !input.offerId || !input.eventId ||
@@ -115,7 +115,7 @@ export async function createDispatchOfferForLeg(input: {
     const runner = await tx.loadRunner(input.runnerId);
     if (!runner || !eligible(leg, runner, now)) {
       await tx.appendEvent({ missionId: leg.missionId, legId: leg.id, type: "dispatch.offer_rejected",
-        actorId: input.dispatcherId, reason: "runner_revalidation_failed", occurredAt: input.now,
+        actorId: input.dispatcherId, actorRole: input.dispatcherRole, reason: "runner_revalidation_failed", occurredAt: input.now,
         idempotencyKey: input.idempotencyKey + ":" + input.runnerId });
       return { ok: false, reason: "NO_ELIGIBLE_RUNNER" };
     }
@@ -126,7 +126,7 @@ export async function createDispatchOfferForLeg(input: {
       idempotencyKey: input.idempotencyKey };
     await tx.createOffer(offer);
     await tx.appendEvent({ missionId: leg.missionId, legId: leg.id, type: "dispatch.offer_created",
-      actorId: input.dispatcherId, reason: "dispatcher_selected_eligible_runner", occurredAt: input.now,
+      actorId: input.dispatcherId, actorRole: input.dispatcherRole, reason: "dispatcher_selected_eligible_runner", occurredAt: input.now,
       idempotencyKey: input.idempotencyKey });
     await tx.enqueueOutbox({ eventId: input.eventId, aggregateId: offer.id,
       eventType: "dispatch.offer_created",
