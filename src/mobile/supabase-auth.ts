@@ -22,6 +22,13 @@ export type RunnerAuthState =
   | { readonly status: "signed_in"; readonly user: RunnerAuthUser }
   | { readonly status: "error"; readonly message: string };
 
+class SupabaseAuthRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = "SupabaseAuthRequestError";
+  }
+}
+
 interface SupabaseTokenResponse {
   readonly access_token?: unknown;
   readonly refresh_token?: unknown;
@@ -101,7 +108,7 @@ export class RunnerSupabaseAuth {
       });
       const payload: unknown = await response.json().catch(() => ({}));
       if (!isRecord(payload)) throw new Error("SUPABASE_AUTH_INVALID_RESPONSE");
-      if (!response.ok) throw new Error(errorMessage(payload as SupabaseTokenResponse, response.status));
+      if (!response.ok) throw new SupabaseAuthRequestError(errorMessage(payload as SupabaseTokenResponse, response.status), response.status);
       return payload as SupabaseTokenResponse;
     } finally {
       clearTimeout(timeout);
@@ -180,9 +187,20 @@ export class RunnerSupabaseAuth {
         return await this.accept(await this.request("token?grant_type=refresh_token", {
           refresh_token: refreshToken,
         }));
-      } catch {
-        await this.clearLocalSession();
-        this.publish({ status: "signed_out" });
+      } catch (cause) {
+        // Supabase invalidates a rotated refresh token only on a successful
+        // refresh. Network/server failures must never erase a valid stored token.
+        const terminalAuthFailure = cause instanceof SupabaseAuthRequestError &&
+          [400, 401, 403].includes(cause.status);
+        if (terminalAuthFailure) {
+          await this.clearLocalSession();
+          this.publish({ status: "signed_out" });
+        } else {
+          this.publish({
+            status: "error",
+            message: cause instanceof Error ? cause.message : "SUPABASE_SESSION_REFRESH_FAILED",
+          });
+        }
         return null;
       } finally {
         this.refreshInFlight = null;
