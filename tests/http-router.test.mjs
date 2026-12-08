@@ -29,6 +29,7 @@ function handlers() {
         respondToOffer: make("respondToOffer"),
         dispatcherQueue: make("dispatcherQueue"),
         dispatcherCandidateRecommendations: make("dispatcherCandidateRecommendations"),
+        createDispatcherOffer: make("createDispatcherOffer"),
         incidentQueue: make("incidentQueue"),
         reportIncident: make("reportIncident"),
         transitionIncident: make("transitionIncident"),
@@ -99,6 +100,15 @@ test("HTTP router extracts mission, incident, custody and outbox identifiers", a
   ]);
 });
 
+test("HTTP router routes targeted dispatcher offer commands with the selected leg ID",async()=>{
+  const h=handlers();
+  const router=createRunnerApiRouter(h.deps);
+  const legId="11111111-1111-4111-8111-111111111111";
+  await router(new Request(`https://api.runner.test/v1/operations/dispatch-legs/${legId}/offers`,{method:"POST"}));
+  assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].label,"createDispatcherOffer");
+  assert.equal(h.calls[0].args[1],legId);
+});
 test("HTTP router does not route malformed identifiers or unknown paths", async () => {
   const h = handlers();
   const router = createRunnerApiRouter(h.deps);
