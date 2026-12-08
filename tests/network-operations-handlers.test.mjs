@@ -34,6 +34,10 @@ function fixture(principal) {
       async getMissionTracking(input){calls.push(["tracking",input.principal.actorId]);return {missionId:input.missionId};},
       async getMissionEvents(input){calls.push(["mission-events",input.principal.actorId,input.afterSequence,input.limit]);return {events:[],hasMore:false,nextCursor:null};},
       async getDispatcherQueue(input){calls.push(["queue",input.principal.actorId,input.limit]);return [];},
+      async getDispatcherCandidateRecommendations(input){calls.push(["candidate-recommendations",input.principal.actorId,input.legId,input.limit]);return {
+        legId:input.legId,asOf:now,rankingBasis:"workload_only",
+        distanceDisclaimer:"Straight-line distance only; not road distance or ETA",recommendations:[],
+      };},
       async getIncidentQueue(input){calls.push(["incident-queue",input.principal.actorId,input.limit]);return [];},
     },
     now:()=>now,
@@ -310,4 +314,29 @@ test("mission event stream rejects malformed cursors and unauthenticated callers
   ), "mission");
   assert.equal(response.status, 401);
   assert.equal(denied.calls.length, 0);
+});
+
+
+test("dispatcher candidate recommendations require a dispatcher or trust operator and use the path leg ID",async()=>{
+  const {handlers,calls}=fixture({actorId:"dispatcher-1",role:"dispatcher"});
+  const response=await handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates?limit=12"),"leg-1");
+  assert.equal(response.status,200);
+  assert.deepEqual(calls[0],["candidate-recommendations","dispatcher-1","leg-1",12]);
+  const denied=fixture({actorId:"runner-1",role:"runner"});
+  const forbidden=await denied.handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates"),"leg-1");
+  assert.equal(forbidden.status,403);
+  assert.equal(denied.calls.length,0);
+});
+
+test("dispatcher candidate recommendations reject invalid limits and non-GET requests",async()=>{
+  const {handlers,calls}=fixture({actorId:"dispatcher-1",role:"dispatcher"});
+  const invalid=await handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates?limit=51"),"leg-1");
+  const method=await handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates",{method:"POST"}),"leg-1");
+  assert.equal(invalid.status,400);
+  assert.equal(method.status,405);
+  assert.equal(calls.length,0);
 });
