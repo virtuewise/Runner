@@ -239,6 +239,16 @@ export class RunnerSupabaseAuth {
     return refreshed?.accessToken ?? null;
   }
 
+  private async fetchWithTimeout(input: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await fetch(input, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   async requestPasswordRecovery(email: string, redirectTo: string): Promise<void> {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) throw new Error("EMAIL_REQUIRED");
@@ -267,10 +277,9 @@ export class RunnerSupabaseAuth {
     }
 
     const { url, key } = configuration();
-    const response = await fetch(`${url}/auth/v1/user`, {
+    const response = await this.fetchWithTimeout(`${url}/auth/v1/user`, {
       method: "GET",
       headers: { apikey: key, authorization: `Bearer ${accessToken}`, accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const user: unknown = await response.json().catch(() => null);
     if (!response.ok || !isRecord(user)) {
@@ -294,7 +303,7 @@ export class RunnerSupabaseAuth {
     const accessToken = await this.getAccessToken();
     if (!accessToken) throw new Error("SUPABASE_RECOVERY_SESSION_EXPIRED");
     const { url, key } = configuration();
-    const response = await fetch(`${url}/auth/v1/user`, {
+    const response = await this.fetchWithTimeout(`${url}/auth/v1/user`, {
       method: "PUT",
       headers: {
         apikey: key,
@@ -303,7 +312,6 @@ export class RunnerSupabaseAuth {
         accept: "application/json",
       },
       body: JSON.stringify({ password }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => ({}));
