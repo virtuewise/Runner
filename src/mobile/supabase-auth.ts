@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { shouldClearSupabaseRefreshToken } from "./supabase-auth-policy.ts";
 
 const REFRESH_TOKEN_KEY = "runner.supabase.refresh-token.v1";
 const REFRESH_EARLY_SECONDS = 60;
@@ -62,10 +63,6 @@ function parseUser(value: unknown): RunnerAuthUser {
     id: value.id,
     ...(typeof value.email === "string" ? { email: value.email } : {}),
   };
-}
-
-export function shouldClearSupabaseRefreshToken(status: number): boolean {
-  return status === 400 || status === 401 || status === 403;
 }
 
 function errorMessage(payload: SupabaseTokenResponse, status: number): string {
