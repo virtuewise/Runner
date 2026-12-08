@@ -319,6 +319,22 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       });
     },
 
+    async dispatcherCandidateRecommendations(request: Request, legId?: string): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      if (principal.role !== "dispatcher" && principal.role !== "trust_operator") return forbidden();
+      if (!legId || legId.length > 128) return invalidRequest();
+      const url = new URL(request.url);
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 25 : Number(rawLimit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return invalidRequest();
+      const recommendations = await deps.queries.getDispatcherCandidateRecommendations({
+        principal, legId, now: deps.now(), limit,
+      });
+      return recommendations ? json({ recommendations }) : json({ error: "NOT_FOUND" }, 404);
+    },
+
     async dispatcherQueue(request: Request): Promise<Response> {
       if (request.method !== "GET") return methodNotAllowed();
       const principal = await deps.authenticate(request);
