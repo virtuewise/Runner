@@ -291,6 +291,28 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
         '400': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/dispatch-legs/{legId}/candidates:
+    get:
+      security:
+        - bearerAuth: []
+      summary: Read explainable eligible Runner recommendations for an open dispatch leg
+      description: Dispatcher or trust-operator only. Candidates must satisfy the same identity, qualification, active-profile, capacity, availability, capability, vehicle and jurisdiction gates used by dispatch. Fresh consented location is used only as a proximity tie-break after active workload. Returned distance is straight-line only, never road distance or ETA. Recommendations are read-only and do not create offers or assign missions.
+      parameters:
+        - name: legId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 25 }
+      responses:
+        '200':
+          description: Eligible candidates with rank reasons and privacy-safe distance summaries
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
   /v1/operations/incidents:
     get:
       security:
