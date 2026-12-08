@@ -49,7 +49,12 @@ unassigned legs. It shows rank, committed versus declared capacity, whether
 proximity was used as a tie-break, and the accuracy of any displayed
 straight-line distance. Candidate identifiers are shortened in the UI.
 
-The panel is collapsed by default and never exposes coordinates. It offers no
-assignment or offer-creation action. Dispatchers continue through the existing
-human-controlled workflow, and the authoritative transactional command
-revalidates eligibility.
+The panel is collapsed by default and never exposes coordinates. A dispatcher
+can select a recommended Runner and explicitly confirm a five-minute offer.
+The command locks the selected open leg, checks that the Runner remains in the
+eligible candidate set, and revalidates profile, capacity, availability,
+capability, vehicle and jurisdiction rules in the transaction. The offer,
+mission event and outbox message are committed atomically with an idempotency
+key. A pending offer counts against available capacity; it does not assign the
+leg. The Runner must accept through the separate authenticated offer-response
+command before assignment is committed.
