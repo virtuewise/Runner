@@ -172,7 +172,10 @@ export class RunnerSupabaseAuth {
       }
       return await this.refresh(refreshToken);
     } catch (cause) {
-      await this.clearLocalSession();
+      // SecureStore read failures and transient startup errors are not proof
+      // that the refresh token is invalid. Preserve it so a later launch or
+      // authenticated request can retry. Only refresh() clears credentials
+      // after a terminal Supabase authentication response.
       this.publish({
         status: "error",
         message: cause instanceof Error ? cause.message : "SUPABASE_SESSION_RESTORE_FAILED",
