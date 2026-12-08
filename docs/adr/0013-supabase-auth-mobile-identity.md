@@ -24,7 +24,8 @@ Use Supabase Auth as the first mobile identity provider, subject to successful p
 - Persist only the rotating refresh token with Expo SecureStore using device-only accessibility. Keep the access token in memory and refresh it before expiry. Never persist passwords or the complete session payload.
 - The mobile API session must forward a current access token from this identity boundary; the Runner API remains the authorization authority.
 - The Runner API remains authoritative for mission, dispatch, custody, eligibility and operational authorization. Supabase Auth establishes identity; it does not grant operational roles by itself.
-- Supabase JWT `role` remains `authenticated` for PostgreSQL/RLS. Runner operational roles are read only from the signed `app_metadata.runner_role` claim, populated through trusted administrative provisioning. The API must never derive operational roles from `user_metadata` or a client-editable profile field.
+- Supabase JWT `role` remains `authenticated` for PostgreSQL/RLS. runner_role` claim, populated through trusted administrative provisioning.
+The API must never derive operational roles from `user_metadata` or a client-editable profile field.
 - Allowed `app_metadata.runner_role` values are `runner`, `requester`, `dispatcher` and `trust_operator`; missing or unknown values fail closed.
 - Database access from clients must be protected by explicit Row Level Security policies. No production table should be exposed to the public client until its policies and grants have been reviewed and tested.
 - Sign-out must stop location capture, revoke queued location state as required by the existing runtime contract, clear the authenticated API session, and terminate the Supabase session.
@@ -36,7 +37,9 @@ Mobile build-time configuration:
 - `EXPO_PUBLIC_SUPABASE_URL=https://yqztxlfqkmchhjksbkgh.supabase.co`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=` — supply the project's publishable/anon key through the protected build configuration.
 
-Server-side verifier composition is implemented in `src/server/supabase-authentication.ts`. The `startSupabaseRunnerPostgresProcess` adapter in `src/server/supabase-runner-postgres-process.ts` now wires that verifier and its matching issuer/audience configuration directly into the PostgreSQL API process. It validates one clean Supabase project origin and derives the issuer (`{origin}/auth/v1`) and JWKS endpoint (`{origin}/auth/v1/.well-known/jwks.json`) from that same origin. It requires an explicit audience and composes the existing remote verifier with the bearer claim validator. The remote verifier accepts only RS256 and ES256/P-256 and checks that the JWT algorithm matches the trusted signing JWK.
+ts`. ts` now wires that verifier and its matching issuer/audience configuration directly into the PostgreSQL API process. json`) from that same origin.
+It requires an explicit audience and composes the existing remote verifier with the bearer claim validator.
+The remote verifier accepts only RS256 and ES256/P-256 and checks that the JWT algorithm matches the trusted signing JWK.
 
 Before enabling this in a deployed API process, operators must:
 
@@ -52,7 +55,10 @@ The verifier factory derives the issuer and JWKS path from one origin to prevent
 1. Never place a service-role/secret key in `EXPO_PUBLIC_*`, the mobile bundle, source control, issue comments or chat.
 2. Treat the publishable/anon key as public; it is not an authorization boundary. RLS and server authorization are mandatory.
 3. Validate JWT signature, issuer, audience, expiry and subject on the server. Accept only the signing algorithms explicitly supported by the verifier (RS256 and ES256); never trust the token header to select an arbitrary algorithm.
-4. Do not trust user-editable `user_metadata` for roles, permissions or account identity. Assign `app_metadata.runner_role` only through a trusted administrative workflow. Signup creates an identity/profile only and grants no Runner operational role. A trusted operator must provision or revoke roles using the Supabase Auth Admin API from a protected server environment; the service-role/secret credential must never enter the mobile app, `EXPO_PUBLIC_*`, or source control. Record the operator, subject, role change and timestamp in the administrative audit trail.
+4. Do not trust user-editable `user_metadata` for roles, permissions or account identity. runner_role` only through a trusted administrative workflow.
+Signup creates an identity/profile only and grants no Runner operational role.
+A trusted operator must provision or revoke roles using the Supabase Auth Admin API from a protected server environment; the service-role/secret credential must never enter the mobile app, `EXPO_PUBLIC_*`, or source control.
+Record the operator, subject, role change and timestamp in the administrative audit trail.
 5. Require explicit consent and an authenticated mission context before enabling location sharing.
 6. Test cross-account isolation, expired tokens, revoked sessions, refresh, sign-out and account deletion flows before production approval.
 
@@ -73,4 +79,6 @@ The verifier factory derives the issuer and JWKS path from one origin to prevent
 
 ## Consequences
 
-Supabase Auth provides a managed identity foundation while Runner retains its provider-neutral mission and authorization boundaries. Mobile email/password authentication and recovery flows are implemented, and a server-side verifier composition helper now exists with focused configuration tests. The integration is not production-operational until the hosted signing configuration and redirect allow-list are verified, the helper is wired into the deployed API process, trusted roles are provisioned, the publishable key is configured in protected builds, and Android/iOS user journeys pass.
+Supabase Auth provides a managed identity foundation while Runner retains its provider-neutral mission and authorization boundaries.
+Mobile email/password authentication and recovery flows are implemented, and a server-side verifier composition helper now exists with focused configuration tests.
+The integration is not production-operational until the hosted signing configuration and redirect allow-list are verified, the helper is wired into the deployed API process, trusted roles are provisioned, the publishable key is configured in protected builds, and Android/iOS user journeys pass.
