@@ -43,7 +43,6 @@ jobs:
           app_version="$(node -p "require('./app.json').expo.version")"
           package_version="$(node -p "require('./package.json').version")"
           test "$tag_version" = "$app_version"
-          test "$tag_version" = "$app_version"
           test "$tag_version" = "$package_version"
           [[ "$tag_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
           grep -Fq "## $tag_version" CHANGELOG.md
