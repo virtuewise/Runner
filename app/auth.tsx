@@ -14,6 +14,7 @@ import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
+import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 
 type Mode = "sign_in" | "sign_up";
 
@@ -40,6 +41,7 @@ function friendlyError(value: unknown): string {
 
 export default function AuthenticationScreen() {
   const router = useRouter();
+  const { t } = useRunnerLanguage();
   const [mode, setMode] = useState<Mode>("sign_in");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -88,7 +90,7 @@ export default function AuthenticationScreen() {
             <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
           </View>
           <Text style={s.eyebrow}>SECURE IDENTITY · SUPABASE AUTH</Text>
-          <Text style={s.title}>{mode === "sign_in" ? "Welcome back." : "Join the movement."}</Text>
+          <Text style={s.title}>{t(mode === "sign_in" ? "auth.signIn" : "auth.signUp")}</Text>
           <Text style={s.subtitle}>
             {mode === "sign_in"
               ? "Sign in to access your Runner account and authorized operations."
@@ -98,19 +100,19 @@ export default function AuthenticationScreen() {
           <View style={s.form}>
             {mode === "sign_up" && (
               <View style={s.field}>
-                <Text style={s.label}>FULL NAME</Text>
+                <Text style={s.label}>{t("auth.fullName")}</Text>
                 <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={C.muted}
                   autoCapitalize="words" autoComplete="name" maxLength={80} style={s.input} editable={!busy} />
               </View>
             )}
             <View style={s.field}>
-              <Text style={s.label}>EMAIL ADDRESS</Text>
+              <Text style={s.label}>{t("auth.email")}</Text>
               <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={C.muted}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" maxLength={254} style={s.input} editable={!busy} />
             </View>
             <View style={s.field}>
-              <Text style={s.label}>PASSWORD</Text>
+              <Text style={s.label}>{t("auth.password")}</Text>
               <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters"
                 placeholderTextColor={C.muted} secureTextEntry autoCapitalize="none" autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
                 textContentType={mode === "sign_in" ? "password" : "newPassword"} maxLength={128}
@@ -123,7 +125,7 @@ export default function AuthenticationScreen() {
             <Pressable accessibilityRole="button" onPress={() => void submit()} disabled={busy}
               style={({ pressed }) => [s.submit, pressed && !busy ? s.pressed : null, busy ? s.disabled : null]}>
               {busy ? <ActivityIndicator color={C.bg} /> :
-                <Text style={s.submitText}>{mode === "sign_in" ? "SIGN IN ↗" : "CREATE ACCOUNT ↗"}</Text>}
+                <Text style={s.submitText}>{`${t(mode === "sign_in" ? "auth.signIn" : "auth.signUp").toUpperCase()} ↗`}</Text>}
             </Pressable>
 
             {mode === "sign_in" && (
