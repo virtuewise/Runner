@@ -223,3 +223,60 @@ test("dispatcher location projection fails closed on invalid coordinates, accura
   assert.ok(queue.every(item => item.runnerLocation === null),
     "invalid or temporally impossible coordinates must never cross the read-model boundary");
 });
+
+
+test("dispatcher candidate recommendations enforce dispatch eligibility and use consented proximity only as a workload tie-break", async () => {
+  const calls=[];
+  const queries=createPostgresNetworkOperationsQueries({async query(sql,args){
+    calls.push({sql,args});
+    return {rows:[
+      {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-far",
+        capacity:3,active_leg_count:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
+      {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-near",
+        capacity:2,active_leg_count:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
+      {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-private",
+        capacity:2,active_leg_count:1,location_latitude:null,location_longitude:null,location_accuracy_metres:null},
+    ]};
+  }});
+  const result=await queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"leg-1",now:"2026-12-08T12:00:00.000Z",limit:10,
+  });
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].args[0],"leg-1");
+  assert.ok(calls[0].sql.includes("rp.identity_status='verified'"));
+  assert.ok(calls[0].sql.includes("rp.qualification_status='qualified'"));
+  assert.ok(calls[0].sql.includes("runner_capabilities"));
+  assert.ok(calls[0].sql.includes("runner_jurisdictions"));
+  assert.ok(calls[0].sql.includes("runner_availability_windows"));
+  assert.ok(calls[0].sql.includes("runner_location_sharing"));
+  assert.ok(calls[0].sql.includes("dispatch_offers pending"));
+  assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),
+    ["runner-near","runner-far","runner-private"]);
+  assert.equal(result.rankingBasis,"workload_then_proximity");
+  assert.equal(result.recommendations[0].rank,1);
+  assert.ok(result.recommendations[0].straightLineDistanceKm < result.recommendations[1].straightLineDistanceKm);
+  assert.equal(result.recommendations[2].straightLineDistanceKm,null);
+  assert.ok(result.recommendations[2].reasons.includes("location_unavailable_not_used_for_eligibility"));
+  assert.equal("latitude" in result.recommendations[0],false);
+  assert.match(result.distanceDisclaimer,/not road distance or ETA/);
+});
+
+test("dispatcher candidate recommendations fail closed for non-dispatch roles and invalid limits", async () => {
+  const queries=createPostgresNetworkOperationsQueries({async query(){throw new Error("query must not run");}});
+  await assert.rejects(()=>queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"runner-1",role:"runner"},legId:"leg-1",now:"2026-12-08T12:00:00.000Z",
+  }),/Dispatcher role required/);
+  await assert.rejects(()=>queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"leg-1",now:"invalid",limit:51,
+  }),/Invalid dispatcher candidate recommendation query/);
+});
+
+test("dispatcher candidate recommendations return not-found for legs outside the live open dispatch window", async () => {
+  let calls=0;
+  const queries=createPostgresNetworkOperationsQueries({async query(){calls++;return {rows:[]};}});
+  const result=await queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"closed-leg",now:"2026-12-08T12:00:00.000Z",
+  });
+  assert.equal(calls,2);
+  assert.equal(result,null);
+});
