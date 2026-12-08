@@ -416,7 +416,7 @@ export class PostgresNetworkOperationsQueries {
           where jurisdiction.runner_id=rp.runner_id and jurisdiction.country_code=l.destination->>'countryCode'
             and jurisdiction.status='approved')
         and (m.manifest->>'requiredVehicleClass' is null or m.manifest->>'requiredVehicleClass'=rp.vehicle_class)
-      order by active_leg_count asc,rp.runner_id asc
+      order by committed_capacity_slots asc,rp.runner_id asc
       limit 250`,[input.legId,input.now]);
     if (!result.rows.length) {
       const leg = await this.pool.query<RawRow>(`select l.id from public.mission_legs l
@@ -446,7 +446,7 @@ export class PostgresNetworkOperationsQueries {
     });
     const workloadLevels = [...new Set(candidates.map(candidate => candidate.committedCapacitySlots))].sort((a,b) => a-b);
     const ranked = workloadLevels.flatMap(level => {
-      const group = candidates.filter(candidate => candidate.activeLegCount === level);
+      const group = candidates.filter(candidate => candidate.committedCapacitySlots === level);
       // Never penalize a Runner for declining location sharing: proximity ranks a workload tier
       // only when every candidate in that tier has a fresh, consented, accurate location.
       const proximityUsed = group.length > 1 && group.every(candidate => candidate.straightLineDistanceKm !== null);
