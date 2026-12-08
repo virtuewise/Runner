@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import * as Network from "expo-network";
 import { Stack } from "expo-router";
+import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
+import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import { StatusBar } from "expo-status-bar";
 import {
   pauseRunnerLocationRuntimeForAppBackground,
@@ -17,6 +19,10 @@ export default function RootLayout() {
   const networkAvailable = useRef<boolean | null>(null);
 
   useEffect(() => {
+    void runnerSupabaseAuth.restore().then(session => {
+      if (session) return connectRunnerIdentity(session);
+    }).catch(() => undefined);
+
     const networkSubscription = Network.addNetworkStateListener(state => {
       const nextAvailable = isRunnerNetworkAvailable(state);
       const restored = isRunnerNetworkRecovery(networkAvailable.current, nextAvailable);
