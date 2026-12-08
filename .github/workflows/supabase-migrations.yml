@@ -73,8 +73,8 @@ jobs:
           operational="supabase/migrations/20261208210008_runner_operational_rls.sql"
           if [[ -f "$operational" ]]; then
             for table in runner_profiles runner_capabilities runner_jurisdictions missions mission_legs custody_handovers mission_events idempotency_receipts dispatch_offers transactional_outbox runner_availability_windows runner_location_sharing runner_location_snapshots mission_incidents mission_incident_events custody_evidence_records outbox_replay_audit; do
-              grep -Eiq "alter table public\\.\${table} enable row level security" "$operational"
-              grep -Eiq "revoke all on table public\\.\${table} from public, anon, authenticated" "$operational"
+              grep -Eiq "alter table public\\.${table} enable row level security" "$operational"
+              grep -Eiq "revoke all on table public\\.${table} from public, anon, authenticated" "$operational"
             done
             grep -Eiq 'alter default privileges.*revoke all on tables from public, anon, authenticated' "$operational"
             grep -Eiq 'alter default privileges.*revoke all on sequences from public, anon, authenticated' "$operational"
