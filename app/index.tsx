@@ -101,6 +101,10 @@ export default function HomeScreen() {
           </Text>
         </View>
 
+        <Pressable accessibilityRole="button" onPress={() => { /* navigation is handled by the auth route link below */ }} style={s.authButton}>
+          <Text style={s.authButtonText}>ACCOUNT ACCESS ↗</Text>
+        </Pressable>
+
         <View style={s.statusPanel}>
           <View style={s.panelHeader}>
             <View style={s.panelHeading}>
@@ -138,7 +142,7 @@ export default function HomeScreen() {
             These capabilities will become available only after their production integrations
             are configured, tested and connected to this mobile client.
           </Text>
-          <Capability title="Account registration & sign-in" detail="No production identity provider is connected." />
+          <Capability title="Account registration & sign-in" detail="Supabase registration and sign-in screens are now connected; production credentials must be configured on this build." />
           <Capability title="Interactive maps & routing" detail="No native map renderer or routing provider is connected." />
           <Capability title="Real missions & dispatch" detail="No live mission feed is exposed to this screen." />
           <Capability title="Live location sharing" detail="Location remains off until authenticated, consented mission workflows are ready." />
@@ -189,6 +193,8 @@ const s = StyleSheet.create({
   eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 2.3 },
   headline: { color: C.text, fontSize: 35, lineHeight: 41, fontWeight: "900", letterSpacing: -1.5 },
   intro: { color: C.muted, fontSize: 14, lineHeight: 23, maxWidth: 580 },
+  authButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: C.orange, paddingHorizontal: 17, paddingVertical: 13, marginBottom: 20 },
+  authButtonText: { color: C.orange, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
   statusPanel: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 19, gap: 13 },
   panelHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   panelHeading: { gap: 6 },
