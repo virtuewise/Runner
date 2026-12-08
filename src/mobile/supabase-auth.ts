@@ -5,9 +5,12 @@ const REFRESH_TOKEN_KEY = "runner.supabase.refresh-token.v1";
 const REFRESH_EARLY_SECONDS = 60;
 const REQUEST_TIMEOUT_MS = 12_000;
 
+export type RunnerRole = "requester" | "runner" | "dispatcher" | "trust_operator";
+
 export interface RunnerAuthUser {
   readonly id: string;
   readonly email?: string;
+  readonly runnerRole?: RunnerRole;
 }
 
 export interface RunnerAuthSession {
@@ -55,13 +58,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function parseRunnerRole(appMetadata: unknown): RunnerRole | null {
+  if (!isRecord(appMetadata)) return null;
+  const role = appMetadata.runner_role;
+  return role === "requester" || role === "runner" || role === "dispatcher" || role === "trust_operator"
+    ? role
+    : null;
+}
+
 function parseUser(value: unknown): RunnerAuthUser {
   if (!isRecord(value) || typeof value.id !== "string" || value.id.length < 1) {
     throw new Error("SUPABASE_AUTH_INVALID_USER");
   }
+  const runnerRole = parseRunnerRole(value.app_metadata);
   return {
     id: value.id,
     ...(typeof value.email === "string" ? { email: value.email } : {}),
+    ...(runnerRole ? { runnerRole } : {}),
   };
 }
 
