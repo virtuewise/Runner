@@ -357,6 +357,10 @@ test("only dispatchers and trust operators can create offers and malformed comma
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,idempotencyKey:"short"}),
   }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
   assert.equal(invalid.status,400);assert.equal(allowed.calls.length,0);
+  const extraField=await allowed.handlers.createDispatcherOffer(new Request("https://runner.test/offers",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,dispatcherId:"attacker"}),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(extraField.status,400);assert.equal(allowed.calls.length,0);
 });
 test("dispatcher candidate recommendations require a dispatcher or trust operator and use the path leg ID",async()=>{
   const {handlers,calls}=fixture({actorId:"dispatcher-1",role:"dispatcher"});
