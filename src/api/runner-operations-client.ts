@@ -156,14 +156,14 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
 
     async createDispatcherOffer(legId: string, runnerId: string, idempotencyKey: string): Promise<DispatchOffer> {
       const leg = resourceId(legId, "dispatch leg ID");
-      const runner = resourceId(runnerId, "Runner ID");
+      resourceId(runnerId, "Runner ID");
       if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey))
         throw new Error("Offer idempotency key must contain 16 to 128 safe characters");
       const result = await session.post<{ readonly offer: DispatchOffer }>(
         `/v1/operations/dispatch-legs/${leg}/offers`, { runnerId: runnerId, idempotencyKey },
       );
       if (!result || !result.offer || result.offer.legId !== legId || result.offer.runnerId !== runnerId ||
-          result.offer.status !== "offered")
+          !["offered", "accepted", "declined", "expired", "revoked"].includes(result.offer.status))
         throw new Error("Invalid dispatcher offer acknowledgement");
       return result.offer;
     },
