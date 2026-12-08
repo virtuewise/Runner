@@ -201,22 +201,27 @@ export class RunnerSupabaseAuth {
 
   async signOut(): Promise<void> {
     const accessToken = this.session?.accessToken;
-    if (accessToken) {
-      const { url, key } = configuration();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-      try {
-        await fetch(`${url}/auth/v1/logout`, {
-          method: "POST",
-          headers: { apikey: key, authorization: `Bearer ${accessToken}` },
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timeout);
+    try {
+      if (accessToken) {
+        const { url, key } = configuration();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+        try {
+          await fetch(`${url}/auth/v1/logout`, {
+            method: "POST",
+            headers: { apikey: key, authorization: `Bearer ${accessToken}` },
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timeout);
+        }
       }
+    } finally {
+      // Local credentials are always discarded, even when the revocation request
+      // cannot reach Supabase. A later sign-in must establish a fresh session.
+      await this.clearLocalSession();
+      this.publish({ status: "signed_out" });
     }
-    await this.clearLocalSession();
-    this.publish({ status: "signed_out" });
   }
 
   private async clearLocalSession(): Promise<void> {
