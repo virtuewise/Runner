@@ -1,4 +1,5 @@
 import type { CustodyChallenge } from "../domain/mission/custody.ts";
+import type { Mission, MissionTerms } from "../domain/mission/types.ts";
 import type { DispatchOffer } from "../domain/mission/dispatch.ts";
 import type { IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
@@ -16,7 +17,7 @@ import type { OutboxDeadLetter, OutboxOperationalMetrics } from "../domain/missi
 
 export interface AuthenticatedApiSession {
   get<T>(path: string): Promise<T>;
-  post<T>(path: string, body: unknown): Promise<T>;
+  post<T>(path: string, body: unknown, headers?: HeadersInit): Promise<T>;
   openEventStream?(path: string, signal: AbortSignal, lastEventId?: string): Promise<{
     readonly status: number;
     readonly headers: HeadersInit;
@@ -85,6 +86,48 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
   return {
     supportsEventStreaming: typeof session.openEventStream === "function",
 
+    async createMission(terms: MissionTerms, key: string): Promise<Mission> {
+      if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key))
+        throw new Error("Mission idempotency key must contain 16 to 128 safe characters");
+      if (!terms || !terms.pickup || !terms.destination ||
+          !Number.isFinite(terms.pickup.latitude) || !Number.isFinite(terms.pickup.longitude) ||
+          !Number.isFinite(terms.destination.latitude) || !Number.isFinite(terms.destination.longitude))
+        throw new Error("Mission pickup and destination must have map coordinates");
+      const result = await session.post<{ readonly data: Mission }>("/v1/missions", { terms }, { "Idempotency-Key": key });
+      if (!result?.data || result.data.status !== "draft" || result.data.version < 1)
+        throw new Error("Invalid mission creation acknowledgement");
+      return result.data;
+    },
+
+    async quoteMission(missionId: string, expectedVersion: number, key: string): Promise<Mission> {
+      const id = resourceId(missionId, "mission ID");
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid mission version");
+      if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key))
+        throw new Error("Mission quote idempotency key must contain 16 to 128 safe characters");
+      const result = await session.post<{ readonly data: Mission }>(
+        "/v1/missions/" + id + "/quote", {}, { "Idempotency-Key": key, "If-Match": '"' + expectedVersion + '"' },
+      );
+      if (!result?.data || result.data.id !== missionId || result.data.status !== "quoted" ||
+          result.data.version <= expectedVersion || !result.data.quote)
+        throw new Error("Invalid mission quote acknowledgement");
+      return result.data;
+    },
+
+    async publishMission(missionId: string, expectedVersion: number, key: string): Promise<Mission> {
+      const id = resourceId(missionId, "mission ID");
+      if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)
+        throw new Error("Invalid mission version");
+      if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key))
+        throw new Error("Mission publish idempotency key must contain 16 to 128 safe characters");
+      const result = await session.post<{ readonly data: Mission }>(
+        "/v1/missions/" + id + "/publish", {}, { "Idempotency-Key": key, "If-Match": '"' + expectedVersion + '"' },
+      );
+      if (!result?.data || result.data.id !== missionId || result.data.status !== "open" ||
+          result.data.version <= expectedVersion)
+        throw new Error("Invalid mission publish acknowledgement");
+      return result.data;
+    },
     async getOffers(): Promise<readonly RunnerOfferInboxItem[]> {
       const result = await session.get<{ offers: readonly RunnerOfferInboxItem[] }>("/v1/runner/offers");
       return result.offers;
