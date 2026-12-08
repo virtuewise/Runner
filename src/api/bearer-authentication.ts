@@ -47,9 +47,7 @@ export function createBearerAuthenticator(
     // Supabase reserves top-level `role` for PostgreSQL (`authenticated`).
     // Runner roles must come from server-managed, signed app_metadata.
     const appMetadata = isRecord(claims.app_metadata) ? claims.app_metadata : null;
-    const role = appMetadata && "runner_role" in appMetadata
-      ? appMetadata.runner_role
-      : claims.role;
+    const role = appMetadata?.runner_role;
     const now = nowSeconds();
     const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? aud : [];
     if (typeof sub !== "string" || sub.length < 1 || sub.length > 128 ||
