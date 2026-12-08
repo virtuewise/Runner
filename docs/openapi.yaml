@@ -334,7 +334,26 @@ paths:
               required: [runnerId, idempotencyKey]
               properties:
                 runnerId: { type: string, format: uuid }
-                idempotencyKey: { type: string, minLength: 16, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+
+                idempotencyKey: { type: string, minLength: 16, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$' }
+      responses:
+        '201': { description: Short-lived offer created or idempotently replayed }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/dispatch-capacity:
+    get:
+      security:
+        - bearerAuth: []
+      summary: Read an aggregate declared Runner availability and capacity snapshot
+      description: Requires a server-authorized dispatcher or trust-operator principal. Returns aggregate counts only; availability is not route-eligible supply or a dispatch guarantee.
+      responses:
+        '200':
+          description: Aggregate availability and declared active-leg capacity with snapshot timestamp
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/incidents:
+    get:
       security:
         - bearerAuth: []
       summary: Read the prioritized incident and dispute queue
