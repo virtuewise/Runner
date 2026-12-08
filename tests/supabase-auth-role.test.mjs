@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseRunnerRole } from "../src/mobile/supabase-auth.ts";
+import { parseRunnerRole } from "../src/mobile/runner-role.ts";
 
 test("Runner role is read only from trusted Supabase app_metadata", () => {
   assert.equal(parseRunnerRole({ runner_role: "requester" }), "requester");

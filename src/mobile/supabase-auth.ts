@@ -1,11 +1,10 @@
 import * as SecureStore from "expo-secure-store";
 import { shouldClearSupabaseRefreshToken } from "./supabase-auth-policy.ts";
+import { parseRunnerRole, type RunnerRole } from "./runner-role.ts";
 
 const REFRESH_TOKEN_KEY = "runner.supabase.refresh-token.v1";
 const REFRESH_EARLY_SECONDS = 60;
 const REQUEST_TIMEOUT_MS = 12_000;
-
-export type RunnerRole = "requester" | "runner" | "dispatcher" | "trust_operator";
 
 export interface RunnerAuthUser {
   readonly id: string;
@@ -56,14 +55,6 @@ function configuration(): { url: string; key: string } {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function parseRunnerRole(appMetadata: unknown): RunnerRole | null {
-  if (!isRecord(appMetadata)) return null;
-  const role = appMetadata.runner_role;
-  return role === "requester" || role === "runner" || role === "dispatcher" || role === "trust_operator"
-    ? role
-    : null;
 }
 
 function parseUser(value: unknown): RunnerAuthUser {
