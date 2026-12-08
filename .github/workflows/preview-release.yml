@@ -43,8 +43,18 @@ jobs:
           app_version="$(node -p "require('./app.json').expo.version")"
           package_version="$(node -p "require('./package.json').version")"
           test "$tag_version" = "$app_version"
+          test "$tag_version" = "$app_version"
           test "$tag_version" = "$package_version"
-          echo "Validated release version: $tag_version"
+          [[ "$tag_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          grep -Fq "## $tag_version" CHANGELOG.md
+          echo "Validated release version and changelog: $tag_version"
+
+      - name: Require the tagged commit to be on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main --no-tags
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Verify Android toolchain
         run: |
