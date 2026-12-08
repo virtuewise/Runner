@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shouldClearSupabaseRefreshToken } from "../src/mobile/supabase-auth.ts";
+import { shouldClearSupabaseRefreshToken } from "../src/mobile/supabase-auth-policy.ts";
 
 test("only terminal Supabase auth responses clear a stored refresh token", () => {
   for (const status of [400, 401, 403]) {
