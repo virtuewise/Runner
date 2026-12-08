@@ -2,6 +2,7 @@ import type { CustodyChallenge } from "../domain/mission/custody.ts";
 import type { IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
 import type {
+  DispatcherCandidateRecommendationSet,
   DispatcherQueueItem,
   IncidentQueueItem,
   MissionEventReplayPage,
@@ -140,6 +141,16 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
         `/v1/operations/dispatch-queue?limit=${boundedLimit(limit)}`,
       );
       return result.queue;
+    },
+
+    async getDispatcherCandidateRecommendations(legId: string, limit = 25): Promise<DispatcherCandidateRecommendationSet> {
+      const id = resourceId(legId, "dispatch leg ID");
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)
+        throw new Error("Candidate recommendation limit must be an integer between 1 and 50");
+      const result = await session.get<{ recommendations: DispatcherCandidateRecommendationSet }>(
+        `/v1/operations/dispatch-legs/${id}/candidates?limit=${limit}`,
+      );
+      return result.recommendations;
     },
 
     async getIncidentQueue(limit = 100): Promise<readonly IncidentQueueItem[]> {
