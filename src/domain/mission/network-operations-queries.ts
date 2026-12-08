@@ -399,6 +399,9 @@ export class PostgresNetworkOperationsQueries {
             and active.status not in ('delivered','cancelled','failed')) +
           (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
             and pending.status='offered' and pending.expires_at>$2::timestamptz))
+        and not exists(select 1 from public.dispatch_offers existing_offer
+          where existing_offer.leg_id=l.id and existing_offer.runner_id=rp.runner_id
+            and existing_offer.status='offered' and existing_offer.expires_at>$2::timestamptz)
         and exists(select 1 from public.runner_availability_windows availability_window
           where availability_window.runner_id=rp.runner_id and availability_window.status='available'
             and availability_window.available_from<=l.service_window_start
