@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
+import { disconnectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../src/domain/mission/incident-operations-queries.ts";
@@ -407,6 +408,11 @@ export default function OperationsScreen() {
             <RunnerLiveSignal active={sessionReady} />
             <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
           </View>
+          <RunnerMotionPressable accessibilityRole="button" onPress={() => {
+            void disconnectRunnerIdentity().catch(cause => setError(errorLabel(cause))).finally(() => router.replace("/auth"));
+          }} style={s.signOutButton}>
+            <Text style={s.signOutText}>SIGN OUT</Text>
+          </RunnerMotionPressable>
         </View>
 
         <View style={s.heading}>
@@ -888,6 +894,8 @@ const s = StyleSheet.create({
   markCut: { width: 7, height: 7, backgroundColor: C.orange },
   logo: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
   orange: { color: C.orange },
+  signOutButton: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 8 },
+  signOutText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   sessionPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.border },
   dot: { width: 6, height: 6, borderRadius: 4 },
   dotLive: { backgroundColor: C.green },

@@ -19,6 +19,8 @@ export interface RunnerProcessHandle {
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
     server.close(error => error ? reject(error) : resolve());
+    // Close idle keep-alive sockets after stopping acceptance; active requests still drain.
+    server.closeIdleConnections();
   });
 }
 
