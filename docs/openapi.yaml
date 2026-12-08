@@ -661,13 +661,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiError'
- }
-      responses:
-        '201': { description: Time-limited offer created or idempotently replayed }
-        '400': { $ref: '#/components/responses/ApiError' }
-        '401': { $ref: '#/components/responses/ApiError' }
-        '403': { $ref: '#/components/responses/ApiError' }
-        '409': { description: Leg is no longer open or selected Runner is no longer eligible }
   /v1/operations/incidents:
     get:
       security:
