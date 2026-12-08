@@ -231,11 +231,11 @@ test("dispatcher candidate recommendations enforce dispatch eligibility and use 
     calls.push({sql,args});
     return {rows:[
       {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-far",
-        capacity:3,active_leg_count:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
+        capacity:3,committed_capacity_slots:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
       {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-near",
-        capacity:2,active_leg_count:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
+        capacity:2,committed_capacity_slots:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
       {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-private",
-        capacity:2,active_leg_count:1,location_latitude:null,location_longitude:null,location_accuracy_metres:null},
+        capacity:2,committed_capacity_slots:1,location_latitude:null,location_longitude:null,location_accuracy_metres:null},
     ]};
   }});
   const result=await queries.getDispatcherCandidateRecommendations({
@@ -288,9 +288,9 @@ test("proximity breaks workload ties only when every candidate in that tier has 
   const queries=createPostgresNetworkOperationsQueries({async query(){
     return {rows:[
       {pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-far",
-        capacity:3,active_leg_count:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
+        capacity:3,committed_capacity_slots:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
       {pickup_latitude:"-26.2041",pickup_longitude:28.0473,runner_id:"runner-near",
-        capacity:2,active_leg_count:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
+        capacity:2,committed_capacity_slots:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
     ]};
   }});
   const result=await queries.getDispatcherCandidateRecommendations({
