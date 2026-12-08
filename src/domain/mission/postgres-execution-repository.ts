@@ -78,6 +78,25 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       serviceWindowStart:iso(row.service_window_start),serviceWindowEnd:iso(row.service_window_end),version:Number(row.sequence_version)};
     this.currentLeg=leg; this.currentNow=input.now; return leg;
   }
+  async lockDispatchLeg(legId:string,now:string):Promise<DispatchLeg|null>{
+    const q=await this.client.query<LegRow>(`select l.id,l.mission_id,l.leg_number,l.status,
+      coalesce(l.origin->>'countryCode','') as origin_country,
+      coalesce(l.destination->>'countryCode','') as destination_country,
+      array(select jsonb_array_elements_text(coalesce(m.manifest->'requiredCapabilities','[]'::jsonb))) as required_capabilities,
+      coalesce(m.manifest->>'requiredVehicleClass',null) as required_vehicle_class,
+      l.service_window_start,l.service_window_end,l.sequence_version
+      from public.mission_legs l join public.missions m on m.id=l.mission_id
+      where l.id=$1 and l.status='open' and m.status in ('open','matching')
+        and l.service_window_start <= $2::timestamptz
+        and l.service_window_end >= $2::timestamptz
+      for update of l`,[legId,now]);
+    const row=q.rows[0];if(!row)return null;
+    const leg:DispatchLeg={id:row.id,missionId:row.mission_id,legNumber:Number(row.leg_number),status:row.status,
+      originCountry:row.origin_country,destinationCountry:row.destination_country,
+      requiredCapabilities:row.required_capabilities??[],...(row.required_vehicle_class?{requiredVehicleClass:row.required_vehicle_class}:{}),
+      serviceWindowStart:iso(row.service_window_start),serviceWindowEnd:iso(row.service_window_end),version:Number(row.sequence_version)};
+    this.currentLeg=leg;this.currentNow=now;return leg;
+  }
   async findCandidates(leg:DispatchLeg,limit:number):Promise<readonly string[]>{
     const q=await this.client.query<{runner_id:string}>(`select rp.runner_id from public.runner_profiles rp
       where rp.identity_status='verified' and rp.qualification_status='qualified' and rp.is_active
