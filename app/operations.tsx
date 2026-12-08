@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
+  Alert,
   Linking,
   Pressable,
   SafeAreaView,
@@ -86,6 +87,8 @@ export default function OperationsScreen() {
   const [candidateSet, setCandidateSet] = useState<DispatcherCandidateRecommendationSet | null>(null);
   const [candidateBusyLegId, setCandidateBusyLegId] = useState<string | null>(null);
   const candidateRequestRef = useRef(0);
+  const [pendingDispatchRunnerId, setPendingDispatchRunnerId] = useState<string | null>(null);
+  const [dispatchOfferNotice, setDispatchOfferNotice] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
@@ -229,6 +232,42 @@ export default function OperationsScreen() {
     } finally {
       if (candidateRequestRef.current === requestId) setCandidateBusyLegId(null);
     }
+  };
+
+  const issueDispatcherOffer = async (legId: string, runnerId: string) => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setPendingDispatchRunnerId(runnerId);
+    setDispatchOfferNotice(null);
+    setError(null);
+    try {
+      const offer = await client.createDispatcherOffer(
+        legId,
+        runnerId,
+        `dispatch:${legId}:${runnerId}:${Date.now()}`,
+      );
+      setDispatchOfferNotice(`OFFER SENT · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${timeLabel(offer.expiresAt).toUpperCase()}`);
+      const [updatedCandidates] = await Promise.all([
+        client.getDispatcherCandidateRecommendations(legId),
+        refresh(),
+      ]);
+      if (candidateLegId === legId) setCandidateSet(updatedCandidates);
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setPendingDispatchRunnerId(null);
+    }
+  };
+
+  const confirmDispatcherOffer = (legId: string, runnerId: string) => {
+    Alert.alert(
+      "Issue a five-minute offer?",
+      `Send this mission leg to Runner ${runnerId.slice(0, 8).toUpperCase()}? The Runner must accept before assignment is committed.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Issue offer", onPress: () => void issueDispatcherOffer(legId, runnerId) },
+      ],
+    );
   };
 
   const loadIncidentTimeline = async (incidentId: string): Promise<readonly IncidentTimelineEntry[]> => {
@@ -560,11 +599,15 @@ export default function OperationsScreen() {
                               <Text style={s.smallMeta}>{candidate.committedCapacitySlots} COMMITTED / {candidate.capacity} DECLARED SLOTS</Text>
                               <Text style={s.smallMeta}>{candidate.straightLineDistanceKm === null ? "LOCATION NOT SHARED OR NOT FRESH · NOT USED" : candidate.straightLineDistanceKm.toFixed(1) + " KM STRAIGHT-LINE · ±" + Math.round(candidate.locationAccuracyMetres ?? 0) + " M"}</Text>
                               <Text style={s.candidateReasons}>ACTIVE WORKLOAD PRIORITY{candidate.reasons.includes("pickup_proximity_tiebreak") ? " · PROXIMITY TIE-BREAK" : ""}</Text>
+                              <Pressable accessibilityRole="button" disabled={pendingDispatchRunnerId !== null} onPress={() => confirmDispatcherOffer(item.legId, candidate.runnerId)} style={[s.secondaryButton, pendingDispatchRunnerId !== null ? s.disabledButton : null]}>
+                                <Text style={s.secondaryText}>{pendingDispatchRunnerId === candidate.runnerId ? "SENDING OFFER…" : "REVIEW & ISSUE OFFER · 5 MIN"}</Text>
+                              </Pressable>
                             </View>
                           </View>
                         )) : <Text style={s.body}>No eligible candidates are available for this leg at the current service-window snapshot.</Text>}
                         <Text style={s.smallMeta}>{candidateSet.distanceDisclaimer.toUpperCase()} · AS OF {timeLabel(candidateSet.asOf).toUpperCase()}</Text>
-                        <Text style={s.candidateGuardrail}>RECOMMENDATIONS ONLY. NO OFFER CREATED, NO CAPACITY RESERVED, NO RUNNER ASSIGNED.</Text>
+                        {dispatchOfferNotice ? <Text style={s.consent}>{dispatchOfferNotice}</Text> : null}
+                        <Text style={s.candidateGuardrail}>OFFERS REQUIRE EXPLICIT DISPATCHER CONFIRMATION. RUNNER ACCEPTANCE IS REQUIRED BEFORE ASSIGNMENT.</Text>
                       </View>
                     ) : null}
                   </View>
