@@ -1,4 +1,3 @@
-import type { Pool } from "pg";
 import {
   startRunnerPostgresProcess,
   type RunnerPostgresProcess,
@@ -26,7 +25,7 @@ export async function startSupabaseRunnerPostgresProcess(
     authentication = createSupabaseAuthentication({ supabaseUrl, audience });
   } catch (startupError) {
     try {
-      await (processOptions.pool as Pool).end();
+      await processOptions.pool.end();
     } catch (cleanupError) {
       throw new AggregateError(
         [startupError, cleanupError],
