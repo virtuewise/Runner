@@ -23,8 +23,18 @@ function mockSession() {
       if (path.includes("/events?")) return { events: [{ eventId: "event-2", sequence: 2 }], hasMore: false, nextCursor: 2 };
       throw new Error("Unexpected GET " + path);
     },
-    async post(path, body) {
-      calls.push({ method: "POST", path, body });
+    async post(path, body, headers) {
+      calls.push({ method: "POST", path, body, ...(headers ? { headers } : {}) });
+      const missionTerms = {
+        category: "parcel", description: "Sealed document pack", currency: "ZAR",
+        declaredValueMinor: 12500, weightGrams: 500, requiredCapabilities: [],
+        prohibitedItemScreeningPassed: false,
+        pickup: { countryCode: "ZA", locality: "Johannesburg", addressLine: "1 Main Road", latitude: -26.2, longitude: 28.0 },
+        destination: { countryCode: "ZA", locality: "Sandton", addressLine: "2 Rivonia Road", latitude: -26.1, longitude: 28.05 },
+      };
+      if (path === "/v1/missions") return { data: { id: "mission-uuid", requesterId: "requester-1", status: "draft", terms: missionTerms, createdAt: "2026-12-08T12:00:00.000Z", updatedAt: "2026-12-08T12:00:00.000Z", version: 1 } };
+      if (path === "/v1/missions/mission-uuid/quote") return { data: { id: "mission-uuid", requesterId: "requester-1", status: "quoted", terms: missionTerms, quote: { requesterTotal: { amountMinor: 2500, currency: "ZAR" } }, createdAt: "2026-12-08T12:00:00.000Z", updatedAt: "2026-12-08T12:01:00.000Z", version: 2 } };
+      if (path === "/v1/missions/mission-uuid/publish") return { data: { id: "mission-uuid", requesterId: "requester-1", status: "open", terms: missionTerms, quote: { requesterTotal: { amountMinor: 2500, currency: "ZAR" } }, createdAt: "2026-12-08T12:00:00.000Z", updatedAt: "2026-12-08T12:02:00.000Z", version: 3 } };
       if (path === "/v1/runner/location-sharing")
         return { purpose: "active_mission", enabled: body.enabled };
       if (path === "/v1/runner/location") return { status: "recorded" };
@@ -375,4 +385,48 @@ test("Runner location-sharing responses must be valid and confirm the requested 
   });
   assert.deepEqual(await valid.getLocationSharing(), { purpose: "active_mission", enabled: true });
   assert.deepEqual(await valid.setLocationSharing(true), { purpose: "active_mission", enabled: true });
+});
+
+test("requester client creates, quotes and publishes a mission with server-owned idempotency and version headers", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const terms = {
+    category: "parcel", description: "Sealed document pack", currency: "ZAR",
+    declaredValueMinor: 12500, weightGrams: 500, requiredCapabilities: [],
+    prohibitedItemScreeningPassed: false,
+    pickup: { countryCode: "ZA", locality: "Johannesburg", addressLine: "1 Main Road", latitude: -26.2, longitude: 28.0 },
+    destination: { countryCode: "ZA", locality: "Sandton", addressLine: "2 Rivonia Road", latitude: -26.1, longitude: 28.05 },
+  };
+  const created = await client.createMission(terms, "create-mission-key-0001");
+  assert.equal(created.status, "draft");
+  assert.equal(session.calls.at(-1).path, "/v1/missions");
+  assert.equal(session.calls.at(-1).headers["Idempotency-Key"], "create-mission-key-0001");
+
+  const quoted = await client.quoteMission(created.id, created.version, "quote-mission-key-0001");
+  assert.equal(quoted.status, "quoted");
+  assert.equal(session.calls.at(-1).path, "/v1/missions/mission-uuid/quote");
+  assert.equal(session.calls.at(-1).headers["If-Match"], '"1"');
+  assert.equal(session.calls.at(-1).headers["Idempotency-Key"], "quote-mission-key-0001");
+
+  const published = await client.publishMission(quoted.id, quoted.version, "publish-mission-key-0001");
+  assert.equal(published.status, "open");
+  assert.equal(session.calls.at(-1).path, "/v1/missions/mission-uuid/publish");
+  assert.equal(session.calls.at(-1).headers["If-Match"], '"2"');
+  assert.equal(session.calls.at(-1).headers["Idempotency-Key"], "publish-mission-key-0001");
+});
+
+test("requester client rejects missing map coordinates and invalid mission command headers", async () => {
+  const session = mockSession();
+  const client = createRunnerOperationsClient(session);
+  const terms = {
+    category: "parcel", description: "Sealed document pack", currency: "ZAR",
+    declaredValueMinor: 12500, weightGrams: 500, requiredCapabilities: [],
+    prohibitedItemScreeningPassed: false,
+    pickup: { countryCode: "ZA", locality: "Johannesburg", addressLine: "1 Main Road" },
+    destination: { countryCode: "ZA", locality: "Sandton", addressLine: "2 Rivonia Road", latitude: -26.1, longitude: 28.05 },
+  };
+  await assert.rejects(() => client.createMission(terms, "create-mission-key-0001"), /map coordinates/);
+  await assert.rejects(() => client.createMission({ ...terms, pickup: { ...terms.pickup, latitude: -26.2, longitude: 28.0 } }, "short"), /idempotency key/);
+  await assert.rejects(() => client.quoteMission("mission-uuid", 0, "quote-mission-key-0001"), /mission version/);
+  assert.equal(session.calls.length, 0);
 });
