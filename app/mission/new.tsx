@@ -56,8 +56,10 @@ function currencyDigits(currency: string): number {
 function minorUnits(value: string, currency: string): number | null {
   if (!/^[A-Z]{3}$/.test(currency) || !/^\d+(?:\.\d{1,4})?$/.test(value.trim())) return null;
   const amount = Number(value);
-  if (!Number.isFinite(amount) || amount < 0) return null;
-  const factor = 10 ** currencyDigits(currency);
+  const digits = currencyDigits(currency);
+  const fraction = value.trim().split(".")[1] ?? "";
+  if (!Number.isFinite(amount) || amount < 0 || fraction.length > digits) return null;
+  const factor = 10 ** digits;
   const minor = Math.round(amount * factor);
   return Number.isSafeInteger(minor) ? minor : null;
 }
@@ -155,6 +157,9 @@ export default function NewMissionScreen() {
   const [pinTarget, setPinTarget] = useState<"pickup" | "destination">("pickup");
   const [deviceLocation, setDeviceLocation] = useState<Pin | null>(null);
   const [mission, setMission] = useState<Mission | null>(null);
+  const [createKey] = useState(() => Crypto.randomUUID());
+  const [quoteKey] = useState(() => Crypto.randomUUID());
+  const [publishKey] = useState(() => Crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -240,7 +245,7 @@ export default function NewMissionScreen() {
     if (!client) return setError("Runner API session is not connected.");
     setBusy(true);
     try {
-      const created = await client.createMission(terms, Crypto.randomUUID());
+      const created = await client.createMission(terms, createKey);
       setMission(created);
     } catch (cause) {
       setError(errorLabel(cause));
@@ -256,7 +261,7 @@ export default function NewMissionScreen() {
     setBusy(true);
     setError(null);
     try {
-      setMission(await client.quoteMission(mission.id, mission.version, Crypto.randomUUID()));
+      setMission(await client.quoteMission(mission.id, mission.version, quoteKey));
     } catch (cause) {
       setError(errorLabel(cause));
     } finally {
@@ -271,7 +276,7 @@ export default function NewMissionScreen() {
     setBusy(true);
     setError(null);
     try {
-      const published = await client.publishMission(mission.id, mission.version, Crypto.randomUUID());
+      const published = await client.publishMission(mission.id, mission.version, publishKey);
       router.replace({ pathname: "/mission/[missionId]", params: { missionId: published.id } });
     } catch (cause) {
       setError(errorLabel(cause));
