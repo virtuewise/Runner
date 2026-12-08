@@ -9,7 +9,11 @@
 
 Runner needs a maintainable production stack for a mobile movement network, transactional mission orchestration, high-throughput dispatch, location-aware operations, provider integrations and future analytics. Additional languages can improve a system only when they provide a capability that the existing stack cannot deliver economically or safely.
 
-The current architecture is a TypeScript/Expo client and Node.js service boundary, PostgreSQL as the transactional source of truth, and an experimental Rust dispatch-compute boundary. Production hosting, external provider credentials and native release signing are not yet configured. Introducing several service runtimes before those boundaries exist would increase deployment, security, observability and on-call costs without proven user benefit.
+The current architecture is a TypeScript/Expo client and Node.js service boundary,
+PostgreSQL as the transactional source of truth, and an experimental Rust dispatch-compute
+boundary. Production hosting, external provider credentials and native release signing are
+not yet configured. Introducing several service runtimes before those boundaries exist would
+increase deployment, security, observability and on-call costs without proven user benefit.
 
 ## Decision
 
@@ -17,7 +21,7 @@ Adopt a deliberately small, capability-led language portfolio:
 
 1. **TypeScript — primary product and orchestration language.** Keep the Expo/React Native application, Fetch API boundary, provider adapters, application workflows and ordinary I/O-bound services in TypeScript. Preserve strict types and shared contracts across client and server.
 2. **Rust — performance- and correctness-sensitive compute.** Continue the bounded dispatch-ranking and algorithmic compute work where profiling demonstrates a material benefit. Keep TypeScript/PostgreSQL authoritative for business policy, authorization, mission state and transactional decisions until parity, operational ownership and production benchmarks justify any change.
-3. **SQL — data and transactional contract.** Treat PostgreSQL schema, constraints, indexes, migrations, transactions and query plans as first-class production engineering. Prefer explicit, reviewed SQL for critical read models and transactional paths.
+3. **SQL — data and transactional contract.** Treat PostgreSQL schema, constraints, indices, migrations, transactions and query plans as first-class production engineering. Prefer explicit, reviewed SQL for critical read models and transactional paths.
 4. **Python — optional analytical and ML workbench.** Introduce it for offline demand forecasting, simulation, data science and model evaluation when real, governed datasets and measurable use cases exist. Do not make Python a second mission API or authoritative decision runtime by default.
 5. **Kotlin and Swift — native mobile extensions only.** Use Kotlin for Android-specific capabilities and Swift for iOS-specific capabilities when React Native/Expo APIs cannot meet a demonstrated requirement, such as reliable platform background execution, native location integration or device security. Keep platform-specific code behind narrow, tested bridges.
 6. **Go — deferred infrastructure-service option.** Consider Go only when Runner has a separately deployed infrastructure daemon or provider gateway whose concurrency, static deployment, operational isolation or team ownership justifies another runtime. Do not introduce Go merely to duplicate existing TypeScript API or Rust compute responsibilities.
