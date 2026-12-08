@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   filterDispatcherQueue,
   summarizeDispatcherQueue,
+  summarizeDispatcherNetworkPulse,
 } from "../src/domain/mission/dispatch-queue-insights.ts";
 
 const now = "2026-12-04T12:00:00.000Z";
@@ -80,4 +81,41 @@ test("dispatcher location-gap insights classify stale and unshared fixes as gaps
   const queue = [fresh, stale, notShared, unavailable];
   assert.equal(summarizeDispatcherQueue(queue, now).locationGaps, 3);
   assert.deepEqual(filterDispatcherQueue(queue, "location_gap", now), [stale, notShared, unavailable]);
+});
+
+test("network pulse reports assignment and fresh-location coverage from active queue legs only", () => {
+  const queue = [
+    item({ legId: "fresh", runnerLocationStatus: "fresh", activeOfferStatus: "offered" }),
+    item({ legId: "stale", runnerLocationStatus: "stale" }),
+    item({ legId: "unassigned", assignedRunnerId: null, activeOfferStatus: "offered" }),
+    item({ legId: "private", runnerLocationStatus: "not_shared" }),
+    item({ legId: "delivered", legStatus: "delivered", assignedRunnerId: null, activeOfferStatus: "offered" }),
+  ];
+
+  assert.deepEqual(summarizeDispatcherNetworkPulse(queue), {
+    activeLegs: 4,
+    assignedLegs: 3,
+    unassignedLegs: 1,
+    freshLocationLegs: 1,
+    locationVisibilityGaps: 2,
+    assignmentCoveragePercent: 75,
+    locationFreshnessPercent: 33,
+    pendingOffers: 2,
+  });
+});
+
+test("network pulse reports unavailable percentages for an empty or unassigned-only snapshot", () => {
+  assert.deepEqual(summarizeDispatcherNetworkPulse([]), {
+    activeLegs: 0,
+    assignedLegs: 0,
+    unassignedLegs: 0,
+    freshLocationLegs: 0,
+    locationVisibilityGaps: 0,
+    assignmentCoveragePercent: null,
+    locationFreshnessPercent: null,
+    pendingOffers: 0,
+  });
+  assert.equal(summarizeDispatcherNetworkPulse([
+    item({ assignedRunnerId: null }),
+  ]).locationFreshnessPercent, null);
 });

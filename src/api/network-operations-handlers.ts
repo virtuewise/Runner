@@ -15,7 +15,7 @@ export interface NetworkOperationsHandlerDependencies {
   readonly incidentRepository: IncidentRepository;
   readonly incidentTimeline: (input: { readonly principal: OperationsPrincipal; readonly incidentId: string }) => Promise<readonly IncidentTimelineEntry[] | null>;
   readonly queries: Pick<PostgresNetworkOperationsQueries,
-    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getIncidentQueue">;
+    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getIncidentQueue" | "getDispatcherCapacitySnapshot">;
   readonly now: () => string;
 }
 const json = (body: unknown, status = 200): Response =>
@@ -317,6 +317,15 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
           principal, missionId, afterSequence: after, limit,
         }),
       });
+    },
+
+    async dispatcherCapacity(request: Request): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      if (principal.role !== "dispatcher" && principal.role !== "trust_operator") return forbidden();
+      const snapshot = await deps.queries.getDispatcherCapacitySnapshot({ principal, now: deps.now() });
+      return json({ snapshot });
     },
 
     async dispatcherQueue(request: Request): Promise<Response> {

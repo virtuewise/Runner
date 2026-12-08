@@ -85,6 +85,15 @@ export interface IncidentQueueItem {
   readonly assignedOperatorId: string | null;
   readonly evidenceRefs: readonly string[];
 }
+export interface DispatcherCapacitySnapshot {
+  readonly asOf: string;
+  readonly availableVerifiedRunners: number;
+  readonly occupiedActiveLegs: number;
+  readonly declaredCapacitySlots: number;
+  readonly uncommittedCapacitySlots: number;
+  readonly runnersAtDeclaredCapacity: number;
+}
+
 export interface DispatcherQueueItem {
   readonly missionId: string;
   readonly missionStatus: string;
@@ -319,6 +328,42 @@ export class PostgresNetworkOperationsQueries {
       reporterRole:row.reporter_role,createdAt:asIso(row.created_at)!,updatedAt:asIso(row.updated_at)!,
       version:Number(row.version),assignedOperatorId:row.assigned_operator_id,evidenceRefs:row.evidence_refs??[],
     }));
+  }
+
+  async getDispatcherCapacitySnapshot(input: {
+    readonly principal: OperationsPrincipal;
+    readonly now: string;
+  }): Promise<DispatcherCapacitySnapshot> {
+    if (input.principal.role !== "dispatcher" && input.principal.role !== "trust_operator")
+      throw new Error("Dispatcher role required");
+    if (!input.principal.actorId || !Number.isFinite(Date.parse(input.now)))
+      throw new Error("Invalid dispatcher capacity snapshot query");
+    const result = await this.pool.query<RawRow>(`with available_runners as (
+      select rp.runner_id,rp.max_active_legs,count(l.id)::integer as occupied_legs
+      from public.runner_profiles rp
+      left join public.mission_legs l on l.assigned_runner_id=rp.runner_id
+        and l.status not in ('delivered','cancelled','failed')
+      where rp.identity_status='verified' and rp.qualification_status='qualified' and rp.is_active=true
+        and exists(select 1 from public.runner_availability_windows availability_window
+          where availability_window.runner_id=rp.runner_id and availability_window.status='available'
+            and availability_window.available_from<=$1::timestamptz and availability_window.available_until>$1::timestamptz)
+      group by rp.runner_id,rp.max_active_legs
+    )
+    select count(*)::integer as available_verified_runners,
+      coalesce(sum(occupied_legs),0)::integer as occupied_active_legs,
+      coalesce(sum(max_active_legs),0)::integer as declared_capacity_slots,
+      coalesce(sum(greatest(max_active_legs-occupied_legs,0)),0)::integer as uncommitted_capacity_slots,
+      sum(case when occupied_legs>=max_active_legs then 1 else 0 end)::integer as runners_at_declared_capacity
+    from available_runners`,[input.now]);
+    const row = result.rows[0] ?? {};
+    return {
+      asOf: new Date(input.now).toISOString(),
+      availableVerifiedRunners: Number(row.available_verified_runners ?? 0),
+      occupiedActiveLegs: Number(row.occupied_active_legs ?? 0),
+      declaredCapacitySlots: Number(row.declared_capacity_slots ?? 0),
+      uncommittedCapacitySlots: Number(row.uncommitted_capacity_slots ?? 0),
+      runnersAtDeclaredCapacity: Number(row.runners_at_declared_capacity ?? 0),
+    };
   }
 
   async getDispatcherQueue(input: {

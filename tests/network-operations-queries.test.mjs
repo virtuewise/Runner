@@ -223,3 +223,70 @@ test("dispatcher location projection fails closed on invalid coordinates, accura
   assert.ok(queue.every(item => item.runnerLocation === null),
     "invalid or temporally impossible coordinates must never cross the read-model boundary");
 });
+
+
+test("dispatcher capacity snapshot counts only verified qualified active Runners with a live available window", async () => {
+  let sql, values;
+  const queries = createPostgresNetworkOperationsQueries({ async query(q, args) {
+    sql = q; values = args;
+    return { rows: [{
+      available_verified_runners: "4",
+      occupied_active_legs: "5",
+      declared_capacity_slots: "8",
+      uncommitted_capacity_slots: "3",
+      runners_at_declared_capacity: "1",
+    }] };
+  }});
+  const snapshot = await queries.getDispatcherCapacitySnapshot({
+    principal: { actorId: "dispatcher-auth", role: "dispatcher" },
+    now: "2026-12-08T12:00:00.000Z",
+  });
+  assert.deepEqual(values, ["2026-12-08T12:00:00.000Z"]);
+  assert.match(sql, /rp\.identity_status='verified'/);
+  assert.match(sql, /rp\.qualification_status='qualified'/);
+  assert.match(sql, /rp\.is_active=true/);
+  assert.match(sql, /window\.status='available'/);
+  assert.match(sql, /window\.available_from<=\$1::timestamptz/);
+  assert.match(sql, /window\.available_until>\$1::timestamptz/);
+  assert.match(sql, /l\.status not in \('delivered','cancelled','failed'\)/);
+  assert.match(sql, /greatest\(max_active_legs-occupied_legs,0\)/);
+  assert.doesNotMatch(sql, /select\s+rp\.runner_id[\s\S]*?runner_capabilities/);
+  assert.deepEqual(snapshot, {
+    asOf: "2026-12-08T12:00:00.000Z",
+    availableVerifiedRunners: 4,
+    occupiedActiveLegs: 5,
+    declaredCapacitySlots: 8,
+    uncommittedCapacitySlots: 3,
+    runnersAtDeclaredCapacity: 1,
+  });
+});
+
+test("dispatcher capacity snapshot rejects non-dispatcher access before querying", async () => {
+  let called = false;
+  const queries = createPostgresNetworkOperationsQueries({ async query() {
+    called = true;
+    return { rows: [] };
+  }});
+  await assert.rejects(() => queries.getDispatcherCapacitySnapshot({
+    principal: { actorId: "runner", role: "runner" },
+    now: "2026-12-08T12:00:00.000Z",
+  }), /Dispatcher role required/);
+  assert.equal(called, false);
+});
+
+test("dispatcher capacity snapshot fails closed on invalid time and normalizes an empty aggregate", async () => {
+  const queries = createPostgresNetworkOperationsQueries({ async query() { return { rows: [] }; } });
+  await assert.rejects(() => queries.getDispatcherCapacitySnapshot({
+    principal: { actorId: "dispatcher", role: "dispatcher" }, now: "invalid",
+  }), /Invalid dispatcher capacity snapshot query/);
+  assert.deepEqual(await queries.getDispatcherCapacitySnapshot({
+    principal: { actorId: "dispatcher", role: "dispatcher" }, now: "2026-12-08T12:00:00Z",
+  }), {
+    asOf: "2026-12-08T12:00:00.000Z",
+    availableVerifiedRunners: 0,
+    occupiedActiveLegs: 0,
+    declaredCapacitySlots: 0,
+    uncommittedCapacitySlots: 0,
+    runnersAtDeclaredCapacity: 0,
+  });
+});

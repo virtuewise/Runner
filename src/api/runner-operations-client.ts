@@ -2,6 +2,7 @@ import type { CustodyChallenge } from "../domain/mission/custody.ts";
 import type { IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
 import type {
+  DispatcherCapacitySnapshot,
   DispatcherQueueItem,
   IncidentQueueItem,
   MissionEventReplayPage,
@@ -133,6 +134,11 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       if (result.enabled !== enabled)
         throw new Error("Runner location-sharing acknowledgement did not match the requested state");
       return result;
+    },
+
+    async getDispatcherCapacitySnapshot(): Promise<DispatcherCapacitySnapshot> {
+      const result = await session.get<{ snapshot: DispatcherCapacitySnapshot }>("/v1/operations/dispatch-capacity");
+      return result.snapshot;
     },
 
     async getDispatcherQueue(limit = 100): Promise<readonly DispatcherQueueItem[]> {
