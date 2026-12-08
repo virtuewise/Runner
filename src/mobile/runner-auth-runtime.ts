@@ -16,6 +16,10 @@ export async function connectRunnerIdentity(session: RunnerAuthSession): Promise
 }
 
 export async function disconnectRunnerIdentity(): Promise<void> {
-  await signOutExpoRunnerMobileSession();
-  await runnerSupabaseAuth.signOut();
+  try {
+    await signOutExpoRunnerMobileSession();
+  } finally {
+    // Never leave a refresh token persisted if native/API teardown fails.
+    await runnerSupabaseAuth.signOut();
+  }
 }
