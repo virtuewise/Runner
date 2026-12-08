@@ -250,6 +250,7 @@ test("dispatcher candidate recommendations enforce dispatch eligibility and use 
   assert.ok(calls[0].sql.includes("runner_availability_windows"));
   assert.ok(calls[0].sql.includes("runner_location_sharing"));
   assert.ok(calls[0].sql.includes("dispatch_offers pending"));
+  assert.ok(calls[0].sql.includes("dispatch_offers existing_offer"),"a Runner with an active offer on this leg is not recommended again");
   assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),
     ["runner-far","runner-near","runner-private"]);
   assert.equal(result.rankingBasis,"workload_only");
