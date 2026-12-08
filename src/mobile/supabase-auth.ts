@@ -243,7 +243,7 @@ export class RunnerSupabaseAuth {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) throw new Error("EMAIL_REQUIRED");
     const redirect = new URL(redirectTo);
-    if (redirect.protocol !== "runner:" && redirect.protocol !== "https:") {
+    if (redirect.protocol !== "runner:" || redirect.hostname !== "auth" || redirect.pathname !== "/callback") {
       throw new Error("SUPABASE_RECOVERY_REDIRECT_NOT_ALLOWED");
     }
     await this.request(`recover?redirect_to=${encodeURIComponent(redirect.toString())}`, { email: normalizedEmail });
