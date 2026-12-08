@@ -409,7 +409,7 @@ export default function OperationsScreen() {
             <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
           </View>
           <RunnerMotionPressable accessibilityRole="button" onPress={() => {
-            void disconnectRunnerIdentity().then(() => router.replace("/auth")).catch(cause => setError(errorLabel(cause)));
+            void disconnectRunnerIdentity().catch(cause => setError(errorLabel(cause))).finally(() => router.replace("/auth"));
           }} style={s.signOutButton}>
             <Text style={s.signOutText}>SIGN OUT</Text>
           </RunnerMotionPressable>
