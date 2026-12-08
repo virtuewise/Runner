@@ -21,7 +21,7 @@ alter table public.mission_legs
   add column service_window_start timestamptz,
   add column service_window_end timestamptz,
   add constraint mission_leg_service_window_valid check (
-    OR (service_window_start is not null and service_window_end is not null and service_window_end > service_window_start)
+    (service_window_start is null and service_window_end is null) or
     (service_window_start is not null and service_window_end is not null and service_window_end > service_window_start)
   );
 
@@ -38,3 +38,4 @@ alter table public.transactional_outbox
 create index transactional_outbox_lease_idx
   on public.transactional_outbox(lease_until)
   where published_at is null and dead_lettered_at is null;
+
