@@ -327,18 +327,18 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       if (principal.role !== "dispatcher" && principal.role !== "trust_operator") return forbidden();
       if (!legId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(legId))
         return invalidRequest();
-      const idempotencyKey = request.headers.get("idempotency-key") ?? "";
-      if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) return invalidRequest();
       let body: unknown;
       try { body = await request.json(); } catch { return invalidRequest(); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return invalidRequest();
       const input = body as Record<string, unknown>;
       if (typeof input.runnerId !== "string" ||
-          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.runnerId))
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.runnerId) ||
+          typeof input.idempotencyKey !== "string" ||
+          !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey))
         return invalidRequest();
       const result = await createDispatchOfferForLeg({
         repository: deps.executionRepository, legId, runnerId: input.runnerId,
-        dispatcherId: principal.actorId, idempotencyKey, now: deps.now(),
+        dispatcherId: principal.actorId, idempotencyKey: input.idempotencyKey, now: deps.now(),
         offerId: crypto.randomUUID(), eventId: crypto.randomUUID(),
         policy: { offerTtlSeconds: 300, maxCandidates: 100 },
       });
