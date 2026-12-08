@@ -22,6 +22,22 @@ function fixture(principal) {
     });}},
     incidentTimeline:async input=>{calls.push(["incident-timeline",input.principal.actorId,input.incidentId]);return [{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}];},
     executionRepository:{async transaction(work){return work({
+      async lockDispatchIdempotency(){},
+      async findOfferByIdempotencyKey(){return null;},
+      async lockNextOpenLeg(){return null;},
+      async lockDispatchLeg(id){calls.push(["lock-dispatch-leg",id]);return {
+        id,missionId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",legNumber:1,status:"open",
+        originCountry:"ZA",destinationCountry:"ZA",requiredCapabilities:["sealed_parcel"],requiredVehicleClass:"car",
+        serviceWindowStart:"2026-11-26T10:00:00.000Z",serviceWindowEnd:"2026-11-26T14:00:00.000Z",version:1,
+      };},
+      async findCandidates(){return ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"];},
+      async loadRunner(){return {runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",identityVerified:true,
+        qualified:true,active:true,capabilities:["sealed_parcel"],vehicleClass:"car",approvedJurisdictions:["ZA"],
+        availableFrom:"2026-11-26T09:00:00.000Z",availableUntil:"2026-11-26T15:00:00.000Z",
+        activeLegCount:0,capacity:1};},
+      async createOffer(offer){calls.push(["create-offer",offer.runnerId]);},
+      async appendEvent(event){calls.push(["dispatch-event",event.type]);},
+      async enqueueOutbox(event){calls.push(["dispatch-outbox",event.eventType]);},
       async loadOfferForUpdate(id){return {id,legId:"leg",missionId:"mission",runnerId:"runner",
         status:"offered",expiresAt:"2026-11-26T12:02:00.000Z",createdAt:now,version:1};},
       async acceptOffer(){calls.push("accepted");return true;},
@@ -317,6 +333,31 @@ test("mission event stream rejects malformed cursors and unauthenticated callers
 });
 
 
+test("dispatcher can issue a short-lived offer to an explicitly selected eligible Runner",async()=>{
+  const {handlers,calls}=fixture({actorId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",role:"dispatcher"});
+  const response=await handlers.createDispatcherOffer(new Request("https://runner.test/v1/operations/dispatch-legs/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/offers",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",idempotencyKey:"dispatch-offer-handler-001"}),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(response.status,201);
+  const payload=await response.json();
+  assert.equal(payload.offer.status,"offered");
+  assert.equal(payload.offer.runnerId,"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  assert.ok(calls.some(call=>Array.isArray(call)&&call[0]==="create-offer"));
+});
+test("only dispatchers and trust operators can create offers and malformed commands fail closed",async()=>{
+  const denied=fixture({actorId:"runner",role:"runner"});
+  const body={runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",idempotencyKey:"dispatch-offer-handler-002"};
+  const forbidden=await denied.handlers.createDispatcherOffer(new Request("https://runner.test/offers",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(forbidden.status,403);assert.equal(denied.calls.length,0);
+  const allowed=fixture({actorId:"dispatcher",role:"dispatcher"});
+  const invalid=await allowed.handlers.createDispatcherOffer(new Request("https://runner.test/offers",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,idempotencyKey:"short"}),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(invalid.status,400);assert.equal(allowed.calls.length,0);
+});
 test("dispatcher candidate recommendations require a dispatcher or trust operator and use the path leg ID",async()=>{
   const {handlers,calls}=fixture({actorId:"dispatcher-1",role:"dispatcher"});
   const response=await handlers.dispatcherCandidateRecommendations(
