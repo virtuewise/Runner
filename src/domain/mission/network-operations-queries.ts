@@ -85,6 +85,23 @@ export interface IncidentQueueItem {
   readonly assignedOperatorId: string | null;
   readonly evidenceRefs: readonly string[];
 }
+export interface DispatcherCandidateRecommendation {
+  readonly runnerId: string;
+  readonly rank: number;
+  readonly activeLegCount: number;
+  readonly capacity: number;
+  readonly straightLineDistanceKm: number | null;
+  readonly locationAccuracyMetres: number | null;
+  readonly reasons: readonly ("lower_active_workload" | "pickup_proximity_tiebreak" | "fresh_consented_location" | "location_unavailable_not_used_for_eligibility")[];
+}
+export interface DispatcherCandidateRecommendationSet {
+  readonly legId: string;
+  readonly asOf: string;
+  readonly rankingBasis: "workload_then_proximity" | "workload_only";
+  readonly distanceDisclaimer: "Straight-line distance only; not road distance or ETA";
+  readonly recommendations: readonly DispatcherCandidateRecommendation[];
+}
+
 export interface DispatcherQueueItem {
   readonly missionId: string;
   readonly missionStatus: string;
@@ -151,6 +168,22 @@ function mapLocation(row: RawRow, now: string): MissionTrackingLeg["location"] {
     capturedAt: new Date(capturedAt).toISOString(),
     expiresAt: new Date(expiresAt).toISOString(),
   };
+}
+
+function validCoordinatePair(latitude: unknown, longitude: unknown): { latitude: number; longitude: number } | null {
+  const lat = typeof latitude === "number" ? latitude : typeof latitude === "string" && latitude.trim() ? Number(latitude) : NaN;
+  const lon = typeof longitude === "number" ? longitude : typeof longitude === "string" && longitude.trim() ? Number(longitude) : NaN;
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180)
+    return null;
+  return { latitude: lat, longitude: lon };
+}
+function haversineKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }): number {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(b.latitude - a.latitude);
+  const longitudeDelta = radians(b.longitude - a.longitude);
+  const value = Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(radians(a.latitude)) * Math.cos(radians(b.latitude)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371.0088 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(Math.max(0, 1 - value)));
 }
 
 /** Read models only. All identity and role values must come from verified server authentication. */
@@ -319,6 +352,118 @@ export class PostgresNetworkOperationsQueries {
       reporterRole:row.reporter_role,createdAt:asIso(row.created_at)!,updatedAt:asIso(row.updated_at)!,
       version:Number(row.version),assignedOperatorId:row.assigned_operator_id,evidenceRefs:row.evidence_refs??[],
     }));
+  }
+
+  async getDispatcherCandidateRecommendations(input: {
+    readonly principal: OperationsPrincipal;
+    readonly legId: string;
+    readonly now: string;
+    readonly limit?: number;
+  }): Promise<DispatcherCandidateRecommendationSet | null> {
+    if (input.principal.role !== "dispatcher" && input.principal.role !== "trust_operator")
+      throw new Error("Dispatcher role required");
+    const limit = input.limit ?? 25;
+    if (!input.principal.actorId || !input.legId || input.legId.length > 128 ||
+        !Number.isFinite(Date.parse(input.now)) || !Number.isSafeInteger(limit) || limit < 1 || limit > 50)
+      throw new Error("Invalid dispatcher candidate recommendation query");
+    const result = await this.pool.query<RawRow>(`select l.id as leg_id,
+      l.origin->>'latitude' as pickup_latitude,l.origin->>'longitude' as pickup_longitude,
+      rp.runner_id,rp.max_active_legs as capacity,
+      (select count(*) from public.mission_legs active where active.assigned_runner_id=rp.runner_id
+        and active.status not in ('delivered','cancelled','failed')) +
+      (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
+        and pending.status='offered' and pending.expires_at>$2::timestamptz) as active_leg_count,
+      case when consent.enabled=true and snapshot.expires_at>$2::timestamptz
+        and snapshot.captured_at<=$2::timestamptz and snapshot.expires_at>snapshot.captured_at
+        and snapshot.accuracy_metres>0 and snapshot.accuracy_metres<=100
+        then snapshot.latitude else null end as location_latitude,
+      case when consent.enabled=true and snapshot.expires_at>$2::timestamptz
+        and snapshot.captured_at<=$2::timestamptz and snapshot.expires_at>snapshot.captured_at
+        and snapshot.accuracy_metres>0 and snapshot.accuracy_metres<=100
+        then snapshot.longitude else null end as location_longitude,
+      case when consent.enabled=true and snapshot.expires_at>$2::timestamptz
+        and snapshot.captured_at<=$2::timestamptz and snapshot.expires_at>snapshot.captured_at
+        and snapshot.accuracy_metres>0 and snapshot.accuracy_metres<=100
+        then snapshot.accuracy_metres else null end as location_accuracy_metres
+      from public.mission_legs l
+      join public.missions m on m.id=l.mission_id
+      cross join public.runner_profiles rp
+      left join public.runner_location_sharing consent on consent.runner_id=rp.runner_id
+        and consent.purpose='active_mission'
+      left join public.runner_location_snapshots snapshot on snapshot.runner_id=rp.runner_id
+      where l.id=$1 and l.status='open' and m.status in ('open','matching')
+        and l.service_window_start<=$2::timestamptz and l.service_window_end>=$2::timestamptz
+        and rp.identity_status='verified' and rp.qualification_status='qualified' and rp.is_active=true
+        and rp.max_active_legs > (
+          (select count(*) from public.mission_legs active where active.assigned_runner_id=rp.runner_id
+            and active.status not in ('delivered','cancelled','failed')) +
+          (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
+            and pending.status='offered' and pending.expires_at>$2::timestamptz))
+        and exists(select 1 from public.runner_availability_windows availability_window
+          where availability_window.runner_id=rp.runner_id and availability_window.status='available'
+            and availability_window.available_from<=l.service_window_start
+            and availability_window.available_until>=l.service_window_end)
+        and not exists(select 1 from jsonb_array_elements_text(
+          coalesce(m.manifest->'requiredCapabilities','[]'::jsonb)) required(code)
+          where not exists(select 1 from public.runner_capabilities capability
+            where capability.runner_id=rp.runner_id and capability.capability_code=required.code
+              and capability.status='verified'
+              and (capability.valid_until is null or capability.valid_until>$2::timestamptz)))
+        and exists(select 1 from public.runner_jurisdictions jurisdiction
+          where jurisdiction.runner_id=rp.runner_id and jurisdiction.country_code=l.origin->>'countryCode'
+            and jurisdiction.status='approved')
+        and exists(select 1 from public.runner_jurisdictions jurisdiction
+          where jurisdiction.runner_id=rp.runner_id and jurisdiction.country_code=l.destination->>'countryCode'
+            and jurisdiction.status='approved')
+        and (m.manifest->>'requiredVehicleClass' is null or m.manifest->>'requiredVehicleClass'=rp.vehicle_class)
+      order by active_leg_count asc,rp.runner_id asc
+      limit 250`,[input.legId,input.now]);
+    if (!result.rows.length) {
+      const leg = await this.pool.query<RawRow>(`select l.id from public.mission_legs l
+        join public.missions m on m.id=l.mission_id
+        where l.id=$1 and l.status='open' and m.status in ('open','matching')
+          and l.service_window_start<=$2::timestamptz and l.service_window_end>=$2::timestamptz
+        limit 1`,[input.legId,input.now]);
+      return leg.rows[0] ? {
+        legId: input.legId, asOf: new Date(input.now).toISOString(), rankingBasis: "workload_only",
+        distanceDisclaimer: "Straight-line distance only; not road distance or ETA", recommendations: [],
+      } : null;
+    }
+    const pickup = validCoordinatePair(result.rows[0]?.pickup_latitude,result.rows[0]?.pickup_longitude);
+    const ranked = result.rows.map(row => {
+      const location = validCoordinatePair(row.location_latitude,row.location_longitude);
+      const accuracy = row.location_accuracy_metres === null || row.location_accuracy_metres === undefined
+        ? null : Number(row.location_accuracy_metres);
+      const distance = pickup && location && accuracy !== null && Number.isFinite(accuracy) && accuracy > 0 && accuracy <= 100
+        ? haversineKm(pickup,location) : null;
+      return {
+        runnerId: String(row.runner_id),
+        activeLegCount: Number(row.active_leg_count),
+        capacity: Number(row.capacity),
+        straightLineDistanceKm: distance === null ? null : Math.round(distance * 10) / 10,
+        locationAccuracyMetres: distance === null ? null : accuracy,
+      };
+    }).sort((a,b) => a.activeLegCount-b.activeLegCount ||
+      (a.straightLineDistanceKm === null ? (b.straightLineDistanceKm === null ? 0 : 1) :
+        b.straightLineDistanceKm === null ? -1 : a.straightLineDistanceKm-b.straightLineDistanceKm) ||
+      a.runnerId.localeCompare(b.runnerId)).slice(0,limit);
+    const hasProximity = ranked.some(candidate => candidate.straightLineDistanceKm !== null);
+    return {
+      legId: input.legId,
+      asOf: new Date(input.now).toISOString(),
+      rankingBasis: hasProximity ? "workload_then_proximity" : "workload_only",
+      distanceDisclaimer: "Straight-line distance only; not road distance or ETA",
+      recommendations: ranked.map((candidate,index) => ({
+        ...candidate,
+        rank: index+1,
+        reasons: [
+          "lower_active_workload" as const,
+          ...(candidate.straightLineDistanceKm !== null
+            ? ["fresh_consented_location" as const,"pickup_proximity_tiebreak" as const]
+            : ["location_unavailable_not_used_for_eligibility" as const]),
+        ],
+      })),
+    };
   }
 
   async getDispatcherQueue(input: {
