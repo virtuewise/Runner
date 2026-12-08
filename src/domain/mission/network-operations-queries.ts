@@ -92,7 +92,7 @@ export interface DispatcherCandidateRecommendation {
   readonly capacity: number;
   readonly straightLineDistanceKm: number | null;
   readonly locationAccuracyMetres: number | null;
-  readonly reasons: readonly ("lower_active_workload" | "pickup_proximity_tiebreak" | "fresh_consented_location" | "location_unavailable_not_used_for_eligibility")[];
+  readonly reasons: readonly ("active_workload_priority" | "pickup_proximity_tiebreak" | "fresh_consented_location" | "location_unavailable_not_used_for_eligibility")[];
 }
 export interface DispatcherCandidateRecommendationSet {
   readonly legId: string;
@@ -430,7 +430,7 @@ export class PostgresNetworkOperationsQueries {
       } : null;
     }
     const pickup = validCoordinatePair(result.rows[0]?.pickup_latitude,result.rows[0]?.pickup_longitude);
-    const ranked = result.rows.map(row => {
+    const candidates = result.rows.map(row => {
       const location = validCoordinatePair(row.location_latitude,row.location_longitude);
       const accuracy = row.location_accuracy_metres === null || row.location_accuracy_metres === undefined
         ? null : Number(row.location_accuracy_metres);
@@ -443,24 +443,37 @@ export class PostgresNetworkOperationsQueries {
         straightLineDistanceKm: distance === null ? null : Math.round(distance * 10) / 10,
         locationAccuracyMetres: distance === null ? null : accuracy,
       };
-    }).sort((a,b) => a.activeLegCount-b.activeLegCount ||
-      (a.straightLineDistanceKm === null ? (b.straightLineDistanceKm === null ? 0 : 1) :
-        b.straightLineDistanceKm === null ? -1 : a.straightLineDistanceKm-b.straightLineDistanceKm) ||
-      a.runnerId.localeCompare(b.runnerId)).slice(0,limit);
-    const hasProximity = ranked.some(candidate => candidate.straightLineDistanceKm !== null);
+    });
+    const workloadLevels = [...new Set(candidates.map(candidate => candidate.activeLegCount))].sort((a,b) => a-b);
+    const ranked = workloadLevels.flatMap(level => {
+      const group = candidates.filter(candidate => candidate.activeLegCount === level);
+      // Never penalize a Runner for declining location sharing: proximity ranks a workload tier
+      // only when every candidate in that tier has a fresh, consented, accurate location.
+      const proximityUsed = group.length > 1 && group.every(candidate => candidate.straightLineDistanceKm !== null);
+      group.sort((a,b) => proximityUsed
+        ? a.straightLineDistanceKm!-b.straightLineDistanceKm! || a.runnerId.localeCompare(b.runnerId)
+        : a.runnerId.localeCompare(b.runnerId));
+      return group.map(candidate => ({ ...candidate, proximityUsed }));
+    }).slice(0,limit);
+    const hasProximity = ranked.some(candidate => candidate.proximityUsed);
     return {
       legId: input.legId,
       asOf: new Date(input.now).toISOString(),
       rankingBasis: hasProximity ? "workload_then_proximity" : "workload_only",
       distanceDisclaimer: "Straight-line distance only; not road distance or ETA",
       recommendations: ranked.map((candidate,index) => ({
-        ...candidate,
+        runnerId: candidate.runnerId,
+        activeLegCount: candidate.activeLegCount,
+        capacity: candidate.capacity,
+        straightLineDistanceKm: candidate.straightLineDistanceKm,
+        locationAccuracyMetres: candidate.locationAccuracyMetres,
         rank: index+1,
         reasons: [
-          "lower_active_workload" as const,
-          ...(candidate.straightLineDistanceKm !== null
-            ? ["fresh_consented_location" as const,"pickup_proximity_tiebreak" as const]
-            : ["location_unavailable_not_used_for_eligibility" as const]),
+          "active_workload_priority" as const,
+          ...(candidate.straightLineDistanceKm !== null ? ["fresh_consented_location" as const] : []),
+          ...(candidate.proximityUsed ? ["pickup_proximity_tiebreak" as const] : []),
+          ...(candidate.straightLineDistanceKm === null
+            ? ["location_unavailable_not_used_for_eligibility" as const] : []),
         ],
       })),
     };
