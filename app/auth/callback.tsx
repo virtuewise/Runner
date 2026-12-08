@@ -17,7 +17,7 @@ export default function PasswordRecoveryScreen() {
   useEffect(() => {
     let active = true;
     let handling = false;
-    const complete = (url: string | null) => {
+    const complete = (url: string | null | undefined) => {
       if (!url || !active || handling) return;
       handling = true;
       void runnerSupabaseAuth.completePasswordRecovery(url)
