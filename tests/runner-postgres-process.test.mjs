@@ -43,7 +43,7 @@ function options(pool, overrides = {}) {
           iss: "https://identity.runner.test",
           aud: "runner-api",
           exp: 3_000,
-          role: "runner",
+          app_metadata: { runner_role: "runner" },
         };
       },
     },
@@ -118,7 +118,7 @@ test("PostgreSQL process exposes provider health only to operational roles and g
           iss: "https://identity.runner.test",
           aud: "runner-api",
           exp: 3_000,
-          role: token.startsWith("dispatcher") ? "dispatcher" : "runner",
+          app_metadata: { runner_role: token.startsWith("dispatcher") ? "dispatcher" : "runner" },
         };
       },
     },
