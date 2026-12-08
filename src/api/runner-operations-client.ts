@@ -1,8 +1,9 @@
 import type { CustodyChallenge } from "../domain/mission/custody.ts";
+import type { DispatchOffer } from "../domain/mission/dispatch.ts";
 import type { IncidentStatus } from "../domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
 import type {
-  DispatcherCapacitySnapshot,
+  DispatcherCandidateRecommendationSet,
   DispatcherQueueItem,
   IncidentQueueItem,
   MissionEventReplayPage,
@@ -136,16 +137,35 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       return result;
     },
 
-    async getDispatcherCapacitySnapshot(): Promise<DispatcherCapacitySnapshot> {
-      const result = await session.get<{ snapshot: DispatcherCapacitySnapshot }>("/v1/operations/dispatch-capacity");
-      return result.snapshot;
-    },
-
     async getDispatcherQueue(limit = 100): Promise<readonly DispatcherQueueItem[]> {
       const result = await session.get<{ queue: readonly DispatcherQueueItem[] }>(
         `/v1/operations/dispatch-queue?limit=${boundedLimit(limit)}`,
       );
       return result.queue;
+    },
+
+    async getDispatcherCandidateRecommendations(legId: string, limit = 25): Promise<DispatcherCandidateRecommendationSet> {
+      const id = resourceId(legId, "dispatch leg ID");
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)
+        throw new Error("Candidate recommendation limit must be an integer between 1 and 50");
+      const result = await session.get<{ recommendations: DispatcherCandidateRecommendationSet }>(
+        `/v1/operations/dispatch-legs/${id}/candidates?limit=${limit}`,
+      );
+      return result.recommendations;
+    },
+
+    async createDispatcherOffer(legId: string, runnerId: string, idempotencyKey: string): Promise<DispatchOffer> {
+      const leg = resourceId(legId, "dispatch leg ID");
+      resourceId(runnerId, "Runner ID");
+      if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey))
+        throw new Error("Offer idempotency key must contain 16 to 128 safe characters");
+      const result = await session.post<{ readonly offer: DispatchOffer }>(
+        `/v1/operations/dispatch-legs/${leg}/offers`, { runnerId: runnerId, idempotencyKey },
+      );
+      if (!result || !result.offer || result.offer.legId !== legId || result.offer.runnerId !== runnerId ||
+          !["offered", "accepted", "declined", "expired", "revoked"].includes(result.offer.status))
+        throw new Error("Invalid dispatcher offer acknowledgement");
+      return result.offer;
     },
 
     async getIncidentQueue(limit = 100): Promise<readonly IncidentQueueItem[]> {

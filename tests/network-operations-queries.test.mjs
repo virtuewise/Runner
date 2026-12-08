@@ -225,68 +225,79 @@ test("dispatcher location projection fails closed on invalid coordinates, accura
 });
 
 
-test("dispatcher capacity snapshot counts only verified qualified active Runners with a live available window", async () => {
-  let sql, values;
-  const queries = createPostgresNetworkOperationsQueries({ async query(q, args) {
-    sql = q; values = args;
-    return { rows: [{
-      available_verified_runners: "4",
-      occupied_active_legs: "5",
-      declared_capacity_slots: "8",
-      uncommitted_capacity_slots: "3",
-      runners_at_declared_capacity: "1",
-    }] };
+test("dispatcher candidate recommendations enforce dispatch eligibility and use consented proximity only as a workload tie-break", async () => {
+  const calls=[];
+  const queries=createPostgresNetworkOperationsQueries({async query(sql,args){
+    calls.push({sql,args});
+    return {rows:[
+      {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-far",
+        capacity:3,committed_capacity_slots:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
+      {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-near",
+        capacity:2,committed_capacity_slots:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
+      {leg_id:"leg-1",pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-private",
+        capacity:2,committed_capacity_slots:1,location_latitude:null,location_longitude:null,location_accuracy_metres:null},
+    ]};
   }});
-  const snapshot = await queries.getDispatcherCapacitySnapshot({
-    principal: { actorId: "dispatcher-auth", role: "dispatcher" },
-    now: "2026-12-08T12:00:00.000Z",
+  const result=await queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"leg-1",now:"2026-12-08T12:00:00.000Z",limit:10,
   });
-  assert.deepEqual(values, ["2026-12-08T12:00:00.000Z"]);
-  assert.match(sql, /rp\.identity_status='verified'/);
-  assert.match(sql, /rp\.qualification_status='qualified'/);
-  assert.match(sql, /rp\.is_active=true/);
-  assert.match(sql, /window\.status='available'/);
-  assert.match(sql, /window\.available_from<=\$1::timestamptz/);
-  assert.match(sql, /window\.available_until>\$1::timestamptz/);
-  assert.match(sql, /l\.status not in \('delivered','cancelled','failed'\)/);
-  assert.match(sql, /greatest\(max_active_legs-occupied_legs,0\)/);
-  assert.doesNotMatch(sql, /select\s+rp\.runner_id[\s\S]*?runner_capabilities/);
-  assert.deepEqual(snapshot, {
-    asOf: "2026-12-08T12:00:00.000Z",
-    availableVerifiedRunners: 4,
-    occupiedActiveLegs: 5,
-    declaredCapacitySlots: 8,
-    uncommittedCapacitySlots: 3,
-    runnersAtDeclaredCapacity: 1,
-  });
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].args[0],"leg-1");
+  assert.ok(calls[0].sql.includes("rp.identity_status='verified'"));
+  assert.ok(calls[0].sql.includes("rp.qualification_status='qualified'"));
+  assert.ok(calls[0].sql.includes("runner_capabilities"));
+  assert.ok(calls[0].sql.includes("runner_jurisdictions"));
+  assert.ok(calls[0].sql.includes("runner_availability_windows"));
+  assert.ok(calls[0].sql.includes("runner_location_sharing"));
+  assert.ok(calls[0].sql.includes("dispatch_offers pending"));
+  assert.ok(calls[0].sql.includes("dispatch_offers existing_offer"),"a Runner with an active offer on this leg is not recommended again");
+  assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),
+    ["runner-far","runner-near","runner-private"]);
+  assert.equal(result.rankingBasis,"workload_only");
+  assert.equal(result.recommendations[0].rank,1);
+  assert.ok(result.recommendations[0].reasons.includes("active_workload_priority"));
+  assert.equal(result.recommendations[0].reasons.includes("pickup_proximity_tiebreak"),false,
+    "a Runner without a fresh location must not be disadvantaged by another Runner sharing location");
+  assert.equal(result.recommendations[2].straightLineDistanceKm,null);
+  assert.ok(result.recommendations[2].reasons.includes("location_unavailable_not_used_for_eligibility"));
+  assert.equal("latitude" in result.recommendations[0],false);
+  assert.match(result.distanceDisclaimer,/not road distance or ETA/);
 });
 
-test("dispatcher capacity snapshot rejects non-dispatcher access before querying", async () => {
-  let called = false;
-  const queries = createPostgresNetworkOperationsQueries({ async query() {
-    called = true;
-    return { rows: [] };
-  }});
-  await assert.rejects(() => queries.getDispatcherCapacitySnapshot({
-    principal: { actorId: "runner", role: "runner" },
-    now: "2026-12-08T12:00:00.000Z",
-  }), /Dispatcher role required/);
-  assert.equal(called, false);
+test("dispatcher candidate recommendations fail closed for non-dispatch roles and invalid limits", async () => {
+  const queries=createPostgresNetworkOperationsQueries({async query(){throw new Error("query must not run");}});
+  await assert.rejects(()=>queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"runner-1",role:"runner"},legId:"leg-1",now:"2026-12-08T12:00:00.000Z",
+  }),/Dispatcher role required/);
+  await assert.rejects(()=>queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"leg-1",now:"invalid",limit:51,
+  }),/Invalid dispatcher candidate recommendation query/);
 });
 
-test("dispatcher capacity snapshot fails closed on invalid time and normalizes an empty aggregate", async () => {
-  const queries = createPostgresNetworkOperationsQueries({ async query() { return { rows: [] }; } });
-  await assert.rejects(() => queries.getDispatcherCapacitySnapshot({
-    principal: { actorId: "dispatcher", role: "dispatcher" }, now: "invalid",
-  }), /Invalid dispatcher capacity snapshot query/);
-  assert.deepEqual(await queries.getDispatcherCapacitySnapshot({
-    principal: { actorId: "dispatcher", role: "dispatcher" }, now: "2026-12-08T12:00:00Z",
-  }), {
-    asOf: "2026-12-08T12:00:00.000Z",
-    availableVerifiedRunners: 0,
-    occupiedActiveLegs: 0,
-    declaredCapacitySlots: 0,
-    uncommittedCapacitySlots: 0,
-    runnersAtDeclaredCapacity: 0,
+test("dispatcher candidate recommendations return not-found for legs outside the live open dispatch window", async () => {
+  let calls=0;
+  const queries=createPostgresNetworkOperationsQueries({async query(){calls++;return {rows:[]};}});
+  const result=await queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"closed-leg",now:"2026-12-08T12:00:00.000Z",
   });
+  assert.equal(calls,2);
+  assert.equal(result,null);
+});
+
+
+test("proximity breaks workload ties only when every candidate in that tier has fresh consented location",async()=>{
+  const queries=createPostgresNetworkOperationsQueries({async query(){
+    return {rows:[
+      {pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-far",
+        capacity:3,committed_capacity_slots:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
+      {pickup_latitude:"-26.2041",pickup_longitude:28.0473,runner_id:"runner-near",
+        capacity:2,committed_capacity_slots:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
+    ]};
+  }});
+  const result=await queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"leg-1",now:"2026-12-08T12:00:00.000Z",
+  });
+  assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),["runner-near","runner-far"]);
+  assert.ok(result.recommendations.every(candidate=>candidate.reasons.includes("pickup_proximity_tiebreak")));
+  assert.equal(result.rankingBasis,"workload_then_proximity");
 });

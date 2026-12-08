@@ -28,7 +28,8 @@ function handlers() {
         runnerOffers: make("runnerOffers"),
         respondToOffer: make("respondToOffer"),
         dispatcherQueue: make("dispatcherQueue"),
-        dispatcherCapacity: make("dispatcherCapacity"),
+        dispatcherCandidateRecommendations: make("dispatcherCandidateRecommendations"),
+        createDispatcherOffer: make("createDispatcherOffer"),
         incidentQueue: make("incidentQueue"),
         reportIncident: make("reportIncident"),
         transitionIncident: make("transitionIncident"),
@@ -70,7 +71,6 @@ test("HTTP router dispatches Runner, dispatch, incident and outbox operations", 
     ["/v1/runner/offers/respond", "respondToOffer"],
     ["/v1/operations/outbox/dead-letters", "outboxDeadLetters"],
     ["/v1/operations/dispatch-queue", "dispatcherQueue"],
-    ["/v1/operations/dispatch-capacity", "dispatcherCapacity"],
     ["/v1/operations/incidents", "incidentQueue"],
     ["/v1/incidents", "reportIncident"],
   ];
@@ -100,6 +100,15 @@ test("HTTP router extracts mission, incident, custody and outbox identifiers", a
   ]);
 });
 
+test("HTTP router routes targeted dispatcher offer commands with the selected leg ID",async()=>{
+  const h=handlers();
+  const router=createRunnerApiRouter(h.deps);
+  const legId="11111111-1111-4111-8111-111111111111";
+  await router(new Request(`https://api.runner.test/v1/operations/dispatch-legs/${legId}/offers`,{method:"POST"}));
+  assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].label,"createDispatcherOffer");
+  assert.equal(h.calls[0].args[1],legId);
+});
 test("HTTP router does not route malformed identifiers or unknown paths", async () => {
   const h = handlers();
   const router = createRunnerApiRouter(h.deps);
@@ -108,4 +117,14 @@ test("HTTP router does not route malformed identifiers or unknown paths", async 
   assert.equal(malformed.status, 404);
   assert.equal(unknown.status, 404);
   assert.equal(h.calls.length, 0);
+});
+
+
+test("HTTP router extracts dispatch leg ID for candidate recommendations",async()=>{
+  const h=handlers();
+  const router=createRunnerApiRouter(h.deps);
+  await router(new Request("https://api.runner.test/v1/operations/dispatch-legs/11111111-1111-4111-8111-111111111111/candidates?limit=5"));
+  assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].label,"dispatcherCandidateRecommendations");
+  assert.equal(h.calls[0].args[1],"11111111-1111-4111-8111-111111111111");
 });

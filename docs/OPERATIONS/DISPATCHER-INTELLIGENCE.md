@@ -16,51 +16,6 @@ Give dispatchers an actionable view of execution exceptions without presenting i
 
 Signals may overlap. For example, a priority mission can also be unassigned and overdue. Counts are intentionally independent so dispatchers can understand multiple simultaneous risks.
 
-## Network execution coverage
-
-The dispatch workspace also derives an execution-coverage snapshot from the same authorized queue:
-
-- Assignment coverage is assigned non-terminal legs divided by all non-terminal legs in the returned queue.
-- Fresh-location visibility is assigned non-terminal legs with a fresh consented location snapshot divided by all assigned non-terminal legs.
-- Pending offers are counted independently and may overlap with unassigned legs.
-- Terminal legs are excluded from the coverage denominators.
-
-A percentage is shown as unavailable when its denominator is zero. These figures describe only the records returned to the current dispatcher. They do not represent total Runner supply, declared availability, geographic capacity, demand forecasts, route feasibility or predicted service performance. A missing fresh location is a visibility gap, not proof that a Runner is offline.
-
-## Declared availability capacity snapshot
-
-A separate dispatcher-only API snapshot aggregates currently available Runner profiles without exposing Runner identities:
-
-- Available Runner count includes only active profiles with verified identity, qualified status and an availability window marked available that contains the snapshot time.
-- Occupied assignments count non-terminal mission legs currently assigned to those Runners.
-- Declared capacity slots sum each included profile's configured maximum active legs.
-- Uncommitted capacity slots subtract occupied active legs from each profile's declared maximum, floored at zero.
-- Runners at declared capacity count included profiles whose occupied assignments meet or exceed their configured maximum.
-
-The snapshot is global to the records in the database; it is not filtered by mission geography,
-route, vehicle requirement, capability match, or jurisdiction. It is therefore a declared
-availability and workload indicator, not a count of dispatchable candidates or a guarantee
-that an offer can be accepted. Availability windows are operator/Runner declarations and can
-change after the snapshot. Every actual dispatch must continue to revalidate identity,
-qualification, active status, capability, vehicle, jurisdiction, service window and capacity
-inside the authoritative transaction.
-
-The endpoint is available only to dispatcher and trust-operator principals. It returns aggregate counts and an asOf timestamp, never Runner IDs, locations or contact details. Zero values mean no matching eligible profiles were found in the snapshot, not that the wider network has no Runners.
-
-## Explainable triage ordering
-
-The mobile queue applies a deterministic, non-scoring review order to the same authorized queue snapshot:
-
-1. Critical review: safety hold, customs hold or disputed mission status.
-2. Time-window breached: a valid service-window end earlier than the review clock.
-3. Action required: unassigned leg or an active offer awaiting response.
-4. Visibility watch: assigned, non-terminal leg without a fresh consented location snapshot.
-5. Standard: no listed exception observed.
-
-Within a level, the earliest valid service-window end is shown first, followed by the oldest mission creation timestamp. If the available fields do not distinguish two records, their original queue order is preserved. Reasons are displayed on each mission card so the operator can see why it appears at that level.
-
-This is a transparent triage heuristic, not a probability, predictive ETA, runner quality score or automated dispatch decision. The order never mutates mission state, changes eligibility or replaces operator judgement. The underlying queue and all mission actions remain server-authoritative.
-
 ## Time and privacy rules
 
 - Overdue uses a strict less-than comparison; a deadline equal to the current instant is not overdue.
@@ -77,3 +32,29 @@ The current dashboard is a queue intelligence and triage surface. Automated assi
 ## Validation
 
 Pure domain helpers are covered for overlapping exception counts, stable filter ordering, deadline boundaries, terminal-state handling and invalid clock inputs. The normal repository CI workflows validate type safety, tests, lint, documentation and Android JavaScript bundle export.
+
+## Explainable candidate recommendations
+
+The read-only endpoint `GET /v1/operations/dispatch-legs/{legId}/candidates` exposes eligible candidate recommendations for an open leg to authenticated dispatchers and trust operators.
+
+- Eligibility mirrors dispatch gates: verified identity, qualified and active profile, uncommitted capacity including pending offers, availability covering the complete service window, verified required capabilities, approved origin and destination jurisdictions, and required vehicle class.
+- Recommendations are ordered by active workload first. Proximity breaks ties only when every candidate in the same workload tier has a fresh, consented location; if any candidate lacks one, that tier uses a stable identifier order. This prevents opting out of location sharing from lowering a Runner's rank.
+- Location is usable only when active-mission sharing consent is enabled and the snapshot is unexpired, not future-dated, and has accuracy at or below 100 metres. Candidate coordinates are never returned.
+- A missing or stale location is explicitly explained and does not disqualify or disadvantage a Runner. No location history is queried.
+- Distance is a rounded straight-line approximation from the leg origin to the fresh location. It is not road distance, travel time, route feasibility or an ETA. No routing provider is configured.
+- The endpoint is a read model only. It does not create offers, reserve capacity, assign a leg or replace transactional revalidation when dispatch creates an offer and when a Runner accepts it.
+
+The mobile dispatch queue exposes an on-demand candidate panel for open,
+unassigned legs. It shows rank, committed versus declared capacity, whether
+proximity was used as a tie-break, and the accuracy of any displayed
+straight-line distance. Candidate identifiers are shortened in the UI.
+
+The panel is collapsed by default and never exposes coordinates. A dispatcher
+can select a recommended Runner and explicitly confirm a five-minute offer.
+The command locks the selected open leg, checks that the Runner remains in the
+eligible candidate set, and revalidates profile, capacity, availability,
+capability, vehicle and jurisdiction rules in the transaction. The offer,
+mission event and outbox message are committed atomically with an idempotency
+key. A pending offer counts against available capacity; it does not assign the
+leg. The Runner must accept through the separate authenticated offer-response
+command before assignment is committed.

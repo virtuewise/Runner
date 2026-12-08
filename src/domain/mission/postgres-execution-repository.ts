@@ -70,13 +70,32 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         and l.service_window_start <= $1::timestamptz
         and l.service_window_end >= $1::timestamptz
       order by l.service_window_start,l.leg_number,l.created_at
-      limit 1 for update of l skip locked`,[input.now]);
+      limit 1 for share of m for update of l skip locked`,[input.now]);
     const row=q.rows[0]; if(!row)return null;
     const leg:DispatchLeg={id:row.id,missionId:row.mission_id,legNumber:Number(row.leg_number),status:row.status,
       originCountry:row.origin_country,destinationCountry:row.destination_country,
       requiredCapabilities:row.required_capabilities??[],...(row.required_vehicle_class?{requiredVehicleClass:row.required_vehicle_class}:{}),
       serviceWindowStart:iso(row.service_window_start),serviceWindowEnd:iso(row.service_window_end),version:Number(row.sequence_version)};
     this.currentLeg=leg; this.currentNow=input.now; return leg;
+  }
+  async lockDispatchLeg(legId:string,now:string):Promise<DispatchLeg|null>{
+    const q=await this.client.query<LegRow>(`select l.id,l.mission_id,l.leg_number,l.status,
+      coalesce(l.origin->>'countryCode','') as origin_country,
+      coalesce(l.destination->>'countryCode','') as destination_country,
+      array(select jsonb_array_elements_text(coalesce(m.manifest->'requiredCapabilities','[]'::jsonb))) as required_capabilities,
+      coalesce(m.manifest->>'requiredVehicleClass',null) as required_vehicle_class,
+      l.service_window_start,l.service_window_end,l.sequence_version
+      from public.mission_legs l join public.missions m on m.id=l.mission_id
+      where l.id=$1 and l.status='open' and m.status in ('open','matching')
+        and l.service_window_start <= $2::timestamptz
+        and l.service_window_end >= $2::timestamptz
+      for share of m for update of l`,[legId,now]);
+    const row=q.rows[0];if(!row)return null;
+    const leg:DispatchLeg={id:row.id,missionId:row.mission_id,legNumber:Number(row.leg_number),status:row.status,
+      originCountry:row.origin_country,destinationCountry:row.destination_country,
+      requiredCapabilities:row.required_capabilities??[],...(row.required_vehicle_class?{requiredVehicleClass:row.required_vehicle_class}:{}),
+      serviceWindowStart:iso(row.service_window_start),serviceWindowEnd:iso(row.service_window_end),version:Number(row.sequence_version)};
+    this.currentLeg=leg;this.currentNow=now;return leg;
   }
   async findCandidates(leg:DispatchLeg,limit:number):Promise<readonly string[]>{
     const q=await this.client.query<{runner_id:string}>(`select rp.runner_id from public.runner_profiles rp
@@ -85,6 +104,9 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         where active.assigned_runner_id=rp.runner_id and active.status not in ('delivered','cancelled','failed')) +
         (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
           and pending.status='offered' and pending.expires_at>$1::timestamptz))
+      and not exists(select 1 from public.dispatch_offers leg_offer where leg_offer.leg_id=$9
+        and leg_offer.runner_id=rp.runner_id and leg_offer.status='offered'
+        and leg_offer.expires_at>$1::timestamptz)
       and exists(select 1 from public.runner_availability_windows aw where aw.runner_id=rp.runner_id
         and aw.status='available' and aw.available_from <= $2 and aw.available_until >= $3)
       and not exists(select 1 from unnest($4::text[]) required(code)
@@ -103,7 +125,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
           where recent.runner_id=rp.runner_id and recent.created_at>$1::timestamptz-interval '24 hours'),
           '-infinity'::timestamptz),rp.runner_id
       limit $8`,[this.currentNow,leg.serviceWindowStart,leg.serviceWindowEnd,leg.requiredCapabilities,
-        leg.originCountry,leg.destinationCountry,leg.requiredVehicleClass??null,limit]);
+        leg.originCountry,leg.destinationCountry,leg.requiredVehicleClass??null,limit,leg.id]);
     return q.rows.map(x=>x.runner_id);
   }
   async loadRunner(runnerId:string):Promise<DispatchRunner|null>{
@@ -137,8 +159,8 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         offer.dispatcherId,offer.idempotencyKey]);
   }
   async appendEvent(input:{missionId:string;legId:string;type:"dispatch.offer_created"|"dispatch.offer_rejected";
-    actorId:string;reason:string;occurredAt:string;idempotencyKey:string}):Promise<void>{
-    await this.insertMissionEvent({missionId:input.missionId,actorId:input.actorId,actorRole:"dispatcher",
+    actorId:string;actorRole?:"dispatcher"|"trust_operator";reason:string;occurredAt:string;idempotencyKey:string}):Promise<void>{
+    await this.insertMissionEvent({missionId:input.missionId,actorId:input.actorId,actorRole:input.actorRole??"dispatcher",
       type:input.type,occurredAt:input.occurredAt,idempotencyKey:input.idempotencyKey,
       metadata:{legId:input.legId,reason:input.reason}});
   }
@@ -151,6 +173,12 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     return q.rows[0]?offerFromRow(q.rows[0]):null;
   }
   async acceptOffer(input:{offerId:string;runnerId:string;now:string;expectedVersion:number}):Promise<boolean>{
+    const lockedLeg=await this.client.query<{id:string}>(`select l.id from public.dispatch_offers o
+      join public.mission_legs l on l.id=o.leg_id
+      join public.missions m on m.id=l.mission_id
+      where o.id=$1 and o.runner_id=$2
+      for share of m for update of l`,[input.offerId,input.runnerId]);
+    if(!lockedLeg.rows.length)return false;
     await this.client.query("select runner_id from public.runner_profiles where runner_id=$1 for update",[input.runnerId]);
     const eligible=await this.client.query<{runner_id:string}>(`select rp.runner_id from public.runner_profiles rp
       join public.dispatch_offers o on o.runner_id=rp.runner_id

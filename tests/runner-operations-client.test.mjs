@@ -11,8 +11,11 @@ function mockSession() {
       if (path === "/v1/runner/offers") return { offers: [{ offerId: "offer-1" }] };
       if (path === "/v1/runner/availability") return { windows: [{ id: "window-1" }] };
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
-      if (path === "/v1/operations/dispatch-capacity") return { snapshot: { asOf: "2026-12-08T12:00:00.000Z", availableVerifiedRunners: 4, occupiedActiveLegs: 5, declaredCapacitySlots: 8, uncommittedCapacitySlots: 3, runnersAtDeclaredCapacity: 1 } };
       if (path.startsWith("/v1/operations/dispatch-queue")) return { queue: [{ missionId: "mission-1" }] };
+      if (path.startsWith("/v1/operations/dispatch-legs/")) return { recommendations: {
+        legId:"leg/one",asOf:"2026-12-08T12:00:00.000Z",rankingBasis:"workload_only",
+        distanceDisclaimer:"Straight-line distance only; not road distance or ETA",recommendations:[],
+      } };
       if (path.startsWith("/v1/operations/incidents")) return { incidents: [{ incidentId: "incident-1" }] };
       if (path.endsWith("/timeline")) return { events: [{ sequence: 1, actorId: "trust-1", actorRole: "trust_operator", eventType: "incident.reported", payload: {}, occurredAt: "2026-12-07T09:00:00.000Z" }] };
       if (path.startsWith("/v1/operations/outbox/dead-letters")) return { deadLetters: [{ id: "message-1", eventType: "mission.created", attempts: 8 }], metrics: { pending: 2, leased: 1, deadLettered: 1, published: 12, oldestPendingAgeSeconds: 90, averageDeliveryLatencySeconds: 3 } };
@@ -26,6 +29,12 @@ function mockSession() {
         return { purpose: "active_mission", enabled: body.enabled };
       if (path === "/v1/runner/location") return { status: "recorded" };
       if (path === "/v1/runner/availability") return { updated: true };
+      if (path.endsWith("/offers") && path.startsWith("/v1/operations/dispatch-legs/")) return { offer: {
+        id:"offer-1",legId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",missionId:"mission-1",
+        runnerId:body.runnerId,status:"offered",expiresAt:"2026-12-08T12:05:00.000Z",
+        createdAt:"2026-12-08T12:00:00.000Z",version:1,
+      } };
+
       if (path === "/v1/custody/challenges")
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
@@ -46,7 +55,9 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.equal((await client.getAvailability())[0].id, "window-1");
   assert.equal((await client.getLocationSharing()).enabled, false);
   assert.equal((await client.getDispatcherQueue(25))[0].missionId, "mission-1");
-  assert.equal((await client.getDispatcherCapacitySnapshot()).uncommittedCapacitySlots, 3);
+  const candidateRecommendations=await client.getDispatcherCandidateRecommendations("leg/one",12);
+  assert.equal(candidateRecommendations.legId,"leg/one");
+  assert.ok(session.calls.some(call=>call.path==="/v1/operations/dispatch-legs/leg%2Fone/candidates?limit=12"));
   assert.equal((await client.getIncidentQueue(10))[0].incidentId, "incident-1");
   assert.equal((await client.getIncidentTimeline("incident-1"))[0].eventType, "incident.reported");
   assert.equal((await client.getMissionTracking("mission/with spaces")).missionId, "mission/with spaces");
@@ -55,7 +66,6 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/tracking"));
   assert.ok(session.calls.some(call => call.path === "/v1/missions/mission%2Fwith%20spaces/events?after=1&limit=25"));
   assert.ok(session.calls.some(call => call.path === "/v1/operations/dispatch-queue?limit=25"));
-  assert.ok(session.calls.some(call => call.path === "/v1/operations/dispatch-capacity"));
   assert.ok(session.calls.some(call => call.path === "/v1/incidents/incident-1/timeline"));
 });
 
@@ -82,6 +92,7 @@ test("Runner operations client rejects malformed identifiers, windows and limits
   await assert.rejects(() => client.respondToOffer("", "accept"), /Invalid offer ID/);
   await assert.rejects(() => client.getMissionTracking(""), /Invalid mission ID/);
   await assert.rejects(() => client.getDispatcherQueue(0), /Limit must be/);
+  await assert.rejects(() => client.getDispatcherCandidateRecommendations("leg-1",51), /between 1 and 50/);
   await assert.rejects(() => client.setAvailability({
     availableFrom: "2026-11-27T17:00:00.000Z",
     availableUntil: "2026-11-27T08:00:00.000Z",
@@ -167,6 +178,27 @@ test("Runner operations client reads outbox metadata and replays with reason and
   });
 });
 
+test("dispatcher offer client sends the selected Runner with a bounded idempotency key",async()=>{
+  const session=mockSession();
+  const client=createRunnerOperationsClient(session);
+  const offer=await client.createDispatcherOffer(
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "dispatch-offer-client-0001",
+  );
+  assert.equal(offer.runnerId,"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  assert.deepEqual(session.calls.at(-1),{
+    method:"POST",
+    path:"/v1/operations/dispatch-legs/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/offers",
+    body:{runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",idempotencyKey:"dispatch-offer-client-0001"},
+  });
+});
+test("dispatcher offer client rejects unsafe command input before network calls",async()=>{
+  const session=mockSession();
+  const client=createRunnerOperationsClient(session);
+  await assert.rejects(()=>client.createDispatcherOffer("leg","runner","short"),/idempotency key/);
+  assert.equal(session.calls.length,0);
+});
 test("Runner operations client rejects unsafe outbox replay input before network calls", async () => {
   const session = mockSession();
   const client = createRunnerOperationsClient(session);
