@@ -214,7 +214,14 @@ export class RunnerSupabaseAuth {
   }
 
   async getAccessToken(): Promise<string | null> {
-    if (!this.session) return null;
+    if (!this.session) {
+      // A cold-start refresh may fail during a temporary outage. Keep the
+      // refresh token and retry on the next authenticated API request.
+      const storedRefreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      if (!storedRefreshToken) return null;
+      const restored = await this.refresh(storedRefreshToken);
+      return restored?.accessToken ?? null;
+    }
     const now = Math.floor(Date.now() / 1000);
     if (this.session.expiresAt > now + REFRESH_EARLY_SECONDS) return this.session.accessToken;
     const refreshed = await this.refresh(this.session.refreshToken);
