@@ -13,7 +13,7 @@ const crypto = {
 
 test("bearer authenticator requires a verified, correctly scoped and unexpired token", async () => {
   const claims = { sub:"runner-1", iss:"https://identity.runner.test", aud:["runner-api"],
-    exp: Math.floor(Date.parse(now)/1000)+60, role:"runner" };
+    exp: Math.floor(Date.parse(now)/1000)+60, app_metadata:{runner_role:"runner"} };
   const authenticate = createBearerAuthenticator({ async verify(value) {
     assert.equal(value, "signed.token.value"); return claims;
   }}, { issuer:"https://identity.runner.test", audience:"runner-api",

@@ -161,7 +161,7 @@ test("remote JWKS verifier integrates with shared issuer, audience and role vali
     audience: "runner-api",
     nowSeconds: () => 1_000,
   });
-  const token = createJwt(key.privateKey, validClaims);
+  const token = createJwt(key.privateKey, { ...validClaims, app_metadata: { runner_role: "runner" } });
   const request = new Request("https://api.runner.test/v1/runner/offers", {
     headers: { authorization: `Bearer ${token}` },
   });
