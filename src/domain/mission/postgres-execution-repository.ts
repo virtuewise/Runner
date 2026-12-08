@@ -170,6 +170,12 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     return q.rows[0]?offerFromRow(q.rows[0]):null;
   }
   async acceptOffer(input:{offerId:string;runnerId:string;now:string;expectedVersion:number}):Promise<boolean>{
+    const lockedLeg=await this.client.query<{id:string}>(`select l.id from public.dispatch_offers o
+      join public.mission_legs l on l.id=o.leg_id
+      join public.missions m on m.id=l.mission_id
+      where o.id=$1 and o.runner_id=$2
+      for update of m,l`,[input.offerId,input.runnerId]);
+    if(!lockedLeg.rows.length)return false;
     await this.client.query("select runner_id from public.runner_profiles where runner_id=$1 for update",[input.runnerId]);
     const eligible=await this.client.query<{runner_id:string}>(`select rp.runner_id from public.runner_profiles rp
       join public.dispatch_offers o on o.runner_id=rp.runner_id
