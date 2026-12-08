@@ -174,3 +174,39 @@ test("API session sends a validated Last-Event-ID for SSE reconnection", async (
     /Invalid Last-Event-ID header/,
   );
 });
+
+test("API session forwards idempotency and optimistic concurrency headers", async () => {
+  let captured;
+  const session = createApiSession({
+    baseUrl: "https://api.runner.test",
+    async getAccessToken() { return "fresh-token"; },
+    async fetchImpl(input, init) {
+      captured = { input: String(input), init };
+      return new Response(JSON.stringify({ data: { id: "mission-1" } }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  await session.post("/v1/missions/mission-1/quote", {}, {
+    "Idempotency-Key": "quote-mission-key-0001",
+    "If-Match": '"4"',
+  });
+  assert.equal(captured.init.headers.get("idempotency-key"), "quote-mission-key-0001");
+  assert.equal(captured.init.headers.get("if-match"), '"4"');
+});
+
+test("API session extracts structured server error codes", async () => {
+  const session = createApiSession({
+    baseUrl: "https://api.runner.test",
+    async getAccessToken() { return "fresh-token"; },
+    async fetchImpl() {
+      return new Response(JSON.stringify({ error: { code: "MANIFEST_SCREENING_REQUIRED", message: "Screening unavailable" } }), { status: 422 });
+    },
+  });
+  await assert.rejects(() => session.post("/v1/missions", { terms: {} }), error => {
+    assert.ok(error instanceof ApiSessionError);
+    assert.equal(error.status, 422);
+    assert.equal(error.code, "MANIFEST_SCREENING_REQUIRED");
+    return true;
+  });
+});
