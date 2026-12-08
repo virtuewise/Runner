@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { RUNNER_LOCALE_LABELS, RUNNER_LOCALES, useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { useRouter } from "expo-router";
+import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import {
   ActivityIndicator,
   Pressable,
@@ -45,6 +46,13 @@ export default function HomeScreen() {
   const [readiness, setReadiness] = useState<Readiness>("checking");
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const readinessUrl = getReadinessUrl();
+
+  useEffect(() => {
+    // Returning users should land in the authenticated workspace, not the public gateway.
+    return runnerSupabaseAuth.subscribe(state => {
+      if (state.status === "signed_in") router.replace("/operations");
+    });
+  }, [router]);
 
   const checkBackend = useCallback(async () => {
     if (!readinessUrl) {
