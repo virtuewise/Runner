@@ -463,7 +463,7 @@ export class PostgresNetworkOperationsQueries {
       distanceDisclaimer: "Straight-line distance only; not road distance or ETA",
       recommendations: ranked.map((candidate,index) => ({
         runnerId: candidate.runnerId,
-        activeLegCount: candidate.activeLegCount,
+        committedCapacitySlots: candidate.committedCapacitySlots,
         capacity: candidate.capacity,
         straightLineDistanceKm: candidate.straightLineDistanceKm,
         locationAccuracyMetres: candidate.locationAccuracyMetres,
