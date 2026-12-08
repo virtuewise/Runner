@@ -83,7 +83,11 @@ export class RunnerSupabaseAuth {
 
   subscribe(listener: (state: RunnerAuthState) => void): () => void {
     this.listeners.add(listener);
-    listener(this.state);
+    try {
+      listener(this.state);
+    } catch {
+      // A subscriber's initial render must not break subscription setup.
+    }
     return () => this.listeners.delete(listener);
   }
 
@@ -206,7 +210,6 @@ export class RunnerSupabaseAuth {
           shouldClearSupabaseRefreshToken(cause.status);
         if (terminalAuthFailure) {
           await this.clearLocalSession();
-          this.publish({ status: "signed_out" });
         } else {
           this.publish({
             status: "error",
@@ -257,12 +260,15 @@ export class RunnerSupabaseAuth {
       // Local credentials are always discarded, even when the revocation request
       // cannot reach Supabase. A later sign-in must establish a fresh session.
       await this.clearLocalSession();
-      this.publish({ status: "signed_out" });
     }
   }
 
   private async clearLocalSession(): Promise<void> {
+    // Clear in-memory identity and notify the UI before touching persistent
+    // storage. A SecureStore deletion failure must not leave the app appearing
+    // authenticated after local sign-out or a terminal refresh rejection.
     this.session = null;
+    this.publish({ status: "signed_out" });
     await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
   }
 }
