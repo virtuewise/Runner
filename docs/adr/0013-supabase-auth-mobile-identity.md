@@ -37,7 +37,7 @@ Mobile build-time configuration:
 Server-side configuration must be established separately after verifying the project's JWT signing configuration:
 
 - JWT issuer and audience expected by the Runner API.
-- JWKS URL or the supported Supabase signing-key verification mechanism.
+- JWKS URL or the supported Supabase signing-key verification mechanism. The Runner remote JWKS verifier supports RS256 and ES256 (P-256); the live project's configured signing algorithm must be confirmed before enabling API authentication.
 - Allowed algorithms and key-rotation behavior.
 - Server-side role/claim mapping: `app_metadata.runner_role` is the only Supabase operational-role source accepted by the Runner API.
 
@@ -47,7 +47,7 @@ Do not infer or hardcode these values without checking the live Supabase project
 
 1. Never place a service-role/secret key in `EXPO_PUBLIC_*`, the mobile bundle, source control, issue comments or chat.
 2. Treat the publishable/anon key as public; it is not an authorization boundary. RLS and server authorization are mandatory.
-3. Validate JWT signature, issuer, audience, expiry and subject on the server.
+3. Validate JWT signature, issuer, audience, expiry and subject on the server. Accept only the signing algorithms explicitly supported by the verifier (RS256 and ES256); never trust the token header to select an arbitrary algorithm.
 4. Do not trust user-editable `user_metadata` for roles, permissions or account identity. Assign `app_metadata.runner_role` only through a trusted administrative workflow.
 5. Require explicit consent and an authenticated mission context before enabling location sharing.
 6. Test cross-account isolation, expired tokens, revoked sessions, refresh, sign-out and account deletion flows before production approval.
@@ -56,7 +56,7 @@ Do not infer or hardcode these values without checking the live Supabase project
 
 - Confirm the supplied Supabase project is the intended production/staging project and enable the required Auth providers.
 - Add the publishable/anon key to protected build configuration; do not commit it as a secret.
-- Configure and test server-side JWT verification and role mapping. The verifier must preserve Supabase's top-level PostgreSQL `role=authenticated` claim and resolve Runner roles from signed `app_metadata.runner_role`.
+- Configure and test server-side JWT verification and role mapping. The verifier must preserve Supabase's top-level PostgreSQL `role=authenticated` claim and resolve Runner roles from signed `app_metadata.runner_role`. Confirm the project's live signing algorithm and JWKS endpoint before rollout.
 - Review and test all RLS policies and grants.
 - Implement native sign-up, sign-in, password reset, session restoration and sign-out UX.
 - Connect verified sessions to `configureExpoRunnerMobileSession`.
