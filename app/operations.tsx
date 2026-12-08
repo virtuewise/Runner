@@ -85,6 +85,7 @@ export default function OperationsScreen() {
   const [candidateLegId, setCandidateLegId] = useState<string | null>(null);
   const [candidateSet, setCandidateSet] = useState<DispatcherCandidateRecommendationSet | null>(null);
   const [candidateBusyLegId, setCandidateBusyLegId] = useState<string | null>(null);
+  const candidateRequestRef = useRef(0);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
@@ -204,9 +205,11 @@ export default function OperationsScreen() {
   };
 
   const toggleCandidateRecommendations = async (legId: string) => {
+    const requestId = ++candidateRequestRef.current;
     if (candidateLegId === legId) {
       setCandidateLegId(null);
       setCandidateSet(null);
+      setCandidateBusyLegId(null);
       return;
     }
     const client = getRunnerOperationsClient();
@@ -216,12 +219,15 @@ export default function OperationsScreen() {
     setCandidateBusyLegId(legId);
     setError(null);
     try {
-      setCandidateSet(await client.getDispatcherCandidateRecommendations(legId));
+      const recommendations = await client.getDispatcherCandidateRecommendations(legId);
+      if (candidateRequestRef.current === requestId) setCandidateSet(recommendations);
     } catch (cause) {
-      setError(errorLabel(cause));
-      setCandidateLegId(null);
+      if (candidateRequestRef.current === requestId) {
+        setError(errorLabel(cause));
+        setCandidateLegId(null);
+      }
     } finally {
-      setCandidateBusyLegId(null);
+      if (candidateRequestRef.current === requestId) setCandidateBusyLegId(null);
     }
   };
 
