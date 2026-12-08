@@ -104,6 +104,9 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         where active.assigned_runner_id=rp.runner_id and active.status not in ('delivered','cancelled','failed')) +
         (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
           and pending.status='offered' and pending.expires_at>$1::timestamptz))
+      and not exists(select 1 from public.dispatch_offers leg_offer where leg_offer.leg_id=$9
+        and leg_offer.runner_id=rp.runner_id and leg_offer.status='offered'
+        and leg_offer.expires_at>$1::timestamptz)
       and exists(select 1 from public.runner_availability_windows aw where aw.runner_id=rp.runner_id
         and aw.status='available' and aw.available_from <= $2 and aw.available_until >= $3)
       and not exists(select 1 from unnest($4::text[]) required(code)
@@ -122,7 +125,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
           where recent.runner_id=rp.runner_id and recent.created_at>$1::timestamptz-interval '24 hours'),
           '-infinity'::timestamptz),rp.runner_id
       limit $8`,[this.currentNow,leg.serviceWindowStart,leg.serviceWindowEnd,leg.requiredCapabilities,
-        leg.originCountry,leg.destinationCountry,leg.requiredVehicleClass??null,limit]);
+        leg.originCountry,leg.destinationCountry,leg.requiredVehicleClass??null,limit,leg.id]);
     return q.rows.map(x=>x.runner_id);
   }
   async loadRunner(runnerId:string):Promise<DispatchRunner|null>{
