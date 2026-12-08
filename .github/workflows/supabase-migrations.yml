@@ -70,5 +70,37 @@ jobs:
             grep -Eiq 'using[[:space:]]*\(\([[:space:]]*select[[:space:]]+auth\.uid\(\)[[:space:]]*\)[[:space:]]*=[[:space:]]*id\)' "$profiles"
           fi
 
+          operational="supabase/migrations/20261208210008_runner_operational_rls.sql"
+          if [[ -f "$operational" ]]; then
+            for table in runner_profiles runner_capabilities runner_jurisdictions missions mission_legs custody_handovers mission_events idempotency_receipts dispatch_offers transactional_outbox runner_availability_windows runner_location_sharing runner_location_snapshots mission_incidents mission_incident_events custody_evidence_records outbox_replay_audit; do
+              grep -Eiq "alter table public\\.${table} enable row level security" "$operational"
+              grep -Eiq "revoke all on table public\\.${table} from public, anon, authenticated" "$operational"
+            done
+            grep -Eiq 'alter default privileges.*revoke all on tables from public, anon, authenticated' "$operational"
+            grep -Eiq 'alter default privileges.*revoke all on sequences from public, anon, authenticated' "$operational"
+          fi
+
+          normalize_sql() {
+            sed -E \
+              -e '/^[[:space:]]*(begin|commit);[[:space:]]*$/Id' \
+              -e 's/[[:space:]]+-- noqa: (RF04|LT03)$//' "$1" | sed '/^[[:space:]]*$/d'
+          }
+
+          migration_pairs=(
+            "database/migrations/202611250001_mission_persistence.sql|supabase/migrations/20261208210000_runner_mission_persistence.sql"
+            "database/migrations/202611260001_dispatch_custody.sql|supabase/migrations/20261208210001_runner_dispatch_custody.sql"
+            "database/migrations/202611260002_execution_infrastructure.sql|supabase/migrations/20261208210002_runner_execution_infrastructure.sql"
+            "database/migrations/202611260003_live_network_ingestion.sql|supabase/migrations/20261208210003_runner_live_network_ingestion.sql"
+            "database/migrations/202611260004_incident_management.sql|supabase/migrations/20261208210004_runner_incident_management.sql"
+            "database/migrations/202612040001_custody_evidence_integrity.sql|supabase/migrations/20261208210005_runner_custody_evidence.sql"
+            "database/migrations/202612070001_outbox_lease_fencing.sql|supabase/migrations/20261208210006_runner_outbox_lease_fencing.sql"
+            "database/migrations/202612070002_outbox_operations.sql|supabase/migrations/20261208210007_runner_outbox_operations.sql"
+          )
+          for pair in "${migration_pairs[@]}"; do
+            source="${pair%%|*}"
+            mirror="${pair#*|}"
+            diff -u <(normalize_sql "$source") <(normalize_sql "$mirror")
+          done
+
           echo "Validated ${#migrations[@]} Supabase migration file(s)."
           echo "Offline validation only: no Supabase project, branch, database, or paid service was contacted."
