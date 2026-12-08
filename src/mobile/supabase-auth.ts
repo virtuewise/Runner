@@ -89,7 +89,15 @@ export class RunnerSupabaseAuth {
 
   private publish(state: RunnerAuthState): void {
     this.state = state;
-    for (const listener of this.listeners) listener(state);
+    // A UI observer must never interrupt authentication state transitions.
+    // Notify every subscriber even if one consumer has a rendering/lifecycle bug.
+    for (const listener of this.listeners) {
+      try {
+        listener(state);
+      } catch {
+        // Subscriber failures are isolated from the identity/session boundary.
+      }
+    }
   }
 
   private async request(path: string, body: Readonly<Record<string, unknown>>): Promise<SupabaseTokenResponse> {
