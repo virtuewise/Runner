@@ -1,2 +1,3 @@
 [codespell]
-ignore-words-list = ZAR
+# Preserve valid words from supported non-English translations.
+ignore-words-list = ZAR, MOUVEMENT, relie, COMPLET, ADRESSE, MOT, NOME
