@@ -256,3 +256,14 @@ test("remote JWKS verifier validates Supabase ES256 P-256 signing keys", async (
   assert.equal(claims.sub, "runner-42");
   assert.equal(endpoint.calls(), 1);
 });
+
+
+test("Supabase bearer authentication rejects top-level operational role claims", async () => {
+  const authenticate = createBearerAuthenticator({ verify: async () => ({
+    sub: "runner-42", iss: "https://identity.runner.test", aud: "runner-api", exp: 2_000, role: "runner",
+  }) }, { issuer: "https://identity.runner.test", audience: "runner-api", nowSeconds: () => 1_000 });
+  const result = await authenticate(new Request("https://api.runner.test/v1/runner/offers", {
+    headers: { authorization: "Bearer " + "x".repeat(24) },
+  }));
+  assert.equal(result, null);
+});
