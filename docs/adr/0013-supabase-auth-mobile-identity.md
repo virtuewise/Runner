@@ -36,13 +36,13 @@ Mobile build-time configuration:
 - `EXPO_PUBLIC_SUPABASE_URL=https://yqztxlfqkmchhjksbkgh.supabase.co`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=` — supply the project's publishable/anon key through the protected build configuration.
 
-Server-side verifier composition is implemented in `src/server/supabase-authentication.ts`. It validates one clean Supabase project origin and derives the issuer (`{origin}/auth/v1`) and JWKS endpoint (`{origin}/auth/v1/.well-known/jwks.json`) from that same origin. It requires an explicit audience and composes the existing remote verifier with the bearer claim validator. The remote verifier accepts only RS256 and ES256/P-256 and checks that the JWT algorithm matches the trusted signing JWK.
+Server-side verifier composition is implemented in `src/server/supabase-authentication.ts`. The `startSupabaseRunnerPostgresProcess` adapter in `src/server/supabase-runner-postgres-process.ts` now wires that verifier and its matching issuer/audience configuration directly into the PostgreSQL API process. It validates one clean Supabase project origin and derives the issuer (`{origin}/auth/v1`) and JWKS endpoint (`{origin}/auth/v1/.well-known/jwks.json`) from that same origin. It requires an explicit audience and composes the existing remote verifier with the bearer claim validator. The remote verifier accepts only RS256 and ES256/P-256 and checks that the JWT algorithm matches the trusted signing JWK.
 
 Before enabling this in a deployed API process, operators must:
 - Set `SUPABASE_URL` to the intended project origin and `AUTH_AUDIENCE` to the audience observed in a real Supabase access token (normally `authenticated`).
 - Retrieve the live JWKS endpoint and confirm the published key type/algorithm and token issuer/audience from an actual non-production session.
 - Confirm key rotation behavior against the hosted project and run a signed-token integration test.
-- Pass the returned `accessTokenVerifier` and `bearerAuthentication` into `startRunnerPostgresProcess`; do not silently enable an unverified configuration.
+- Use `startSupabaseRunnerPostgresProcess` as the host composition entry point, or pass the factory's paired verifier/configuration into `startRunnerPostgresProcess`; do not silently enable an unverified configuration.
 
 The verifier factory derives the issuer and JWKS path from one origin to prevent cross-project configuration drift. The hosted project's live signing algorithm has not yet been confirmed in this integration session.
 
@@ -60,11 +60,12 @@ The verifier factory derives the issuer and JWKS path from one origin to prevent
 - Confirm the supplied Supabase project is the intended production/staging project and enable the required Auth providers.
 - Add the publishable/anon key to protected build configuration; do not commit it as a secret.
 - [x] Implement a server-side Supabase verifier factory that derives issuer/JWKS from one project origin and composes the RS256/ES256 remote verifier with issuer, audience and trusted-role claim validation.
-- [ ] Confirm the hosted project's live JWKS key type/algorithm and a real token's issuer/audience, then wire the factory output into the deployed `startRunnerPostgresProcess` host configuration.
+- [x] Add a tested `startSupabaseRunnerPostgresProcess` adapter that wires the verifier factory into the PostgreSQL API process composition.
+- [ ] Confirm the hosted project's live JWKS key type/algorithm and a real token's issuer/audience, then configure the deployed host using the adapter.
 - [ ] Establish trusted administrative role provisioning and revocation. New signups must remain role-less until approved.
 - Review and test all RLS policies and grants.
 - Implemented in the Expo client: email/password sign-up, email/password sign-in, secure refresh-token persistence, refresh-token session restoration, sign-out, password-recovery email requests, strict callback validation, recovery-session verification and authenticated password updates.
-- Still required: live publishable-key configuration, Supabase recovery redirect allow-list confirmation, hosted signing-key verification, trusted role provisioning, deployed API verifier wiring, and Android/iOS end-to-end tests.
+- Still required: live publishable-key configuration, Supabase recovery redirect allow-list confirmation, hosted signing-key verification, trusted role provisioning, deployed host configuration, and Android/iOS end-to-end tests.
 - Connect verified sessions to `configureExpoRunnerMobileSession`.
 - Run Android and iOS device tests, including deep links, token refresh, offline recovery and sign-out.
 - Update the go-live checklist only when evidence exists.
