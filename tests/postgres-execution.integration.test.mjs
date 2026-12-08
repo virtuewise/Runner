@@ -4,7 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { createDispatchOffer } from "../src/domain/mission/dispatch.ts";
+import { createDispatchOffer, createDispatchOfferForLeg } from "../src/domain/mission/dispatch.ts";
 import { acceptDispatchOffer, declineDispatchOffer, reassignDispatchLeg } from "../src/domain/mission/dispatch-lifecycle.ts";
 import { issueCustodyChallenge, confirmCustody, expireCustodyChallenges, recordCustodyEvidence } from "../src/domain/mission/custody.ts";
 import { productionCustodyCrypto } from "../src/domain/mission/production-custody-crypto.ts";
@@ -144,6 +144,16 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const dispatch=createPostgresDispatchRepository(pool);
     const custody=createPostgresCustodyRepository(pool);
     const base={repository:dispatch,policy:{offerTtlSeconds:120,maxCandidates:10},now:stamp,dispatcherId:dispatcher};
+    const targeted=await createDispatchOfferForLeg({...base,legId:legTwo,runnerId:runner,
+      dispatcherRole:"dispatcher",offerId:randomUUID(),eventId:randomUUID(),
+      idempotencyKey:"dispatch-targeted-integration-001"});
+    assert.equal(targeted.ok,true,"a dispatcher-selected Runner can receive an offer for the selected open leg");
+    assert.equal(targeted.offer.legId,legTwo);
+    assert.equal(targeted.offer.runnerId,runner);
+    const targetedDecline=await declineDispatchOffer({
+      repository:execution,offerId:targeted.offer.id,authenticatedRunnerId:runner,now:stamp,
+    });
+    assert.equal(targetedDecline.ok,true,"declining the targeted offer leaves the leg open and releases pending capacity");
     const attempts=await Promise.all([
       createDispatchOffer({...base,offerId:randomUUID(),eventId:randomUUID(),idempotencyKey:"dispatch-worker-a"}),
       createDispatchOffer({...base,offerId:randomUUID(),eventId:randomUUID(),idempotencyKey:"dispatch-worker-b"}),
