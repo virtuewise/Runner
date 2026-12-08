@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt"
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
