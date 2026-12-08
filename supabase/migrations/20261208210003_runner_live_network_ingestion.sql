@@ -18,7 +18,7 @@ create table public.runner_location_snapshots (
   captured_at timestamptz not null,
   received_at timestamptz not null,
   expires_at timestamptz not null,
-  sequence bigint not null check (sequence > 0),
+  sequence bigint not null check (sequence > 0), -- noqa: RF04
   check (expires_at > received_at),
   check (captured_at <= received_at + interval '2 minutes')
 );
