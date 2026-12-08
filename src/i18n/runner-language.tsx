@@ -1,14 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as SecureStore from "expo-secure-store";
-
-export const RUNNER_LOCALES = ["en", "af", "zu", "xh", "st", "fr", "pt", "es", "sw", "ar", "zh", "hi"] as const;
-export type RunnerLocale = (typeof RUNNER_LOCALES)[number];
-
-export const RUNNER_LOCALE_LABELS: Record<RunnerLocale, string> = {
-  en: "English", af: "Afrikaans", zu: "isiZulu", xh: "isiXhosa", st: "Sesotho",
-  fr: "Français", pt: "Português", es: "Español", sw: "Kiswahili", ar: "العربية",
-  zh: "中文", hi: "हिन्दी",
-};
+import { resolveRunnerLocale, type RunnerLocale } from "./locale.ts";
+export { RUNNER_LOCALES, RUNNER_LOCALE_LABELS, resolveRunnerLocale } from "./locale.ts";
 
 const translations = {
   en: {
@@ -231,11 +224,6 @@ const translations = {
 
 export type RunnerTranslationKey = keyof typeof translations.en;
 
-export function resolveRunnerLocale(locale?: string | null): RunnerLocale {
-  const language = locale?.trim().toLowerCase().split(/[-_]/)[0];
-  return RUNNER_LOCALES.find(candidate => candidate === language) ?? "en";
-}
-
 export function getRunnerTranslation(locale: RunnerLocale, key: RunnerTranslationKey): string {
   return translations[locale][key] ?? translations.en[key];
 }
@@ -269,7 +257,7 @@ export function RunnerLanguageProvider({ children }: React.PropsWithChildren) {
 
   const setLocale = useCallback(async (next: RunnerLocale) => {
     setLocaleState(next);
-    await SecureStore.setItemAsync(STORAGE_KEY, next);
+    await SecureStore.setItemAsync(STORAGE_KEY, next).catch(() => undefined);
   }, []);
 
   const t = useCallback((key: RunnerTranslationKey) => getRunnerTranslation(locale, key), [locale]);
