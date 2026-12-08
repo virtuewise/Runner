@@ -1,7 +1,7 @@
 # Runner production gap register
 
 **Last evidence review:** 2026-12-08  
-**Baseline:** main after PR #108 and #109 merges  
+**Baseline:** main after PR #108; PR #109 auth changes are awaiting mainline integration via PR #111  
 **Purpose:** distinguish code presence from tested, deployed and production-verified capability. This register is intentionally conservative.
 
 ## Status definitions
@@ -14,28 +14,26 @@
 - A feature is not production-complete merely because its code exists or CI is green.
 
 ## Current baseline
-
-| Area | Implemented | Tested | Deployed | Verified | Current assessment |
-|---|---|---|---|---|---|
-| React Native / Expo client | Yes | Bundle/typecheck CI | Android artifact pipeline only | No physical-device evidence | Foundation |
-| Demo-data removal | Yes (PR #108) | PR checks passed | Merged to main | Not applicable | Complete code change; real product still incomplete |
-| Supabase Auth client | Yes (PR #109) | Focused tests and CI | Supabase project active; mobile integration build config present | Real device signup/login/recovery not evidenced | Blocked on E2E |
-| Supabase profiles | Yes | Migration validation | Three migrations applied; `public.profiles` and RLS observed | Signup/profile lifecycle not independently E2E verified | Partially deployed |
-| Server JWT verification | Yes | JWKS/auth tests | API host wiring not proven deployed | Live token verification not evidenced | Blocked |
-| Mission domain and persistence | Yes | Domain/PostgreSQL tests | Full operational schema not confirmed in Supabase | Live customer mission journey not evidenced | Foundation |
-| Pricing | Yes, domain foundation | Domain tests | Provider/production quote path not proven | No live quote-to-payment journey | Blocked |
-| Dispatch ranking and triage | Yes; Rust engine and TS insights | Rust/mission CI | Live dispatch worker not proven deployed | No live offer/acceptance journey | Foundation |
-| Custody and evidence | Yes, domain foundation | Custody/domain tests | Full live custody schema/API not confirmed | No physical handover E2E evidence | Foundation |
-| Incident and safety workflows | Yes, domain foundation | Domain tests | Live operational workflow not proven | No real incident drill evidence | Foundation |
-| Location runtime | Partial | Runtime tests | Native permissions/provider configuration not fully evidenced | No consented live tracking E2E | Blocked |
-| Maps and routing | Not complete in mobile UI | Not evidenced end-to-end | No production map/routing provider verified | No live route journey | Blocked |
-| Notifications | Not complete | Not evidenced | No production push delivery verified | No device receipt evidence | Blocked |
-| Payments and payouts | Not complete | Not evidenced end-to-end | No payment provider/ledger workflow verified | No transaction/reconciliation evidence | Blocked |
-| Multilingual UX | Locale field only; translation system absent | Not evidenced | Not deployed as a user-facing capability | No language coverage verification | Blocked |
-| CI / lint / Android bundle | Yes | Latest observed PR checks green | CI active | Does not prove installable production app | Operational |
-| Release distribution | Preview release exists as draft, no assets observed | Bundle validation | No signed production APK verified | No installation evidence | Blocked |
-| Operations / monitoring / recovery | Partial foundations | Partial tests | Monitoring, alerting and restore drills not evidenced | No incident/restore drill evidence | Blocked |
-
+|  Area  |  Implemented  |  Tested  |  Deployed  |  Verified  |  Current assessment  |
+| --- | --- | --- | --- | --- | --- |
+|  React Native / Expo client  |  Yes  |  Bundle/typecheck CI  |  Android artifact pipeline only  |  No physical-device evidence  |  Foundation  |
+|  Demo-data removal  |  Yes (PR #108)  |  PR checks passed  |  Merged to main  |  Not applicable  |  Complete code change; real product still incomplete  |
+|  Supabase Auth client  |  Yes (PR #109)  |  Focused tests and CI  |  Supabase project active; mobile integration build config present  |  Real device signup/login/recovery not evidenced  |  Blocked on end-to-end  |
+|  Supabase profiles  |  Yes  |  Migration validation  |  Three migrations applied; `public.profiles` and RLS observed  |  Signup/profile lifecycle not independently end-to-end verified  |  Partially deployed  |
+|  Server JWT verification  |  Yes  |  JWKS/auth tests  |  API host wiring not proven deployed  |  Live token verification not evidenced  |  Blocked  |
+|  Mission domain and persistence  |  Yes  |  Domain/PostgreSQL tests  |  Full operational schema not confirmed in Supabase  |  Live customer mission journey not evidenced  |  Foundation  |
+|  Pricing  |  Yes, domain foundation  |  Domain tests  |  Provider/production quote path not proven  |  No live quote-to-payment journey  |  Blocked  |
+|  Dispatch ranking and triage  |  Yes; Rust engine and TS insights  |  Rust/mission CI  |  Live dispatch worker not proven deployed  |  No live offer/acceptance journey  |  Foundation  |
+|  Custody and evidence  |  Yes, domain foundation  |  Custody/domain tests  |  Full live custody schema/API not confirmed  |  No physical handover end-to-end evidence  |  Foundation  |
+|  Incident and safety workflows  |  Yes, domain foundation  |  Domain tests  |  Live operational workflow not proven  |  No real incident drill evidence  |  Foundation  |
+|  Location runtime  |  Partial  |  Runtime tests  |  Native permissions/provider configuration not fully evidenced  |  No consented live tracking end-to-end  |  Blocked  |
+|  Maps and routing  |  Not complete in mobile UI  |  Not evidenced end-to-end  |  No production map/routing provider verified  |  No live route journey  |  Blocked  |
+|  Notifications  |  Not complete  |  Not evidenced  |  No production push delivery verified  |  No device receipt evidence  |  Blocked  |
+|  Payments and payouts  |  Not complete  |  Not evidenced end-to-end  |  No payment provider/ledger workflow verified  |  No transaction/reconciliation evidence  |  Blocked  |
+|  Multilingual UX  |  Locale field only; translation system absent  |  Not evidenced  |  Not deployed as a user-facing capability  |  No language coverage verification  |  Blocked  |
+|  CI / lint / Android bundle  |  Yes  |  Latest observed PR checks green  |  CI active  |  Does not prove installable production app  |  Operational  |
+|  Release distribution  |  Preview release exists as draft, no assets observed  |  Bundle validation  |  No signed production APK verified  |  No installation evidence  |  Blocked  |
+|  Operations / monitoring / recovery  |  Partial foundations  |  Partial tests  |  Monitoring, alerting and restore drills not evidenced  |  No incident/restore drill evidence  |  Blocked  |
 ## Live Supabase evidence snapshot
 
 Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-08:
