@@ -22,6 +22,8 @@ Use Supabase Auth as the first mobile identity provider, subject to successful p
 - Authenticated user identity must come from the verified Supabase session/JWT. The client must not accept an account identifier supplied by a form, route parameter, or local preference.
 - The mobile API session must forward a current access token; token refresh and secure persistence remain with the identity SDK and platform-secure storage.
 - The Runner API remains authoritative for mission, dispatch, custody, eligibility and operational authorization. Supabase Auth establishes identity; it does not grant operational roles by itself.
+- Supabase JWT `role` remains `authenticated` for PostgreSQL/RLS. Runner operational roles are read only from the signed `app_metadata.runner_role` claim, populated through trusted administrative provisioning. The API must never derive operational roles from `user_metadata` or a client-editable profile field.
+- Allowed `app_metadata.runner_role` values are `runner`, `requester`, `dispatcher` and `trust_operator`; missing or unknown values fail closed.
 - Database access from clients must be protected by explicit Row Level Security policies. No production table should be exposed to the public client until its policies and grants have been reviewed and tested.
 - Sign-out must stop location capture, revoke queued location state as required by the existing runtime contract, clear the authenticated API session, and terminate the Supabase session.
 
@@ -30,14 +32,14 @@ Use Supabase Auth as the first mobile identity provider, subject to successful p
 Mobile build-time configuration:
 
 - `EXPO_PUBLIC_SUPABASE_URL=https://yqztxlfqkmchhjksbkgh.supabase.co`
-- `EXPO_PUBLIC_SUPABASE_ANON_KEY=` — supply the project's publishable/anon key through the protected build configuration.
+- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=` — supply the project's publishable/anon key through the protected build configuration.
 
 Server-side configuration must be established separately after verifying the project's JWT signing configuration:
 
 - JWT issuer and audience expected by the Runner API.
 - JWKS URL or the supported Supabase signing-key verification mechanism.
 - Allowed algorithms and key-rotation behavior.
-- Server-side role/claim mapping and authorization policy.
+- Server-side role/claim mapping: `app_metadata.runner_role` is the only Supabase operational-role source accepted by the Runner API.
 
 Do not infer or hardcode these values without checking the live Supabase project settings and Runner API verifier contract.
 
@@ -46,7 +48,7 @@ Do not infer or hardcode these values without checking the live Supabase project
 1. Never place a service-role/secret key in `EXPO_PUBLIC_*`, the mobile bundle, source control, issue comments or chat.
 2. Treat the publishable/anon key as public; it is not an authorization boundary. RLS and server authorization are mandatory.
 3. Validate JWT signature, issuer, audience, expiry and subject on the server.
-4. Do not trust user-editable metadata for roles, permissions or account identity.
+4. Do not trust user-editable `user_metadata` for roles, permissions or account identity. Assign `app_metadata.runner_role` only through a trusted administrative workflow.
 5. Require explicit consent and an authenticated mission context before enabling location sharing.
 6. Test cross-account isolation, expired tokens, revoked sessions, refresh, sign-out and account deletion flows before production approval.
 
@@ -54,7 +56,7 @@ Do not infer or hardcode these values without checking the live Supabase project
 
 - Confirm the supplied Supabase project is the intended production/staging project and enable the required Auth providers.
 - Add the publishable/anon key to protected build configuration; do not commit it as a secret.
-- Configure and test server-side JWT verification and role mapping.
+- Configure and test server-side JWT verification and role mapping. The verifier must preserve Supabase's top-level PostgreSQL `role=authenticated` claim and resolve Runner roles from signed `app_metadata.runner_role`.
 - Review and test all RLS policies and grants.
 - Implement native sign-up, sign-in, password reset, session restoration and sign-out UX.
 - Connect verified sessions to `configureExpoRunnerMobileSession`.
