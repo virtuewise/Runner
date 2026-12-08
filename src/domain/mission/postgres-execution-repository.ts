@@ -70,7 +70,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         and l.service_window_start <= $1::timestamptz
         and l.service_window_end >= $1::timestamptz
       order by l.service_window_start,l.leg_number,l.created_at
-      limit 1 for update of m,l skip locked`,[input.now]);
+      limit 1 for share of m for update of l skip locked`,[input.now]);
     const row=q.rows[0]; if(!row)return null;
     const leg:DispatchLeg={id:row.id,missionId:row.mission_id,legNumber:Number(row.leg_number),status:row.status,
       originCountry:row.origin_country,destinationCountry:row.destination_country,
@@ -89,7 +89,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       where l.id=$1 and l.status='open' and m.status in ('open','matching')
         and l.service_window_start <= $2::timestamptz
         and l.service_window_end >= $2::timestamptz
-      for update of m,l`,[legId,now]);
+      for share of m for update of l`,[legId,now]);
     const row=q.rows[0];if(!row)return null;
     const leg:DispatchLeg={id:row.id,missionId:row.mission_id,legNumber:Number(row.leg_number),status:row.status,
       originCountry:row.origin_country,destinationCountry:row.destination_country,
@@ -174,7 +174,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       join public.mission_legs l on l.id=o.leg_id
       join public.missions m on m.id=l.mission_id
       where o.id=$1 and o.runner_id=$2
-      for update of m,l`,[input.offerId,input.runnerId]);
+      for share of m for update of l`,[input.offerId,input.runnerId]);
     if(!lockedLeg.rows.length)return false;
     await this.client.query("select runner_id from public.runner_profiles where runner_id=$1 for update",[input.runnerId]);
     const eligible=await this.client.query<{runner_id:string}>(`select rp.runner_id from public.runner_profiles rp
