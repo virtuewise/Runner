@@ -14,26 +14,25 @@
 - A feature is not production-complete merely because its code exists or CI is green.
 
 ## Current baseline
-|  Area  |  Implemented  |  Tested  |  Deployed  |  Verified  |  Current assessment  |
-| --- | --- | --- | --- | --- | --- |
-|  React Native / Expo client  |  Yes  |  Bundle/typecheck CI  |  Android artifact pipeline only  |  No physical-device evidence  |  Foundation  |
-|  Demo-data removal  |  Yes (PR #108)  |  PR checks passed  |  Merged to main  |  Not applicable  |  Complete code change; real product still incomplete  |
-|  Supabase Auth client  |  Yes (PR #109)  |  Focused tests and CI  |  Supabase project active; mobile integration build config present  |  Real device signup/login/recovery not evidenced  |  Blocked on end-to-end  |
-|  Supabase profiles  |  Yes  |  Migration validation  |  Three migrations applied; `public.profiles` and RLS observed  |  Signup/profile lifecycle not independently end-to-end verified  |  Partially deployed  |
-|  Server JWT verification  |  Yes  |  JWKS/auth tests  |  API host wiring not proven deployed  |  Live token verification not evidenced  |  Blocked  |
-|  Mission domain and persistence  |  Yes  |  Domain/PostgreSQL tests  |  Full operational schema not confirmed in Supabase  |  Live customer mission journey not evidenced  |  Foundation  |
-|  Pricing  |  Yes, domain foundation  |  Domain tests  |  Provider/production quote path not proven  |  No live quote-to-payment journey  |  Blocked  |
-|  Dispatch ranking and triage  |  Yes; Rust engine and TS insights  |  Rust/mission CI  |  Live dispatch worker not proven deployed  |  No live offer/acceptance journey  |  Foundation  |
-|  Custody and evidence  |  Yes, domain foundation  |  Custody/domain tests  |  Full live custody schema/API not confirmed  |  No physical handover end-to-end evidence  |  Foundation  |
-|  Incident and safety workflows  |  Yes, domain foundation  |  Domain tests  |  Live operational workflow not proven  |  No real incident drill evidence  |  Foundation  |
-|  Location runtime  |  Partial  |  Runtime tests  |  Native permissions/provider configuration not fully evidenced  |  No consented live tracking end-to-end  |  Blocked  |
-|  Maps and routing  |  Not complete in mobile UI  |  Not evidenced end-to-end  |  No production map/routing provider verified  |  No live route journey  |  Blocked  |
-|  Notifications  |  Not complete  |  Not evidenced  |  No production push delivery verified  |  No device receipt evidence  |  Blocked  |
-|  Payments and payouts  |  Not complete  |  Not evidenced end-to-end  |  No payment provider/ledger workflow verified  |  No transaction/reconciliation evidence  |  Blocked  |
-|  Multilingual UX  |  Locale field only; translation system absent  |  Not evidenced  |  Not deployed as a user-facing capability  |  No language coverage verification  |  Blocked  |
-|  CI / lint / Android bundle  |  Yes  |  Latest observed PR checks green  |  CI active  |  Does not prove installable production app  |  Operational  |
-|  Release distribution  |  Preview release exists as draft, no assets observed  |  Bundle validation  |  No signed production APK verified  |  No installation evidence  |  Blocked  |
-|  Operations / monitoring / recovery  |  Partial foundations  |  Partial tests  |  Monitoring, alerting and restore drills not evidenced  |  No incident/restore drill evidence  |  Blocked  |
+- **React Native / Expo client** — Implemented: Yes; tested: Bundle/typecheck CI; deployed: Android artifact pipeline only; verified: No physical-device evidence; assessment: Foundation.
+- **Demo-data removal** — Implemented: Yes (PR #108); tested: PR checks passed; deployed: Merged to main; verified: Not applicable; assessment: Complete code change; real product still incomplete.
+- **Supabase Auth client** — Implemented: Yes (PR #109); tested: Focused tests and CI; deployed: Supabase project active; mobile integration build config present; verified: Real device signup/login/recovery not evidenced; assessment: Blocked on end-to-end.
+- **Supabase profiles** — Implemented: Yes; tested: Migration validation; deployed: Three migrations applied; `public.profiles` and RLS observed; verified: Signup/profile lifecycle not independently end-to-end verified; assessment: Partially deployed.
+- **Server JWT verification** — Implemented: Yes; tested: JWKS/auth tests; deployed: API host wiring not proven deployed; verified: Live token verification not evidenced; assessment: Blocked.
+- **Mission domain and persistence** — Implemented: Yes; tested: Domain/PostgreSQL tests; deployed: Full operational schema not confirmed in Supabase; verified: Live customer mission journey not evidenced; assessment: Foundation.
+- **Pricing** — Implemented: Yes, domain foundation; tested: Domain tests; deployed: Provider/production quote path not proven; verified: No live quote-to-payment journey; assessment: Blocked.
+- **Dispatch ranking and triage** — Implemented: Yes; Rust engine and TS insights; tested: Rust/mission CI; deployed: Live dispatch worker not proven deployed; verified: No live offer/acceptance journey; assessment: Foundation.
+- **Custody and evidence** — Implemented: Yes, domain foundation; tested: Custody/domain tests; deployed: Full live custody schema/API not confirmed; verified: No physical handover end-to-end evidence; assessment: Foundation.
+- **Incident and safety workflows** — Implemented: Yes, domain foundation; tested: Domain tests; deployed: Live operational workflow not proven; verified: No real incident drill evidence; assessment: Foundation.
+- **Location runtime** — Implemented: Partial; tested: Runtime tests; deployed: Native permissions/provider configuration not fully evidenced; verified: No consented live tracking end-to-end; assessment: Blocked.
+- **Maps and routing** — Implemented: Not complete in mobile UI; tested: Not evidenced end-to-end; deployed: No production map/routing provider verified; verified: No live route journey; assessment: Blocked.
+- **Notifications** — Implemented: Not complete; tested: Not evidenced; deployed: No production push delivery verified; verified: No device receipt evidence; assessment: Blocked.
+- **Payments and payouts** — Implemented: Not complete; tested: Not evidenced end-to-end; deployed: No payment provider/ledger workflow verified; verified: No transaction/reconciliation evidence; assessment: Blocked.
+- **Multilingual UX** — Implemented: Locale field only; translation system absent; tested: Not evidenced; deployed: Not deployed as a user-facing capability; verified: No language coverage verification; assessment: Blocked.
+- **CI / lint / Android bundle** — Implemented: Yes; tested: Latest observed PR checks green; deployed: CI active; verified: Does not prove installable production app; assessment: Operational.
+- **Release distribution** — Implemented: Preview release exists as draft, no assets observed; tested: Bundle validation; deployed: No signed production APK verified; verified: No installation evidence; assessment: Blocked.
+- **Operations / monitoring / recovery** — Implemented: Partial foundations; tested: Partial tests; deployed: Monitoring, alerting and restore drills not evidenced; verified: No incident/restore drill evidence; assessment: Blocked.
+
 ## Live Supabase evidence snapshot
 
 Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-08:
