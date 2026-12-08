@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDispatchOffer } from "../src/domain/mission/dispatch.ts";
+import { createDispatchOffer, createDispatchOfferForLeg } from "../src/domain/mission/dispatch.ts";
 import { confirmCustody, issueCustodyChallenge } from "../src/domain/mission/custody.ts";
 
 function dispatchFixture(override = {}) {
-  const events=[], outbox=[], offers=[];
+  const events=[], outbox=[], offers=[], offersByKey=new Map();
   const leg={id:"leg-1",missionId:"mission-1",legNumber:1,status:"open",originCountry:"ZA",destinationCountry:"ZA",
     requiredCapabilities:["sealed_parcel"],requiredVehicleClass:"car",serviceWindowStart:"2026-11-26T10:00:00.000Z",
     serviceWindowEnd:"2026-11-26T12:00:00.000Z",version:1};
@@ -12,10 +12,10 @@ function dispatchFixture(override = {}) {
     vehicleClass:"car",approvedJurisdictions:["ZA"],availableFrom:"2026-11-26T09:00:00.000Z",
     availableUntil:"2026-11-26T13:00:00.000Z",activeLegCount:0,capacity:1,...override};
   const repository={async transaction(work){return work({
-    async lockDispatchIdempotency(){},async findOfferByIdempotencyKey(){return null;},async lockNextOpenLeg(){return leg;},async findCandidates(){return [runner.runnerId];},async loadRunner(){return runner;},
-    async createOffer(o){offers.push(o);},async appendEvent(e){events.push(e);},async enqueueOutbox(e){outbox.push(e);}
+    async lockDispatchIdempotency(){},async findOfferByIdempotencyKey(dispatcherId,key){return offersByKey.get(dispatcherId+":"+key)??null;},async lockNextOpenLeg(){return leg;},async lockDispatchLeg(id){return id===leg.id&&leg.status==="open"?leg:null;},async findCandidates(){return [runner.runnerId];},async loadRunner(){return runner;},
+    async createOffer(o){offers.push(o);offersByKey.set(o.dispatcherId+":"+o.idempotencyKey,o);},async appendEvent(e){events.push(e);},async enqueueOutbox(e){outbox.push(e);}
   });}};
-  return {repository,events,outbox,offers};
+  return {repository,events,outbox,offers,leg};
 }
 test("dispatch revalidates Runner and atomically records offer, event and outbox",async()=>{
   const f=dispatchFixture();
@@ -31,6 +31,55 @@ test("dispatch rejects a Runner who fails current jurisdiction or capacity check
     now:"2026-11-26T10:00:00.000Z",offerId:"offer-1",eventId:"event-1",dispatcherId:"dispatcher-1",idempotencyKey:"key-1"});
   assert.deepEqual(result,{ok:false,reason:"NO_ELIGIBLE_RUNNER"});assert.equal(f.offers.length,0);
   assert.equal(f.events[0].reason,"runner_revalidation_failed");
+});
+
+test("dispatcher-targeted offer locks the selected leg and selected eligible Runner",async()=>{
+  const f=dispatchFixture();
+  const result=await createDispatchOfferForLeg({repository:f.repository,
+    policy:{offerTtlSeconds:60,maxCandidates:5},now:"2026-11-26T10:00:00.000Z",
+    legId:"leg-1",runnerId:"runner-1",offerId:"offer-targeted",eventId:"event-targeted",
+    dispatcherId:"dispatcher-1",dispatcherRole:"dispatcher",idempotencyKey:"dispatch-targeted-0001"});
+  assert.equal(result.ok,true);
+  assert.equal(result.offer.legId,"leg-1");
+  assert.equal(result.offer.runnerId,"runner-1");
+  assert.equal(f.offers.length,1);
+  assert.equal(f.events[0].reason,"dispatcher_selected_eligible_runner");
+  assert.equal(f.outbox[0].payload.runnerId,"runner-1");
+});
+test("dispatcher-targeted offer idempotency replays only the same leg and Runner",async()=>{
+  const f=dispatchFixture();
+  const input={repository:f.repository,policy:{offerTtlSeconds:60,maxCandidates:5},
+    now:"2026-11-26T10:00:00.000Z",legId:"leg-1",runnerId:"runner-1",
+    dispatcherId:"trust-1",dispatcherRole:"trust_operator",idempotencyKey:"dispatch-targeted-replay-01"};
+  const first=await createDispatchOfferForLeg({...input,offerId:"offer-first",eventId:"event-first"});
+  const replay=await createDispatchOfferForLeg({...input,offerId:"offer-second",eventId:"event-second"});
+  const conflict=await createDispatchOfferForLeg({...input,runnerId:"runner-other",offerId:"offer-third",eventId:"event-third"});
+  assert.equal(first.ok,true);
+  assert.equal(replay.ok,true);
+  assert.equal(replay.offer.id,"offer-first");
+  assert.deepEqual(conflict,{ok:false,reason:"NO_ELIGIBLE_RUNNER"});
+  assert.equal(f.offers.length,1);
+  assert.equal(f.events[0].actorRole,"trust_operator");
+});
+test("dispatcher-targeted offer refuses a Runner outside the eligible candidate set",async()=>{
+  const f=dispatchFixture();
+  const result=await createDispatchOfferForLeg({repository:f.repository,
+    policy:{offerTtlSeconds:60,maxCandidates:5},now:"2026-11-26T10:00:00.000Z",
+    legId:"leg-1",runnerId:"runner-other",offerId:"offer-targeted",eventId:"event-targeted",
+    dispatcherId:"dispatcher-1",dispatcherRole:"dispatcher",idempotencyKey:"dispatch-targeted-0002"});
+  assert.deepEqual(result,{ok:false,reason:"NO_ELIGIBLE_RUNNER"});
+  assert.equal(f.offers.length,0);
+  assert.equal(f.events.length,0);
+});
+test("dispatcher-targeted offer refuses a leg that is no longer open",async()=>{
+  const f=dispatchFixture();
+  f.leg.status="assigned";
+  const result=await createDispatchOfferForLeg({repository:f.repository,
+    policy:{offerTtlSeconds:60,maxCandidates:5},now:"2026-11-26T10:00:00.000Z",
+    legId:"leg-1",runnerId:"runner-1",offerId:"offer-targeted",eventId:"event-targeted",
+    dispatcherId:"dispatcher-1",dispatcherRole:"dispatcher",idempotencyKey:"dispatch-targeted-0003"});
+  assert.deepEqual(result,{ok:false,reason:"NO_OPEN_LEG"});
+  assert.equal(f.offers.length,0);
 });
 function custodyFixture(){
   const records=new Map(),events=[];

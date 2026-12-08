@@ -291,6 +291,62 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
         '400': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/dispatch-legs/{legId}/candidates:
+    get:
+      security:
+        - bearerAuth: []
+      summary: Read explainable eligible Runner recommendations for an open dispatch leg
+      description: Dispatcher or trust-operator only. Candidates must satisfy the same identity, qualification, active-profile, capacity, availability, capability, vehicle and jurisdiction gates used by dispatch. Fresh consented location is used only as a proximity tie-break after active workload. Returned distance is straight-line only, never road distance or ETA. Recommendations are read-only and do not create offers or assign missions.
+      parameters:
+        - name: legId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50, default: 25 }
+      responses:
+        '200':
+          description: Eligible candidates with rank reasons and privacy-safe distance summaries
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+  /v1/operations/dispatch-legs/{legId}/offers:
+    post:
+      security:
+        - bearerAuth: []
+      summary: Issue a short-lived offer to a dispatcher-selected eligible Runner
+      description: Dispatcher or trust-operator only. The selected leg is locked and revalidated transactionally; the selected Runner must still satisfy identity, qualification, capacity, availability, capability, vehicle and jurisdiction rules. This creates an offer only, never an assignment. Runner acceptance remains a separate authenticated command. Repeated idempotency keys replay the same leg and Runner offer.
+      parameters:
+        - name: legId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runnerId, idempotencyKey]
+              properties:
+                runnerId:
+                  type: string
+                  format: uuid
+                idempotencyKey:
+                  type: string
+                  minLength: 16
+                  maxLength: 128
+      responses:
+        '201':
+          description: Short-lived offer created or idempotently replayed
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
   /v1/operations/dispatch-capacity:
     get:
       security:

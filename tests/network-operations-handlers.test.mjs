@@ -22,6 +22,22 @@ function fixture(principal) {
     });}},
     incidentTimeline:async input=>{calls.push(["incident-timeline",input.principal.actorId,input.incidentId]);return [{sequence:1,actorId:"trust",actorRole:"trust_operator",eventType:"incident.triaged",payload:{status:"triaged"},occurredAt:now}];},
     executionRepository:{async transaction(work){return work({
+      async lockDispatchIdempotency(){},
+      async findOfferByIdempotencyKey(){return null;},
+      async lockNextOpenLeg(){return null;},
+      async lockDispatchLeg(id){calls.push(["lock-dispatch-leg",id]);return {
+        id,missionId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",legNumber:1,status:"open",
+        originCountry:"ZA",destinationCountry:"ZA",requiredCapabilities:["sealed_parcel"],requiredVehicleClass:"car",
+        serviceWindowStart:"2026-11-26T10:00:00.000Z",serviceWindowEnd:"2026-11-26T14:00:00.000Z",version:1,
+      };},
+      async findCandidates(){return ["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"];},
+      async loadRunner(){return {runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",identityVerified:true,
+        qualified:true,active:true,capabilities:["sealed_parcel"],vehicleClass:"car",approvedJurisdictions:["ZA"],
+        availableFrom:"2026-11-26T09:00:00.000Z",availableUntil:"2026-11-26T15:00:00.000Z",
+        activeLegCount:0,capacity:1};},
+      async createOffer(offer){calls.push(["create-offer",offer.runnerId]);},
+      async appendEvent(event){calls.push(["dispatch-event",event.type]);},
+      async enqueueOutbox(event){calls.push(["dispatch-outbox",event.eventType]);},
       async loadOfferForUpdate(id){return {id,legId:"leg",missionId:"mission",runnerId:"runner",
         status:"offered",expiresAt:"2026-11-26T12:02:00.000Z",createdAt:now,version:1};},
       async acceptOffer(){calls.push("accepted");return true;},
@@ -34,7 +50,10 @@ function fixture(principal) {
       async getMissionTracking(input){calls.push(["tracking",input.principal.actorId]);return {missionId:input.missionId};},
       async getMissionEvents(input){calls.push(["mission-events",input.principal.actorId,input.afterSequence,input.limit]);return {events:[],hasMore:false,nextCursor:null};},
       async getDispatcherQueue(input){calls.push(["queue",input.principal.actorId,input.limit]);return [];},
-      async getDispatcherCapacitySnapshot(input){calls.push(["capacity",input.principal.actorId]);return {availableVerifiedRunners:2};},
+      async getDispatcherCandidateRecommendations(input){calls.push(["candidate-recommendations",input.principal.actorId,input.legId,input.limit]);return {
+        legId:input.legId,asOf:now,rankingBasis:"workload_only",
+        distanceDisclaimer:"Straight-line distance only; not road distance or ETA",recommendations:[],
+      };},
       async getIncidentQueue(input){calls.push(["incident-queue",input.principal.actorId,input.limit]);return [];},
     },
     now:()=>now,
@@ -314,19 +333,55 @@ test("mission event stream rejects malformed cursors and unauthenticated callers
 });
 
 
-test("dispatcher capacity endpoint is restricted and returns aggregate capacity only", async () => {
-  const denied = fixture({ actorId: "runner", role: "runner" });
-  const forbiddenResponse = await denied.handlers.dispatcherCapacity(
-    new Request("https://runner.test/operations/dispatch-capacity"),
-  );
-  assert.equal(forbiddenResponse.status, 403);
-  assert.equal(denied.calls.length, 0);
+test("dispatcher can issue a short-lived offer to an explicitly selected eligible Runner",async()=>{
+  const {handlers,calls}=fixture({actorId:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",role:"dispatcher"});
+  const response=await handlers.createDispatcherOffer(new Request("https://runner.test/v1/operations/dispatch-legs/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/offers",{
+    method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",idempotencyKey:"dispatch-offer-handler-001"}),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(response.status,201);
+  const payload=await response.json();
+  assert.equal(payload.offer.status,"offered");
+  assert.equal(payload.offer.runnerId,"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  assert.ok(calls.some(call=>Array.isArray(call)&&call[0]==="create-offer"));
+});
+test("only dispatchers and trust operators can create offers and malformed commands fail closed",async()=>{
+  const denied=fixture({actorId:"runner",role:"runner"});
+  const body={runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",idempotencyKey:"dispatch-offer-handler-002"};
+  const forbidden=await denied.handlers.createDispatcherOffer(new Request("https://runner.test/offers",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(forbidden.status,403);assert.equal(denied.calls.length,0);
+  const allowed=fixture({actorId:"dispatcher",role:"dispatcher"});
+  const invalid=await allowed.handlers.createDispatcherOffer(new Request("https://runner.test/offers",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,idempotencyKey:"short"}),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(invalid.status,400);assert.equal(allowed.calls.length,0);
+  const extraField=await allowed.handlers.createDispatcherOffer(new Request("https://runner.test/offers",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...body,dispatcherId:"attacker"}),
+  }),"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(extraField.status,400);assert.equal(allowed.calls.length,0);
+});
+test("dispatcher candidate recommendations require a dispatcher or trust operator and use the path leg ID",async()=>{
+  const {handlers,calls}=fixture({actorId:"dispatcher-1",role:"dispatcher"});
+  const response=await handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates?limit=12"),"leg-1");
+  assert.equal(response.status,200);
+  assert.deepEqual(calls[0],["candidate-recommendations","dispatcher-1","leg-1",12]);
+  const denied=fixture({actorId:"runner-1",role:"runner"});
+  const forbidden=await denied.handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates"),"leg-1");
+  assert.equal(forbidden.status,403);
+  assert.equal(denied.calls.length,0);
+});
 
-  const allowed = fixture({ actorId: "dispatcher", role: "dispatcher" });
-  const response = await allowed.handlers.dispatcherCapacity(
-    new Request("https://runner.test/operations/dispatch-capacity"),
-  );
-  assert.equal(response.status, 200);
-  assert.deepEqual(allowed.calls, [["capacity", "dispatcher"]]);
-  assert.deepEqual(await response.json(), { snapshot: { availableVerifiedRunners: 2 } });
+test("dispatcher candidate recommendations reject invalid limits and non-GET requests",async()=>{
+  const {handlers,calls}=fixture({actorId:"dispatcher-1",role:"dispatcher"});
+  const invalid=await handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates?limit=51"),"leg-1");
+  const method=await handlers.dispatcherCandidateRecommendations(
+    new Request("https://runner.test/v1/operations/dispatch-legs/leg-1/candidates",{method:"POST"}),"leg-1");
+  assert.equal(invalid.status,400);
+  assert.equal(method.status,405);
+  assert.equal(calls.length,0);
 });

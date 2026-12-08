@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
+  Alert,
   Linking,
+  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -12,25 +14,19 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
-import { disconnectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
 import type { IncidentTimelineEntry } from "../src/domain/mission/incident-operations-queries.ts";
 import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue-insights.ts";
-import { assessDispatcherTriage, rankDispatcherQueueForTriage } from "../src/domain/mission/dispatcher-triage.ts";
-import { filterDispatcherQueue, summarizeDispatcherQueue, summarizeDispatcherNetworkPulse } from "../src/domain/mission/dispatch-queue-insights.ts";
+import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 import type {
-  DispatcherCapacitySnapshot,
+  DispatcherCandidateRecommendationSet,
   DispatcherQueueItem,
   IncidentQueueItem,
   RunnerAvailabilityView,
   RunnerOfferInboxItem,
 } from "../src/domain/mission/network-operations-queries.ts";
-import { RunnerLiveSignal } from "../src/ui/components/RunnerLiveSignal.tsx";
-import { RunnerReveal } from "../src/ui/components/RunnerReveal.tsx";
-import { RunnerMotionPressable } from "../src/ui/components/RunnerMotionPressable.tsx";
-import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
 import {
   getRunnerOperationsClient,
   hasRunnerOperationsSession,
@@ -42,16 +38,16 @@ type Workspace = "runner" | "dispatch" | "trust";
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 const C = {
-  bg: RunnerTheme.color.canvas,
-  surface: RunnerTheme.color.surface,
-  raised: RunnerTheme.color.surfaceRaised,
-  border: RunnerTheme.color.line,
-  text: RunnerTheme.color.text,
-  muted: RunnerTheme.color.textSecondary,
-  orange: RunnerTheme.color.signal,
-  orangeSoft: RunnerTheme.color.signalSoft,
-  green: RunnerTheme.color.live,
-  red: RunnerTheme.color.danger,
+  bg: "#090B0E",
+  surface: "#11151A",
+  raised: "#171D24",
+  border: "#252D36",
+  text: "#F4F6F8",
+  muted: "#929DA8",
+  orange: "#FF6A2A",
+  orangeSoft: "#3A2118",
+  green: "#8DD7B0",
+  red: "#FF827A",
 };
 
 function placeLabel(value: Readonly<Record<string, unknown>>): string {
@@ -86,8 +82,14 @@ export default function OperationsScreen() {
   const [locationBusy, setLocationBusy] = useState(false);
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [dispatchQueue, setDispatchQueue] = useState<readonly DispatcherQueueItem[]>([]);
-  const [dispatchCapacity, setDispatchCapacity] = useState<DispatcherCapacitySnapshot | null>(null);
   const [dispatchFilter, setDispatchFilter] = useState<DispatcherQueueFilter>("all");
+  const [candidateLegId, setCandidateLegId] = useState<string | null>(null);
+  const [candidateSet, setCandidateSet] = useState<DispatcherCandidateRecommendationSet | null>(null);
+  const [candidateBusyLegId, setCandidateBusyLegId] = useState<string | null>(null);
+  const candidateRequestRef = useRef(0);
+  const offerIdempotencyRef = useRef(new Map<string, string>());
+  const [pendingDispatchRunnerId, setPendingDispatchRunnerId] = useState<string | null>(null);
+  const [dispatchOfferNotice, setDispatchOfferNotice] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
@@ -108,7 +110,6 @@ export default function OperationsScreen() {
       setAvailability([]);
       setLocationSharing(null);
       setDispatchQueue([]);
-      setDispatchCapacity(null);
       setIncidents([]);
       refreshInFlight.current = false;
       return;
@@ -125,11 +126,7 @@ export default function OperationsScreen() {
         setAvailability(nextAvailability);
         setLocationSharing(sharing.enabled);
       } else if (workspace === "dispatch") {
-        const [queue, capacity] = await Promise.all([
-          client.getDispatcherQueue(), client.getDispatcherCapacitySnapshot(),
-        ]);
-        setDispatchQueue(queue);
-        setDispatchCapacity(capacity);
+        setDispatchQueue(await client.getDispatcherQueue());
       } else {
         setIncidents(await client.getIncidentQueue());
       }
@@ -209,6 +206,78 @@ export default function OperationsScreen() {
     } finally {
       setPendingOfferId(null);
     }
+  };
+
+  const toggleCandidateRecommendations = async (legId: string) => {
+    const requestId = ++candidateRequestRef.current;
+    if (candidateLegId === legId) {
+      setCandidateLegId(null);
+      setCandidateSet(null);
+      setCandidateBusyLegId(null);
+      return;
+    }
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setCandidateLegId(legId);
+    setCandidateSet(null);
+    setCandidateBusyLegId(legId);
+    setError(null);
+    try {
+      const recommendations = await client.getDispatcherCandidateRecommendations(legId);
+      if (candidateRequestRef.current === requestId) setCandidateSet(recommendations);
+    } catch (cause) {
+      if (candidateRequestRef.current === requestId) {
+        setError(errorLabel(cause));
+        setCandidateLegId(null);
+      }
+    } finally {
+      if (candidateRequestRef.current === requestId) setCandidateBusyLegId(null);
+    }
+  };
+
+  const issueDispatcherOffer = async (legId: string, runnerId: string) => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setPendingDispatchRunnerId(runnerId);
+    setDispatchOfferNotice(null);
+    setError(null);
+    try {
+      const actionKey = `${legId}:${runnerId}`;
+      const idempotencyKey = offerIdempotencyRef.current.get(actionKey) ??
+        `dispatch:${legId}:${runnerId}:${Date.now()}`;
+      offerIdempotencyRef.current.set(actionKey, idempotencyKey);
+      const offer = await client.createDispatcherOffer(legId, runnerId, idempotencyKey);
+      offerIdempotencyRef.current.delete(actionKey);
+      setDispatchOfferNotice(`OFFER ${offer.status.toUpperCase()} · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${timeLabel(offer.expiresAt).toUpperCase()}`);
+      setCandidateSet(previous => previous ? {
+        ...previous,
+        recommendations: previous.recommendations.filter(candidate => candidate.runnerId !== runnerId),
+      } : previous);
+      try {
+        const [updatedCandidates] = await Promise.all([
+          client.getDispatcherCandidateRecommendations(legId),
+          refresh(),
+        ]);
+        if (candidateLegId === legId) setCandidateSet(updatedCandidates);
+      } catch {
+        setError("Offer was created, but the live queue could not refresh. Refresh before taking another dispatch action.");
+      }
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setPendingDispatchRunnerId(null);
+    }
+  };
+
+  const confirmDispatcherOffer = (legId: string, runnerId: string) => {
+    Alert.alert(
+      "Issue a five-minute offer?",
+      `Send this mission leg to Runner ${runnerId.slice(0, 8).toUpperCase()}? The Runner must accept before assignment is committed.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Issue offer", onPress: () => void issueDispatcherOffer(legId, runnerId) },
+      ],
+    );
   };
 
   const loadIncidentTimeline = async (incidentId: string): Promise<readonly IncidentTimelineEntry[]> => {
@@ -336,53 +405,7 @@ export default function OperationsScreen() {
   };
 
   const dispatchSummary = summarizeDispatcherQueue(dispatchQueue);
-  const networkPulse = summarizeDispatcherNetworkPulse(dispatchQueue);
   const visibleDispatchQueue = filterDispatcherQueue(dispatchQueue, dispatchFilter);
-  const rankedDispatchQueue = rankDispatcherQueueForTriage(visibleDispatchQueue);
-  const dispatchSignals: readonly {
-    id: DispatcherQueueFilter;
-    label: string;
-    detail: string;
-    count: number;
-    urgent: boolean;
-  }[] = [
-    {
-      id: "overdue" as const,
-      label: "SERVICE WINDOW BREACH",
-      detail: "Review active legs whose service windows have elapsed.",
-      count: dispatchSummary.overdue,
-      urgent: true,
-    },
-    {
-      id: "priority" as const,
-      label: "TRUST-CRITICAL MISSIONS",
-      detail: "Review safety holds, customs holds and disputed missions.",
-      count: dispatchSummary.priority,
-      urgent: true,
-    },
-    {
-      id: "unassigned" as const,
-      label: "ASSIGNMENT REQUIRED",
-      detail: "Active legs do not yet have a Runner assigned.",
-      count: dispatchSummary.unassigned,
-      urgent: false,
-    },
-    {
-      id: "location_gap" as const,
-      label: "LOCATION VISIBILITY GAP",
-      detail: "Assigned active legs have no fresh consented location fix.",
-      count: dispatchSummary.locationGaps,
-      urgent: false,
-    },
-    {
-      id: "offer_pending" as const,
-      label: "OFFER AWAITING RESPONSE",
-      detail: "Review active offers and their expiry windows.",
-      count: dispatchSummary.offersPending,
-      urgent: false,
-    },
-  ].filter(signal => signal.count > 0);
-
   const dispatchFilters: readonly { id: DispatcherQueueFilter; label: string; count: number }[] = [
     { id: "all", label: "ALL", count: dispatchSummary.activeLegs },
     { id: "priority", label: "PRIORITY", count: dispatchSummary.priority },
@@ -400,19 +423,14 @@ export default function OperationsScreen() {
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.topbar}>
-          <RunnerMotionPressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
+          <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
             <View style={s.mark}><View style={s.markCut} /></View>
             <Text style={s.logo}>RUNNER<Text style={s.orange}>.</Text></Text>
-          </RunnerMotionPressable>
+          </Pressable>
           <View style={s.sessionPill}>
-            <RunnerLiveSignal active={sessionReady} />
+            <View style={[s.dot, sessionReady ? s.dotLive : s.dotOff]} />
             <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
           </View>
-          <RunnerMotionPressable accessibilityRole="button" onPress={() => {
-            void disconnectRunnerIdentity().catch(cause => setError(errorLabel(cause))).finally(() => router.replace("/auth"));
-          }} style={s.signOutButton}>
-            <Text style={s.signOutText}>SIGN OUT</Text>
-          </RunnerMotionPressable>
         </View>
 
         <View style={s.heading}>
@@ -434,13 +452,13 @@ export default function OperationsScreen() {
             <Text style={s.sectionTitle}>{title}</Text>
             <Text style={s.sectionSub}>SERVER-AUTHORITATIVE · NO DEMO RECORDS</Text>
           </View>
-          <RunnerMotionPressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
+          <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
             <Text style={s.refreshText}>↻ REFRESH</Text>
-          </RunnerMotionPressable>
+          </Pressable>
           {workspace === "trust" ? (
-            <RunnerMotionPressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
               <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
-            </RunnerMotionPressable>
+            </Pressable>
           ) : null}
         </View>
 
@@ -466,12 +484,12 @@ export default function OperationsScreen() {
             <Text style={s.controlTitle}>AVAILABILITY</Text>
             <Text style={s.body}>Set an eight-hour availability window. The server records the window against your authenticated Runner account.</Text>
             <View style={s.actions}>
-              <RunnerMotionPressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
+              <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
                 <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : "AVAILABLE · 8 HOURS"}</Text>
-              </RunnerMotionPressable>
-              <RunnerMotionPressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
                 <Text style={s.secondaryText}>UNAVAILABLE · 8 HOURS</Text>
-              </RunnerMotionPressable>
+              </Pressable>
             </View>
             {availability.length ? availability.map(window => (
               <View key={window.id} style={s.availabilityRow}>
@@ -496,9 +514,8 @@ export default function OperationsScreen() {
             <Text style={s.smallMeta}>FOREGROUND GPS · ENCRYPTED ON-DEVICE QUEUE · SERVER-CHECKED ACTIVE-MISSION CONSENT</Text>
             {!getRunnerLocationRuntime() ? <Text style={s.smallMeta}>NATIVE LOCATION RUNTIME NOT CONNECTED · SHARING REMAINS OFF</Text> : null}
           </View>
-          {offers.length ? offers.map((offer, index) => (
-            <RunnerReveal key={offer.offerId} delayMs={index * 45}>
-            <View style={s.card}>
+          {offers.length ? offers.map(offer => (
+            <View key={offer.offerId} style={s.card}>
               <View style={s.cardTop}>
                 <Text style={s.cardEyebrow}>MISSION OFFER · LEG {offer.legNumber}</Text>
                 <Text style={s.status}>{offer.status.toUpperCase()}</Text>
@@ -516,15 +533,14 @@ export default function OperationsScreen() {
                 <Text style={s.meta}>MISSION {offer.missionId.slice(0, 8).toUpperCase()}</Text>
               </View>
               <View style={s.actions}>
-                <RunnerMotionPressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "decline")} style={s.secondaryButton}>
+                <Pressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "decline")} style={s.secondaryButton}>
                   <Text style={s.secondaryText}>DECLINE</Text>
-                </RunnerMotionPressable>
-                <RunnerMotionPressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "accept")} style={s.primaryButton}>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={pendingOfferId === offer.offerId} onPress={() => void respond(offer, "accept")} style={s.primaryButton}>
                   <Text style={s.primaryText}>{pendingOfferId === offer.offerId ? "SENDING…" : "ACCEPT OFFER ↗"}</Text>
-                </RunnerMotionPressable>
+                </Pressable>
               </View>
             </View>
-            </RunnerReveal>
           )) : <Empty title="NO ACTIVE OFFERS" body="When a mission is offered to your verified Runner account, it will appear here with its route and expiry." />}
           </>
         ) : workspace === "dispatch" ? (
@@ -536,120 +552,23 @@ export default function OperationsScreen() {
               <View style={s.dispatchMetric}><Text style={[s.dispatchMetricValue, dispatchSummary.overdue > 0 && s.metricAlert]}>{dispatchSummary.overdue}</Text><Text style={s.dispatchMetricLabel}>OVERDUE</Text></View>
             </View>
             <Text style={s.dispatchAge}>OLDEST ACTIVE MISSION · {formatAge(dispatchSummary.oldestMissionAgeSeconds)}</Text>
-            {dispatchCapacity ? (
-              <View style={s.networkPulsePanel}>
-                <View style={s.intelligenceHead}>
-                  <View>
-                    <Text style={s.intelligenceEyebrow}>NETWORK CAPACITY / DECLARED AVAILABILITY</Text>
-                    <Text style={s.controlTitle}>AVAILABLE RUNNER CAPACITY</Text>
-                  </View>
-                  <Text style={s.intelligenceCount}>AS OF {timeLabel(dispatchCapacity.asOf)}</Text>
-                </View>
-                <View style={s.capacityGrid}>
-                  <View style={s.capacityCell}>
-                    <Text style={s.capacityValue}>{dispatchCapacity.availableVerifiedRunners}</Text>
-                    <Text style={s.dispatchMetricLabel}>AVAILABLE VERIFIED RUNNERS</Text>
-                  </View>
-                  <View style={s.capacityCell}>
-                    <Text style={s.capacityValue}>{dispatchCapacity.uncommittedCapacitySlots}</Text>
-                    <Text style={s.dispatchMetricLabel}>DECLARED OPEN SLOTS</Text>
-                  </View>
-                  <View style={s.capacityCell}>
-                    <Text style={s.capacityValue}>{dispatchCapacity.occupiedActiveLegs}</Text>
-                    <Text style={s.dispatchMetricLabel}>ACTIVE ASSIGNMENTS</Text>
-                  </View>
-                  <View style={s.capacityCell}>
-                    <Text style={s.capacityValue}>{dispatchCapacity.runnersAtDeclaredCapacity}</Text>
-                    <Text style={s.dispatchMetricLabel}>AT DECLARED CAPACITY</Text>
-                  </View>
-                </View>
-                <Text style={s.intelligenceFoot}>LIVE AVAILABILITY WINDOWS · VERIFIED AND QUALIFIED PROFILES · DECLARED SLOTS ONLY · NOT ROUTE-ELIGIBLE SUPPLY</Text>
-              </View>
-            ) : null}
-            <View style={s.networkPulsePanel}>
-              <View style={s.intelligenceHead}>
-                <View>
-                  <Text style={s.intelligenceEyebrow}>NETWORK PULSE / AUTHORIZED QUEUE SNAPSHOT</Text>
-                  <Text style={s.controlTitle}>EXECUTION COVERAGE</Text>
-                </View>
-                <Text style={s.intelligenceCount}>{networkPulse.activeLegs} ACTIVE LEGS</Text>
-              </View>
-              <View style={s.coverageMetric}>
-                <View style={s.coverageLabels}>
-                  <Text style={s.coverageTitle}>ASSIGNMENT COVERAGE</Text>
-                  <Text style={s.coverageValue}>{networkPulse.assignmentCoveragePercent === null ? "—" : `${networkPulse.assignmentCoveragePercent}%`}</Text>
-                </View>
-                <View style={s.coverageTrack}>
-                  <View style={[s.coverageFill, { width: `${networkPulse.assignmentCoveragePercent ?? 0}%` }]} />
-                </View>
-                <Text style={s.coverageDetail}>{networkPulse.assignedLegs} assigned · {networkPulse.unassignedLegs} awaiting assignment</Text>
-              </View>
-              <View style={s.coverageMetric}>
-                <View style={s.coverageLabels}>
-                  <Text style={s.coverageTitle}>FRESH LOCATION VISIBILITY</Text>
-                  <Text style={s.coverageValue}>{networkPulse.locationFreshnessPercent === null ? "—" : `${networkPulse.locationFreshnessPercent}%`}</Text>
-                </View>
-                <View style={s.coverageTrack}>
-                  <View style={[s.coverageFill, s.coverageFillLocation, { width: `${networkPulse.locationFreshnessPercent ?? 0}%` }]} />
-                </View>
-                <Text style={s.coverageDetail}>{networkPulse.freshLocationLegs} fresh · {networkPulse.locationVisibilityGaps} visibility gaps · {networkPulse.pendingOffers} pending offers</Text>
-              </View>
-              <Text style={s.intelligenceFoot}>OBSERVED QUEUE COVERAGE ONLY · NOT TOTAL RUNNER SUPPLY, CAPACITY OR PREDICTIVE DEMAND</Text>
-            </View>
-            <View style={s.intelligencePanel}>
-              <View style={s.intelligenceHead}>
-                <View>
-                  <Text style={s.intelligenceEyebrow}>RUNNER INTELLIGENCE / LIVE QUEUE</Text>
-                  <Text style={s.controlTitle}>OPERATIONAL SIGNALS</Text>
-                </View>
-                <Text style={s.intelligenceCount}>{dispatchSignals.length} ACTIVE</Text>
-              </View>
-              {dispatchSignals.length ? dispatchSignals.map(signal => (
-                <RunnerMotionPressable
-                  key={signal.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Show ${signal.count} ${signal.label.toLowerCase()} records`}
-                  onPress={() => setDispatchFilter(signal.id)}
-                  style={s.intelligenceSignal}
-                >
-                  <View style={[s.signalMarker, signal.urgent && s.signalMarkerUrgent]} />
-                  <View style={s.signalCopy}>
-                    <Text style={[s.signalTitle, signal.urgent && s.signalTitleUrgent]}>{signal.label}</Text>
-                    <Text style={s.signalDetail}>{signal.detail}</Text>
-                  </View>
-                  <Text style={[s.signalValue, signal.urgent && s.signalValueUrgent]}>{signal.count}</Text>
-                  <Text style={s.signalArrow}>↗</Text>
-                </RunnerMotionPressable>
-              )) : (
-                <View style={s.intelligenceClear}>
-                  <RunnerLiveSignal active={sessionReady} />
-                  <Text style={s.signalClearText}>NO QUEUE EXCEPTIONS DETECTED IN THIS SNAPSHOT</Text>
-                </View>
-              )}
-              <Text style={s.intelligenceFoot}>RULE-BASED SIGNALS · DERIVED FROM THE AUTHORIZED SERVER QUEUE · NOT PREDICTIONS</Text>
-            </View>
             <View style={s.filterRow} accessibilityRole="tablist">
               {dispatchFilters.map(filter => (
-                <RunnerMotionPressable key={filter.id} accessibilityRole="tab" accessibilityState={{ selected: dispatchFilter === filter.id }} onPress={() => setDispatchFilter(filter.id)} style={[s.filterButton, dispatchFilter === filter.id && s.filterButtonActive]}>
+                <Pressable key={filter.id} accessibilityRole="tab" accessibilityState={{ selected: dispatchFilter === filter.id }} onPress={() => setDispatchFilter(filter.id)} style={[s.filterButton, dispatchFilter === filter.id && s.filterButtonActive]}>
                   <Text style={[s.filterText, dispatchFilter === filter.id && s.filterTextActive]}>{filter.label} · {filter.count}</Text>
-                </RunnerMotionPressable>
+                </Pressable>
               ))}
             </View>
-            {rankedDispatchQueue.length ? rankedDispatchQueue.map((item, index) => {
-              const triage = assessDispatcherTriage(item);
+            {visibleDispatchQueue.length ? visibleDispatchQueue.map(item => {
               const overdue = Boolean(item.serviceWindowEnd) && Date.parse(item.serviceWindowEnd!) < Date.now() && !["delivered", "cancelled", "failed"].includes(item.legStatus);
               const locationLabel = formatDispatcherLocation(item);
               const locationMapUrl = dispatcherOpenStreetMapUrl(item);
               return (
-                <RunnerReveal key={item.legId} delayMs={index * 35}>
-                <RunnerMotionPressable accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
+                <React.Fragment key={item.legId}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
                   <View style={s.cardTop}>
                     <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                     <Text style={[s.status, (overdue || ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus)) && s.statusAlert]}>{overdue ? "SERVICE WINDOW MISSED" : item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
-                  </View>
-                  <View style={s.triageRow}>
-                    <Text style={[s.triageBadge, triage.level === "critical" && s.triageCritical, triage.level === "urgent" && s.triageUrgent, triage.level === "attention" && s.triageAttention, triage.level === "watch" && s.triageWatch]}>{triage.label}</Text>
-                    {triage.reasons.length ? <Text style={s.triageReasons}>{triage.reasons.map(reason => reason.replaceAll("_", " ").toUpperCase()).join(" · ")}</Text> : null}
                   </View>
                   <Text style={s.cardTitle}>{item.category.replaceAll("_", " ").toUpperCase()}</Text>
                   <View style={s.route}>
@@ -667,14 +586,48 @@ export default function OperationsScreen() {
                   <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
                   {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
                   {locationMapUrl ? <Text accessibilityRole="link" accessibilityLabel="Open fresh consented runner location in OpenStreetMap" onPress={() => { void Linking.openURL(locationMapUrl).catch(() => setError("MAP_LINK_UNAVAILABLE")); }} style={s.mapLink}>OPEN IN OPENSTREETMAP ↗</Text> : null}
-                </RunnerMotionPressable>
-                </RunnerReveal>
+                </Pressable>
+                {item.legStatus === "open" && !item.assignedRunnerId ? (
+                  <View style={s.candidatePanel}>
+                    <View style={s.candidateHeader}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={s.controlTitle}>DISPATCH INTELLIGENCE</Text>
+                        <Text style={s.smallMeta}>ELIGIBILITY-FIRST · EXPLAINABLE · HUMAN-CONTROLLED</Text>
+                      </View>
+                      <Pressable accessibilityRole="button" accessibilityState={{ expanded: candidateLegId === item.legId }} disabled={candidateBusyLegId === item.legId} onPress={() => void toggleCandidateRecommendations(item.legId)} style={s.secondaryButton}>
+                        <Text style={s.secondaryText}>{candidateBusyLegId === item.legId ? "ANALYSING…" : candidateLegId === item.legId ? "HIDE CANDIDATES" : "VIEW CANDIDATES ↗"}</Text>
+                      </Pressable>
+                    </View>
+                    {candidateLegId === item.legId && candidateSet ? (
+                      <View style={s.candidateResults}>
+                        <Text style={s.candidateBasis}>{candidateSet.rankingBasis === "workload_then_proximity" ? "WORKLOAD PRIORITY · PROXIMITY TIE-BREAK" : "WORKLOAD PRIORITY · STABLE ORDER"}</Text>
+                        {candidateSet.recommendations.length ? candidateSet.recommendations.map(candidate => (
+                          <View key={candidate.runnerId} style={s.candidateRow}>
+                            <View style={s.candidateRank}><Text style={s.candidateRankText}>{String(candidate.rank).padStart(2, "0")}</Text></View>
+                            <View style={s.candidateDetails}>
+                              <Text style={s.candidateName}>RUNNER {candidate.runnerId.slice(0, 8).toUpperCase()}</Text>
+                              <Text style={s.smallMeta}>{candidate.committedCapacitySlots} COMMITTED / {candidate.capacity} DECLARED SLOTS</Text>
+                              <Text style={s.smallMeta}>{candidate.straightLineDistanceKm === null ? "LOCATION NOT SHARED OR NOT FRESH · NOT USED" : candidate.straightLineDistanceKm.toFixed(1) + " KM STRAIGHT-LINE · ±" + Math.round(candidate.locationAccuracyMetres ?? 0) + " M"}</Text>
+                              <Text style={s.candidateReasons}>ACTIVE WORKLOAD PRIORITY{candidate.reasons.includes("pickup_proximity_tiebreak") ? " · PROXIMITY TIE-BREAK" : ""}</Text>
+                              <Pressable accessibilityRole="button" disabled={pendingDispatchRunnerId !== null} onPress={() => confirmDispatcherOffer(item.legId, candidate.runnerId)} style={[s.secondaryButton, pendingDispatchRunnerId !== null ? s.disabledButton : null]}>
+                                <Text style={s.secondaryText}>{pendingDispatchRunnerId === candidate.runnerId ? "SENDING OFFER…" : "REVIEW & ISSUE OFFER · 5 MIN"}</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        )) : <Text style={s.body}>No eligible candidates are available for this leg at the current service-window snapshot.</Text>}
+                        <Text style={s.smallMeta}>{candidateSet.distanceDisclaimer.toUpperCase()} · AS OF {timeLabel(candidateSet.asOf).toUpperCase()}</Text>
+                        {dispatchOfferNotice ? <Text style={s.consent}>{dispatchOfferNotice}</Text> : null}
+                        <Text style={s.candidateGuardrail}>OFFERS REQUIRE EXPLICIT DISPATCHER CONFIRMATION. RUNNER ACCEPTANCE IS REQUIRED BEFORE ASSIGNMENT.</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+                </React.Fragment>
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
           </>
         ) : (
-          incidents.length ? incidents.map((incident, index) => (
-            <RunnerReveal key={incident.incidentId} delayMs={index * 35}>
+          incidents.length ? incidents.map(incident => (
             <IncidentCard
               key={incident.incidentId}
               incident={incident}
@@ -686,7 +639,6 @@ export default function OperationsScreen() {
               safetyReleaseBusy={pendingSafetyMissionId === incident.missionId}
               onReleaseSafetyHold={releaseSafetyHold}
             />
-            </RunnerReveal>
           )) : <Empty title="NO OPEN INCIDENTS OR SAFETY HOLDS" body="No active incidents or held missions currently require Trust review or recovery." />
         )}
 
@@ -750,9 +702,9 @@ function IncidentCard(props: {
       </View>
       <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
       <View style={s.actions}>
-        <RunnerMotionPressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
           <Text style={s.secondaryText}>{timelineBusy ? "LOADING HISTORY…" : timeline === null ? "VIEW AUDIT HISTORY" : "HIDE AUDIT HISTORY"}</Text>
-        </RunnerMotionPressable>
+        </Pressable>
       </View>
       {timelineError ? <Text accessibilityRole="alert" style={s.inlineError}>{timelineError}</Text> : null}
       {timeline !== null ? (
@@ -783,9 +735,9 @@ function IncidentCard(props: {
             style={[s.resolutionInput, s.resolutionNote]}
           />
           <View style={s.actions}>
-            <RunnerMotionPressable accessibilityRole="button" disabled={props.safetyHoldBusy || safetyHoldReason.trim().length < 3} onPress={() => void props.onPlaceSafetyHold(incident.missionId, safetyHoldReason).then(placed => { if (placed) setSafetyHoldPlaced(true); })} style={[s.secondaryButton, (props.safetyHoldBusy || safetyHoldReason.trim().length < 3) && s.disabledButton]}>
+            <Pressable accessibilityRole="button" disabled={props.safetyHoldBusy || safetyHoldReason.trim().length < 3} onPress={() => void props.onPlaceSafetyHold(incident.missionId, safetyHoldReason).then(placed => { if (placed) setSafetyHoldPlaced(true); })} style={[s.secondaryButton, (props.safetyHoldBusy || safetyHoldReason.trim().length < 3) && s.disabledButton]}>
               <Text style={s.secondaryText}>{props.safetyHoldBusy ? "PLACING HOLD…" : "PLACE MISSION SAFETY HOLD"}</Text>
-            </RunnerMotionPressable>
+            </Pressable>
           </View>
         </View>
       ) : <Text style={s.statusAlert}>MISSION SAFETY HOLD ACTIVE · INCIDENT RESOLUTION DOES NOT RELEASE IT</Text>}
@@ -806,9 +758,9 @@ function IncidentCard(props: {
               style={[s.resolutionInput, s.resolutionNote]}
             />
             <View style={s.actions}>
-              <RunnerMotionPressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
+              <Pressable accessibilityRole="button" disabled={props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10} onPress={() => void props.onReleaseSafetyHold(incident.missionId, safetyReleaseJustification).then(released => { if (released) setSafetyHoldReleased(true); })} style={[s.primaryButton, (props.safetyReleaseBusy || safetyReleaseJustification.trim().length < 10) && s.disabledButton]}>
                 <Text style={s.primaryText}>{props.safetyReleaseBusy ? "VERIFYING & RELEASING…" : "AUTHORIZE SAFETY-HOLD RELEASE"}</Text>
-              </RunnerMotionPressable>
+              </Pressable>
             </View>
           </View>
         ) : <Text style={s.consent}>MISSION SAFETY HOLD RELEASED · RECOVERY EVENT AUDITED</Text>
@@ -816,16 +768,16 @@ function IncidentCard(props: {
       {props.busy ? <Text style={s.smallMeta}>UPDATING INCIDENT STATE…</Text> : null}
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>
-          <RunnerMotionPressable accessibilityRole="button" onPress={() => props.onTransition(incident, "triaged")} style={s.primaryButton}>
+          <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "triaged")} style={s.primaryButton}>
             <Text style={s.primaryText}>MARK TRIAGED</Text>
-          </RunnerMotionPressable>
+          </Pressable>
         </View>
       ) : null}
       {!props.busy && incident.status === "triaged" ? (
         <View style={s.actions}>
-          <RunnerMotionPressable accessibilityRole="button" onPress={() => props.onTransition(incident, "investigating")} style={s.primaryButton}>
+          <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "investigating")} style={s.primaryButton}>
             <Text style={s.primaryText}>START INVESTIGATION</Text>
-          </RunnerMotionPressable>
+          </Pressable>
         </View>
       ) : null}
       {!props.busy && canResolve ? (
@@ -852,12 +804,12 @@ function IncidentCard(props: {
             style={[s.resolutionInput, s.resolutionNote]}
           />
           <View style={s.actions}>
-            <RunnerMotionPressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "dismissed", resolutionCode, resolutionNote)} style={[s.secondaryButton, !terminalReady && s.disabledButton]}>
+            <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "dismissed", resolutionCode, resolutionNote)} style={[s.secondaryButton, !terminalReady && s.disabledButton]}>
               <Text style={s.secondaryText}>DISMISS</Text>
-            </RunnerMotionPressable>
-            <RunnerMotionPressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "resolved", resolutionCode, resolutionNote)} style={[s.primaryButton, !terminalReady && s.disabledButton]}>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "resolved", resolutionCode, resolutionNote)} style={[s.primaryButton, !terminalReady && s.disabledButton]}>
               <Text style={s.primaryText}>RESOLVE INCIDENT</Text>
-            </RunnerMotionPressable>
+            </Pressable>
           </View>
         </View>
       ) : null}
@@ -867,9 +819,9 @@ function IncidentCard(props: {
 
 function Tab(props: { label: string; active: boolean; onPress: () => void }) {
   return (
-    <RunnerMotionPressable accessibilityRole="tab" accessibilityState={{ selected: props.active }} onPress={props.onPress} style={[s.tab, props.active && s.tabActive]}>
+    <Pressable accessibilityRole="tab" accessibilityState={{ selected: props.active }} onPress={props.onPress} style={[s.tab, props.active && s.tabActive]}>
       <Text style={[s.tabText, props.active && s.tabTextActive]}>{props.label}</Text>
-    </RunnerMotionPressable>
+    </Pressable>
   );
 }
 
@@ -894,8 +846,6 @@ const s = StyleSheet.create({
   markCut: { width: 7, height: 7, backgroundColor: C.orange },
   logo: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
   orange: { color: C.orange },
-  signOutButton: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 8 },
-  signOutText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   sessionPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.border },
   dot: { width: 6, height: 6, borderRadius: 4 },
   dotLive: { backgroundColor: C.green },
@@ -934,35 +884,17 @@ const s = StyleSheet.create({
   dispatchMetricLabel: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   metricAlert: { color: C.red },
   dispatchAge: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginBottom: 4 },
-  intelligencePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 12 },
-  networkPulsePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 15, marginBottom: 14, gap: 14 },
-  capacityGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  capacityCell: { minWidth: "46%", flexGrow: 1, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 10, gap: 5 },
-  capacityValue: { color: C.orange, fontSize: 22, fontWeight: "900" },
-  coverageMetric: { gap: 6 },
-  coverageLabels: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  coverageTitle: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
-  coverageValue: { color: C.orange, fontSize: 15, fontWeight: "900" },
-  coverageTrack: { height: 5, backgroundColor: C.border, overflow: "hidden" },
-  coverageFill: { height: 5, backgroundColor: C.orange },
-  coverageFillLocation: { backgroundColor: C.green },
-  coverageDetail: { color: C.muted, fontSize: 8, lineHeight: 12 },
-  intelligenceHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  intelligenceEyebrow: { color: C.orange, fontSize: 7, fontWeight: "900", letterSpacing: 1.2, marginBottom: 6 },
-  intelligenceCount: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
-  intelligenceSignal: { flexDirection: "row", alignItems: "center", gap: 10, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 11, paddingBottom: 2 },
-  signalMarker: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.orange },
-  signalMarkerUrgent: { backgroundColor: C.red },
-  signalCopy: { flex: 1, gap: 4 },
-  signalTitle: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
-  signalTitleUrgent: { color: C.red },
-  signalDetail: { color: C.muted, fontSize: 9, lineHeight: 14 },
-  signalValue: { color: C.orange, fontSize: 17, fontWeight: "900", minWidth: 22, textAlign: "right" },
-  signalValueUrgent: { color: C.red },
-  signalArrow: { color: C.muted, fontSize: 13 },
-  intelligenceClear: { flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12 },
-  signalClearText: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.7 },
-  intelligenceFoot: { color: C.muted, fontSize: 7, lineHeight: 12, letterSpacing: 0.6 },
+  candidatePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 14, marginBottom: 12, gap: 12 },
+  candidateHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  candidateResults: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12, gap: 10 },
+  candidateBasis: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  candidateRow: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border },
+  candidateRank: { width: 30, height: 30, borderWidth: 1, borderColor: C.orange, alignItems: "center", justifyContent: "center" },
+  candidateRankText: { color: C.orange, fontSize: 10, fontWeight: "900" },
+  candidateDetails: { flex: 1, gap: 4 },
+  candidateName: { color: C.text, fontSize: 10, fontWeight: "900", letterSpacing: 0.8 },
+  candidateReasons: { color: C.green, fontSize: 8, fontWeight: "800", letterSpacing: 0.5 },
+  candidateGuardrail: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 0.6, lineHeight: 14 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 },
   filterButton: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 9, backgroundColor: C.surface },
   filterButtonActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
@@ -975,13 +907,6 @@ const s = StyleSheet.create({
   cardEyebrow: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.3 },
   status: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   statusAlert: { color: C.red },
-  triageRow: { gap: 5, marginTop: 2 },
-  triageBadge: { alignSelf: "flex-start", color: C.green, borderWidth: 1, borderColor: C.border, paddingHorizontal: 7, paddingVertical: 4, fontSize: 7, fontWeight: "900", letterSpacing: 0.9 },
-  triageCritical: { color: C.red, borderColor: C.red },
-  triageUrgent: { color: C.red, borderColor: C.red },
-  triageAttention: { color: C.orange, borderColor: C.orange },
-  triageWatch: { color: C.muted, borderColor: C.border },
-  triageReasons: { color: C.muted, fontSize: 7, lineHeight: 12, letterSpacing: 0.45 },
   cardTitle: { color: C.text, fontSize: 18, fontWeight: "900", letterSpacing: 0.2 },
   route: { flexDirection: "row", gap: 12, minHeight: 48 },
   routeRail: { width: 10, alignItems: "center", paddingTop: 4, paddingBottom: 4 },

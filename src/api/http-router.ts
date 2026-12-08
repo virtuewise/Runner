@@ -10,7 +10,8 @@ export interface OperationsApiHandlers {
   runnerOffers(request: Request): Promise<Response>;
   respondToOffer(request: Request): Promise<Response>;
   dispatcherQueue(request: Request): Promise<Response>;
-  dispatcherCapacity(request: Request): Promise<Response>;
+  dispatcherCandidateRecommendations(request: Request, legId?: string): Promise<Response>;
+  createDispatcherOffer(request: Request, legId?: string): Promise<Response>;
   incidentQueue(request: Request): Promise<Response>;
   reportIncident(request: Request): Promise<Response>;
   transitionIncident(request: Request, incidentId?: string): Promise<Response>;
@@ -46,6 +47,8 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
   const missionResource = new RegExp(`^/v1/missions/(${UUID})$`);
   const missionCommand = new RegExp(`^/v1/missions/(${UUID})/(quote|publish)$`);
   const tracking = new RegExp(`^/v1/missions/(${UUID})/tracking$`);
+  const dispatchCandidates = new RegExp(`^/v1/operations/dispatch-legs/(${UUID})/candidates$`);
+  const dispatchOffers = new RegExp(`^/v1/operations/dispatch-legs/(${UUID})/offers$`);
   const missionEvents = new RegExp(`^/v1/missions/(${UUID})/events$`);
   const missionEventStream = new RegExp(`^/v1/missions/(${UUID})/events/stream$`);
   const safetyHold = new RegExp(`^/v1/missions/(${UUID})/safety-hold$`);
@@ -59,6 +62,14 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     const { pathname } = new URL(request.url);
     if (pathname === "/health" || pathname === "/v1/missions" ||
         missionResource.test(pathname) || missionCommand.test(pathname)) return deps.missionApi(request);
+
+    const dispatchOffersMatch = pathname.match(dispatchOffers);
+    if (dispatchOffersMatch)
+      return deps.operations.createDispatcherOffer(request, dispatchOffersMatch[1]!);
+
+    const dispatchCandidatesMatch = pathname.match(dispatchCandidates);
+    if (dispatchCandidatesMatch)
+      return deps.operations.dispatcherCandidateRecommendations(request, dispatchCandidatesMatch[1]!);
 
     const missionEventStreamMatch = pathname.match(missionEventStream);
     if (missionEventStreamMatch) return deps.operations.missionEventStream(request, missionEventStreamMatch[1]!);
@@ -87,7 +98,6 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     if (pathname === "/v1/runner/offers/respond") return deps.operations.respondToOffer(request);
     if (pathname === "/v1/operations/outbox/dead-letters") return deps.outboxOperations.deadLetters(request);
     if (pathname === "/v1/operations/dispatch-queue") return deps.operations.dispatcherQueue(request);
-    if (pathname === "/v1/operations/dispatch-capacity") return deps.operations.dispatcherCapacity(request);
     if (pathname === "/v1/operations/incidents") return deps.operations.incidentQueue(request);
     if (pathname === "/v1/incidents") return deps.operations.reportIncident(request);
     return jsonNotFound();
