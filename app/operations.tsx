@@ -468,7 +468,7 @@ export default function OperationsScreen() {
               <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
             </Pressable>
           ) : null}
-          {accountRole === "requester" ? (
+          {accountRole === "requester" && sessionReady ? (
             <Pressable accessibilityRole="button" onPress={() => router.push("/mission/new")} style={s.refresh}>
               <Text style={s.refreshText}>NEW MISSION ↗</Text>
             </Pressable>
