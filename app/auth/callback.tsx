@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, SafeAreaView, StyleSheet, Text, TextInput, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { runnerSupabaseAuth } from "../../src/mobile/supabase-auth.ts";
