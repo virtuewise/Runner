@@ -32,3 +32,17 @@ The current dashboard is a queue intelligence and triage surface. Automated assi
 ## Validation
 
 Pure domain helpers are covered for overlapping exception counts, stable filter ordering, deadline boundaries, terminal-state handling and invalid clock inputs. The normal repository CI workflows validate type safety, tests, lint, documentation and Android JavaScript bundle export.
+
+
+## Explainable candidate recommendations
+
+The read-only endpoint `GET /v1/operations/dispatch-legs/{legId}/candidates` exposes eligible candidate recommendations for an open leg to authenticated dispatchers and trust operators.
+
+- Eligibility mirrors dispatch gates: verified identity, qualified and active profile, uncommitted capacity including pending offers, availability covering the complete service window, verified required capabilities, approved origin and destination jurisdictions, and required vehicle class.
+- Recommendations are ordered by active workload first. Fresh, consented Runner location is a proximity tie-break only among candidates with equal active workload; it never changes eligibility.
+- Location is usable only when active-mission sharing consent is enabled and the snapshot is unexpired, not future-dated, and has accuracy at or below 100 metres. Candidate coordinates are never returned.
+- A missing or stale location is explicitly explained and does not disqualify a Runner. No location history is queried.
+- Distance is a rounded straight-line approximation from the leg origin to the fresh location. It is not road distance, travel time, route feasibility or an ETA. No routing provider is configured.
+- The endpoint is a read model only. It does not create offers, reserve capacity, assign a leg or replace transactional revalidation when dispatch creates an offer and when a Runner accepts it.
+
+The API currently provides the recommendation data contract; presenting candidate cards and human dispatch actions in the mobile operations workspace is a separate UI integration step.
