@@ -20,7 +20,8 @@ import {
   hasRunnerOperationsSession,
   subscribeRunnerOperationsSession,
 } from "../../src/api/operations-runtime.ts";
-import { runnerSupabaseAuth, type RunnerRole } from "../../src/mobile/supabase-auth.ts";
+import { runnerSupabaseAuth } from "../../src/mobile/supabase-auth.ts";
+import type { RunnerRole } from "../../src/mobile/runner-role.ts";
 
 type Pin = { latitude: number; longitude: number };
 type AddressDraft = {

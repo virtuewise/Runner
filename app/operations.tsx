@@ -13,7 +13,8 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { runnerSupabaseAuth, type RunnerRole } from "../src/mobile/supabase-auth.ts";
+import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
+import type { RunnerRole } from "../src/mobile/runner-role.ts";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
 import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
