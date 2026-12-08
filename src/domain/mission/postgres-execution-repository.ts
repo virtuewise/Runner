@@ -89,7 +89,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       where l.id=$1 and l.status='open' and m.status in ('open','matching')
         and l.service_window_start <= $2::timestamptz
         and l.service_window_end >= $2::timestamptz
-      for update of l`,[legId,now]);
+      for update of m,l`,[legId,now]);
     const row=q.rows[0];if(!row)return null;
     const leg:DispatchLeg={id:row.id,missionId:row.mission_id,legNumber:Number(row.leg_number),status:row.status,
       originCountry:row.origin_country,destinationCountry:row.destination_country,
