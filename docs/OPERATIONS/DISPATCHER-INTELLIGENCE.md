@@ -33,7 +33,6 @@ The current dashboard is a queue intelligence and triage surface. Automated assi
 
 Pure domain helpers are covered for overlapping exception counts, stable filter ordering, deadline boundaries, terminal-state handling and invalid clock inputs. The normal repository CI workflows validate type safety, tests, lint, documentation and Android JavaScript bundle export.
 
-
 ## Explainable candidate recommendations
 
 The read-only endpoint `GET /v1/operations/dispatch-legs/{legId}/candidates` exposes eligible candidate recommendations for an open leg to authenticated dispatchers and trust operators.
