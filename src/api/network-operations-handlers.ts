@@ -331,6 +331,7 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       try { body = await request.json(); } catch { return invalidRequest(); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return invalidRequest();
       const input = body as Record<string, unknown>;
+      if (Object.keys(input).some((key) => key !== "runnerId" && key !== "idempotencyKey")) return invalidRequest();
       if (typeof input.runnerId !== "string" ||
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.runnerId) ||
           typeof input.idempotencyKey !== "string" ||
