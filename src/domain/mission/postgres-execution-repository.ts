@@ -156,8 +156,8 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         offer.dispatcherId,offer.idempotencyKey]);
   }
   async appendEvent(input:{missionId:string;legId:string;type:"dispatch.offer_created"|"dispatch.offer_rejected";
-    actorId:string;reason:string;occurredAt:string;idempotencyKey:string}):Promise<void>{
-    await this.insertMissionEvent({missionId:input.missionId,actorId:input.actorId,actorRole:"dispatcher",
+    actorId:string;actorRole?:"dispatcher"|"trust_operator";reason:string;occurredAt:string;idempotencyKey:string}):Promise<void>{
+    await this.insertMissionEvent({missionId:input.missionId,actorId:input.actorId,actorRole:input.actorRole??"dispatcher",
       type:input.type,occurredAt:input.occurredAt,idempotencyKey:input.idempotencyKey,
       metadata:{legId:input.legId,reason:input.reason}});
   }
