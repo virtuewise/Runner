@@ -1,0 +1,228 @@
+import * as SecureStore from "expo-secure-store";
+
+const REFRESH_TOKEN_KEY = "runner.supabase.refresh-token.v1";
+const REFRESH_EARLY_SECONDS = 60;
+const REQUEST_TIMEOUT_MS = 12_000;
+
+export interface RunnerAuthUser {
+  readonly id: string;
+  readonly email?: string;
+}
+
+export interface RunnerAuthSession {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly expiresAt: number;
+  readonly user: RunnerAuthUser;
+}
+
+export type RunnerAuthState =
+  | { readonly status: "initializing" }
+  | { readonly status: "signed_out" }
+  | { readonly status: "signed_in"; readonly user: RunnerAuthUser }
+  | { readonly status: "error"; readonly message: string };
+
+interface SupabaseTokenResponse {
+  readonly access_token?: unknown;
+  readonly refresh_token?: unknown;
+  readonly expires_in?: unknown;
+  readonly user?: unknown;
+  readonly error?: unknown;
+  readonly msg?: unknown;
+  readonly error_description?: unknown;
+}
+
+function configuration(): { url: string; key: string } {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+  const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+  if (!url || !key) throw new Error("SUPABASE_AUTH_NOT_CONFIGURED");
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1") {
+    throw new Error("SUPABASE_AUTH_REQUIRES_HTTPS");
+  }
+  return { url: parsed.origin, key };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseUser(value: unknown): RunnerAuthUser {
+  if (!isRecord(value) || typeof value.id !== "string" || value.id.length < 1) {
+    throw new Error("SUPABASE_AUTH_INVALID_USER");
+  }
+  return {
+    id: value.id,
+    ...(typeof value.email === "string" ? { email: value.email } : {}),
+  };
+}
+
+function errorMessage(payload: SupabaseTokenResponse, status: number): string {
+  const candidate = payload.error_description ?? payload.msg ?? payload.error;
+  if (typeof candidate === "string" && candidate.length > 0) return candidate.slice(0, 240);
+  return `SUPABASE_AUTH_REQUEST_FAILED_${status}`;
+}
+
+export class RunnerSupabaseAuth {
+  private session: RunnerAuthSession | null = null;
+  private state: RunnerAuthState = { status: "initializing" };
+  private refreshInFlight: Promise<RunnerAuthSession | null> | null = null;
+  private readonly listeners = new Set<(state: RunnerAuthState) => void>();
+
+  getState(): RunnerAuthState {
+    return this.state;
+  }
+
+  subscribe(listener: (state: RunnerAuthState) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => this.listeners.delete(listener);
+  }
+
+  private publish(state: RunnerAuthState): void {
+    this.state = state;
+    for (const listener of this.listeners) listener(state);
+  }
+
+  private async request(path: string, body: Readonly<Record<string, unknown>>): Promise<SupabaseTokenResponse> {
+    const { url, key } = configuration();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${url}/auth/v1/${path}`, {
+        method: "POST",
+        headers: {
+          apikey: key,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!isRecord(payload)) throw new Error("SUPABASE_AUTH_INVALID_RESPONSE");
+      if (!response.ok) throw new Error(errorMessage(payload as SupabaseTokenResponse, response.status));
+      return payload as SupabaseTokenResponse;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private async accept(payload: SupabaseTokenResponse): Promise<RunnerAuthSession> {
+    if (typeof payload.access_token !== "string" ||
+        typeof payload.refresh_token !== "string" ||
+        typeof payload.expires_in !== "number" || !Number.isFinite(payload.expires_in)) {
+      throw new Error("SUPABASE_AUTH_SESSION_NOT_ISSUED");
+    }
+    const user = parseUser(payload.user);
+    const session: RunnerAuthSession = {
+      accessToken: payload.access_token,
+      refreshToken: payload.refresh_token,
+      expiresAt: Math.floor(Date.now() / 1000) + payload.expires_in,
+      user,
+    };
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, session.refreshToken, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
+    this.session = session;
+    this.publish({ status: "signed_in", user });
+    return session;
+  }
+
+  async signIn(email: string, password: string): Promise<RunnerAuthSession> {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) throw new Error("EMAIL_AND_PASSWORD_REQUIRED");
+    const payload = await this.request("token?grant_type=password", {
+      email: normalizedEmail,
+      password,
+    });
+    return await this.accept(payload);
+  }
+
+  async signUp(email: string, password: string, displayName: string): Promise<RunnerAuthSession | null> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const name = displayName.trim();
+    if (!normalizedEmail || !password || password.length < 8 || name.length < 1 || name.length > 80) {
+      throw new Error("CHECK_EMAIL_PASSWORD_AND_DISPLAY_NAME");
+    }
+    const payload = await this.request("signup", {
+      email: normalizedEmail,
+      password,
+      data: { full_name: name },
+    });
+    if (typeof payload.access_token !== "string") return null;
+    return await this.accept(payload);
+  }
+
+  async restore(): Promise<RunnerAuthSession | null> {
+    try {
+      const refreshToken = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+      if (!refreshToken) {
+        this.session = null;
+        this.publish({ status: "signed_out" });
+        return null;
+      }
+      return await this.refresh(refreshToken);
+    } catch (cause) {
+      await this.clearLocalSession();
+      this.publish({
+        status: "error",
+        message: cause instanceof Error ? cause.message : "SUPABASE_SESSION_RESTORE_FAILED",
+      });
+      return null;
+    }
+  }
+
+  private async refresh(refreshToken: string): Promise<RunnerAuthSession | null> {
+    if (this.refreshInFlight) return await this.refreshInFlight;
+    this.refreshInFlight = (async () => {
+      try {
+        return await this.accept(await this.request("token?grant_type=refresh_token", {
+          refresh_token: refreshToken,
+        }));
+      } catch {
+        await this.clearLocalSession();
+        this.publish({ status: "signed_out" });
+        return null;
+      } finally {
+        this.refreshInFlight = null;
+      }
+    })();
+    return await this.refreshInFlight;
+  }
+
+  async getAccessToken(): Promise<string | null> {
+    if (!this.session) return null;
+    const now = Math.floor(Date.now() / 1000);
+    if (this.session.expiresAt > now + REFRESH_EARLY_SECONDS) return this.session.accessToken;
+    const refreshed = await this.refresh(this.session.refreshToken);
+    return refreshed?.accessToken ?? null;
+  }
+
+  async signOut(): Promise<void> {
+    const accessToken = this.session?.accessToken;
+    if (accessToken) {
+      const { url, key } = configuration();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      try {
+        await fetch(`${url}/auth/v1/logout`, {
+          method: "POST",
+          headers: { apikey: key, authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    await this.clearLocalSession();
+    this.publish({ status: "signed_out" });
+  }
+
+  private async clearLocalSession(): Promise<void> {
+    this.session = null;
+    await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+  }
+}
+
+export const runnerSupabaseAuth = new RunnerSupabaseAuth();
