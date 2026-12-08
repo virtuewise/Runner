@@ -20,6 +20,7 @@ import type { DispatcherQueueFilter } from "../src/domain/mission/dispatch-queue
 import { filterDispatcherQueue, summarizeDispatcherQueue } from "../src/domain/mission/dispatch-queue-insights.ts";
 import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
 import type {
+  DispatcherCandidateRecommendationSet,
   DispatcherQueueItem,
   IncidentQueueItem,
   RunnerAvailabilityView,
@@ -81,6 +82,9 @@ export default function OperationsScreen() {
   const [availabilityBusy, setAvailabilityBusy] = useState(false);
   const [dispatchQueue, setDispatchQueue] = useState<readonly DispatcherQueueItem[]>([]);
   const [dispatchFilter, setDispatchFilter] = useState<DispatcherQueueFilter>("all");
+  const [candidateLegId, setCandidateLegId] = useState<string | null>(null);
+  const [candidateSet, setCandidateSet] = useState<DispatcherCandidateRecommendationSet | null>(null);
+  const [candidateBusyLegId, setCandidateBusyLegId] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
@@ -196,6 +200,28 @@ export default function OperationsScreen() {
       setError(errorLabel(cause));
     } finally {
       setPendingOfferId(null);
+    }
+  };
+
+  const toggleCandidateRecommendations = async (legId: string) => {
+    if (candidateLegId === legId) {
+      setCandidateLegId(null);
+      setCandidateSet(null);
+      return;
+    }
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setCandidateLegId(legId);
+    setCandidateSet(null);
+    setCandidateBusyLegId(legId);
+    setError(null);
+    try {
+      setCandidateSet(await client.getDispatcherCandidateRecommendations(legId));
+    } catch (cause) {
+      setError(errorLabel(cause));
+      setCandidateLegId(null);
+    } finally {
+      setCandidateBusyLegId(null);
     }
   };
 
@@ -505,6 +531,37 @@ export default function OperationsScreen() {
                   {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
                   {locationMapUrl ? <Text accessibilityRole="link" accessibilityLabel="Open fresh consented runner location in OpenStreetMap" onPress={() => { void Linking.openURL(locationMapUrl).catch(() => setError("MAP_LINK_UNAVAILABLE")); }} style={s.mapLink}>OPEN IN OPENSTREETMAP ↗</Text> : null}
                 </Pressable>
+                {item.legStatus === "open" && !item.assignedRunnerId ? (
+                  <View style={s.candidatePanel}>
+                    <View style={s.candidateHeader}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={s.controlTitle}>DISPATCH INTELLIGENCE</Text>
+                        <Text style={s.smallMeta}>ELIGIBILITY-FIRST · EXPLAINABLE · HUMAN-CONTROLLED</Text>
+                      </View>
+                      <Pressable accessibilityRole="button" accessibilityState={{ expanded: candidateLegId === item.legId }} disabled={candidateBusyLegId === item.legId} onPress={() => void toggleCandidateRecommendations(item.legId)} style={s.secondaryButton}>
+                        <Text style={s.secondaryText}>{candidateBusyLegId === item.legId ? "ANALYSING…" : candidateLegId === item.legId ? "HIDE CANDIDATES" : "VIEW CANDIDATES ↗"}</Text>
+                      </Pressable>
+                    </View>
+                    {candidateLegId === item.legId && candidateSet ? (
+                      <View style={s.candidateResults}>
+                        <Text style={s.candidateBasis}>{candidateSet.rankingBasis === "workload_then_proximity" ? "WORKLOAD PRIORITY · PROXIMITY TIE-BREAK" : "WORKLOAD PRIORITY · STABLE ORDER"}</Text>
+                        {candidateSet.recommendations.length ? candidateSet.recommendations.map(candidate => (
+                          <View key={candidate.runnerId} style={s.candidateRow}>
+                            <View style={s.candidateRank}><Text style={s.candidateRankText}>{String(candidate.rank).padStart(2, "0")}</Text></View>
+                            <View style={s.candidateDetails}>
+                              <Text style={s.candidateName}>RUNNER {candidate.runnerId.slice(0, 8).toUpperCase()}</Text>
+                              <Text style={s.smallMeta}>{candidate.committedCapacitySlots} COMMITTED / {candidate.capacity} DECLARED SLOTS</Text>
+                              <Text style={s.smallMeta}>{candidate.straightLineDistanceKm === null ? "LOCATION NOT SHARED OR NOT FRESH · NOT USED" : candidate.straightLineDistanceKm.toFixed(1) + " KM STRAIGHT-LINE · ±" + Math.round(candidate.locationAccuracyMetres ?? 0) + " M"}</Text>
+                              <Text style={s.candidateReasons}>ACTIVE WORKLOAD PRIORITY{candidate.reasons.includes("pickup_proximity_tiebreak") ? " · PROXIMITY TIE-BREAK" : ""}</Text>
+                            </View>
+                          </View>
+                        )) : <Text style={s.body}>No eligible candidates are available for this leg at the current service-window snapshot.</Text>}
+                        <Text style={s.smallMeta}>{candidateSet.distanceDisclaimer.toUpperCase()} · AS OF {timeLabel(candidateSet.asOf).toUpperCase()}</Text>
+                        <Text style={s.candidateGuardrail}>RECOMMENDATIONS ONLY. NO OFFER CREATED, NO CAPACITY RESERVED, NO RUNNER ASSIGNED.</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
           </>
@@ -766,6 +823,17 @@ const s = StyleSheet.create({
   dispatchMetricLabel: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   metricAlert: { color: C.red },
   dispatchAge: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginBottom: 4 },
+  candidatePanel: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.border, padding: 14, marginBottom: 12, gap: 12 },
+  candidateHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  candidateResults: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 12, gap: 10 },
+  candidateBasis: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  candidateRow: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border },
+  candidateRank: { width: 30, height: 30, borderWidth: 1, borderColor: C.orange, alignItems: "center", justifyContent: "center" },
+  candidateRankText: { color: C.orange, fontSize: 10, fontWeight: "900" },
+  candidateDetails: { flex: 1, gap: 4 },
+  candidateName: { color: C.text, fontSize: 10, fontWeight: "900", letterSpacing: 0.8 },
+  candidateReasons: { color: C.green, fontSize: 8, fontWeight: "800", letterSpacing: 0.5 },
+  candidateGuardrail: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 0.6, lineHeight: 14 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 6 },
   filterButton: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 9, backgroundColor: C.surface },
   filterButtonActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
