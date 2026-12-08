@@ -21,18 +21,16 @@ Run with the environment variables below. Do not put server secrets in the mobil
 
 ## Required environment
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Supabase PostgreSQL connection string; use the Supavisor pooler connection string and TLS |
-| `SUPABASE_URL` | Supabase project HTTPS origin |
-| `RUNNER_API_PUBLIC_ORIGIN` | Canonical public HTTPS origin of this API, without a path |
-| `RUNNER_ROUTING_BASE_URL` | HTTPS origin of an OSRM-compatible routing service |
-| `RUNNER_ROUTING_HEALTH_URL` | Provider health endpoint used by readiness checks |
-| `RUNNER_MANIFEST_SCREENING_URL` | HTTPS endpoint that accepts Runner manifest screening requests |
-| `RUNNER_MANIFEST_SCREENING_HEALTH_URL` | Authenticated provider health endpoint |
-| `RUNNER_MANIFEST_SCREENING_TOKEN` | Server-only bearer credential for manifest screening |
-| `RUNNER_PRICING_POLICIES_JSON` | Currency-keyed JSON pricing policies |
-| `RUNNER_PRICING_SERVICE_ACTOR_ID` | UUID for the trusted pricing service actor |
+- `DATABASE_URL`: Supabase PostgreSQL connection string; use the Supavisor pooler connection string and TLS.
+- `SUPABASE_URL`: Supabase project HTTPS origin.
+- `RUNNER_API_PUBLIC_ORIGIN`: Canonical public HTTPS origin of this API, without a path.
+- `RUNNER_ROUTING_BASE_URL`: HTTPS origin of an OSRM-compatible routing service.
+- `RUNNER_ROUTING_HEALTH_URL`: Provider health endpoint used by readiness checks.
+- `RUNNER_MANIFEST_SCREENING_URL`: HTTPS endpoint that accepts Runner manifest screening requests.
+- `RUNNER_MANIFEST_SCREENING_HEALTH_URL`: Authenticated provider health endpoint.
+- `RUNNER_MANIFEST_SCREENING_TOKEN`: Server-only bearer credential for manifest screening.
+- `RUNNER_PRICING_POLICIES_JSON`: Currency-keyed JSON pricing policies.
+- `RUNNER_PRICING_SERVICE_ACTOR_ID`: UUID for the trusted pricing service actor.
 
 Optional: `HOST` (defaults to `0.0.0.0`) and `PORT` (defaults to `8080`).
 
