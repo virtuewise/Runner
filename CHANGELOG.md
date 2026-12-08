@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.0 — Preview (2026-12-08)
+
+### Added
+- Established Runner's global movement-network product positioning and clarified current product boundaries.
+- Added the living operations interface foundation, including reusable motion primitives, reduced-motion support and rule-based dispatcher triage signals.
+- Added a dispatcher capacity snapshot based on verified Runner profiles, active availability windows, active assignments and declared capacity.
+- Formalised production language and runtime boundaries across TypeScript, Rust, PostgreSQL, Python and native mobile bridges.
+- Added versioned Android preview-release automation, dependency and Rust validation, build provenance, SBOM generation and SHA-256 checksums.
+- Added release and deployment governance, including environment separation, migration safety, rollback and production-readiness gates.
+
+### Validation
+- Release automation builds a standalone Android preview APK from a version-matched tag and creates a draft prerelease for maintainer review.
+- The preview workflow runs dependency audit, typecheck, domain tests, Expo validation and Rust formatting, linting and tests before packaging.
+
+### Known limitations
+- This is an Android preview, not a production Play Store release.
+- No production hosting target, deployed backend service, production identity provider, payment provider or production routing/ETA provider is configured.
+- Provider integrations, production signing, monitoring, backup/restore verification, load testing and operational launch approvals remain outstanding.
+- Explainable per-leg candidate recommendations and dispatcher-confirmed offer creation are still under review in PR #105 and are not included in this release.
+
+---
+
 ## Unreleased — Live Network Operations foundation
 
 - Added consent-gated Runner location ingestion, authenticated consent read/enable/withdraw controls and transactional availability windows.
