@@ -246,18 +246,22 @@ export class RunnerSupabaseAuth {
     if (redirect.protocol !== "runner:" && redirect.protocol !== "https:") {
       throw new Error("SUPABASE_RECOVERY_REDIRECT_NOT_ALLOWED");
     }
-    await this.request("recover", { email: normalizedEmail, redirect_to: redirect.toString() });
+    await this.request(`recover?redirect_to=${encodeURIComponent(redirect.toString())}`, { email: normalizedEmail });
   }
 
   async completePasswordRecovery(callbackUrl: string): Promise<RunnerAuthSession> {
     const callback = new URL(callbackUrl);
+    if (callback.protocol !== "runner:" || callback.hostname !== "auth" || callback.pathname !== "/callback") {
+      throw new Error("SUPABASE_RECOVERY_REDIRECT_INVALID");
+    }
     const fragment = new URLSearchParams(callback.hash.replace(/^#/, ""));
-    const errorCode = fragment.get("error_code");
-    if (errorCode) throw new Error(fragment.get("error_description") ?? errorCode);
-    if (fragment.get("type") !== "recovery") throw new Error("SUPABASE_RECOVERY_LINK_INVALID");
-    const accessToken = fragment.get("access_token");
-    const refreshToken = fragment.get("refresh_token");
-    const expiresIn = Number(fragment.get("expires_in"));
+    const params = fragment.has("access_token") ? fragment : callback.searchParams;
+    const errorCode = params.get("error_code");
+    if (errorCode) throw new Error(params.get("error_description") ?? errorCode);
+    if (params.get("type") !== "recovery") throw new Error("SUPABASE_RECOVERY_LINK_INVALID");
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token");
+    const expiresIn = Number(params.get("expires_in"));
     if (!accessToken || !refreshToken || !Number.isFinite(expiresIn) || expiresIn <= 0) {
       throw new Error("SUPABASE_RECOVERY_SESSION_INVALID");
     }
