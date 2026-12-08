@@ -251,10 +251,12 @@ test("dispatcher candidate recommendations enforce dispatch eligibility and use 
   assert.ok(calls[0].sql.includes("runner_location_sharing"));
   assert.ok(calls[0].sql.includes("dispatch_offers pending"));
   assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),
-    ["runner-near","runner-far","runner-private"]);
+    ["runner-far","runner-near","runner-private"]);
   assert.equal(result.rankingBasis,"workload_then_proximity");
   assert.equal(result.recommendations[0].rank,1);
-  assert.ok(result.recommendations[0].straightLineDistanceKm < result.recommendations[1].straightLineDistanceKm);
+  assert.ok(result.recommendations[0].reasons.includes("active_workload_priority"));
+  assert.equal(result.recommendations[0].reasons.includes("pickup_proximity_tiebreak"),false,
+    "a Runner without a fresh location must not be disadvantaged by another Runner sharing location");
   assert.equal(result.recommendations[2].straightLineDistanceKm,null);
   assert.ok(result.recommendations[2].reasons.includes("location_unavailable_not_used_for_eligibility"));
   assert.equal("latitude" in result.recommendations[0],false);
@@ -279,4 +281,22 @@ test("dispatcher candidate recommendations return not-found for legs outside the
   });
   assert.equal(calls,2);
   assert.equal(result,null);
+});
+
+
+test("proximity breaks workload ties only when every candidate in that tier has fresh consented location",async()=>{
+  const queries=createPostgresNetworkOperationsQueries({async query(){
+    return {rows:[
+      {pickup_latitude:"-26.2041",pickup_longitude:"28.0473",runner_id:"runner-far",
+        capacity:3,active_leg_count:1,location_latitude:-25.7479,location_longitude:28.2293,location_accuracy_metres:18},
+      {pickup_latitude:"-26.2041",pickup_longitude:28.0473,runner_id:"runner-near",
+        capacity:2,active_leg_count:1,location_latitude:-26.205,location_longitude:28.048,location_accuracy_metres:12},
+    ]};
+  }});
+  const result=await queries.getDispatcherCandidateRecommendations({
+    principal:{actorId:"dispatcher-1",role:"dispatcher"},legId:"leg-1",now:"2026-12-08T12:00:00.000Z",
+  });
+  assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),["runner-near","runner-far"]);
+  assert.ok(result.recommendations.every(candidate=>candidate.reasons.includes("pickup_proximity_tiebreak")));
+  assert.equal(result.rankingBasis,"workload_then_proximity");
 });
