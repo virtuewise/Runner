@@ -49,7 +49,7 @@ The verifier factory derives the issuer and JWKS path from one origin to prevent
 2. Treat the publishable/anon key as public client configuration, not an authorization boundary. RLS and server authorization are mandatory.
 3. Validate JWT signature, issuer, audience, expiry and subject on the server. Accept only explicitly supported RS256 and ES256 algorithms; never allow an arbitrary JWT header algorithm.
 4. Do not trust user-editable `user_metadata` for roles, permissions or identity. Signup creates an identity/profile only and grants no Runner operational role. A trusted operator provisions or revokes roles through the Supabase Auth Admin API from a protected server environment.
-Keep the service-role/secret credential out of the mobile app, `EXPO_PUBLIC_*` and source control. Record the operator, subject, role change and timestamp in an administrative audit trail.
+   Keep the service-role/secret credential out of the mobile app, `EXPO_PUBLIC_*` and source control. Record the operator, subject, role change and timestamp in an administrative audit trail.
 5. Require explicit consent and an authenticated mission context before enabling location sharing.
 6. Test cross-account isolation, expired tokens, revoked sessions, refresh, sign-out and account deletion before production approval.
 
