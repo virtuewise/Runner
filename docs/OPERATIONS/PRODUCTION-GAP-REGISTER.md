@@ -1,7 +1,7 @@
 # Runner production gap register
 
 **Last evidence review:** 2026-12-08  
-**Baseline:** main after PR #108; PR #109 auth changes are awaiting mainline integration via PR #111  
+**Baseline:** main after PR #108, #107, #106 and #111; Supabase Auth is integrated but not yet device-verified  
 **Purpose:** distinguish code presence from tested, deployed and production-verified capability. This register is intentionally conservative.
 
 ## Status definitions
@@ -14,9 +14,10 @@
 - A feature is not production-complete merely because its code exists or CI is green.
 
 ## Current baseline
+
 - **React Native / Expo client** — Implemented: Yes; tested: Bundle/typecheck CI; deployed: Android artifact pipeline only; verified: No physical-device evidence; assessment: Foundation.
 - **Demo-data removal** — Implemented: Yes (PR #108); tested: PR checks passed; deployed: Merged to main; verified: Not applicable; assessment: Complete code change; real product still incomplete.
-- **Supabase Auth client** — Implemented: Yes (PR #109); tested: Focused tests and CI; deployed: Supabase project active; mobile integration build config present; verified: Real device signup/login/recovery not evidenced; assessment: Blocked on end-to-end.
+- **Supabase Auth client** — Implemented: Yes (PR #109, integrated by PR #111); tested: Focused tests and CI; deployed: Supabase project active; mobile integration build config present; verified: Real device signup/login/recovery not evidenced; assessment: Blocked on end-to-end.
 - **Supabase profiles** — Implemented: Yes; tested: Migration validation; deployed: Three migrations applied; `public.profiles` and RLS observed; verified: Signup/profile lifecycle not independently end-to-end verified; assessment: Partially deployed.
 - **Server JWT verification** — Implemented: Yes; tested: JWKS/auth tests; deployed: API host wiring not proven deployed; verified: Live token verification not evidenced; assessment: Blocked.
 - **Mission domain and persistence** — Implemented: Yes; tested: Domain/PostgreSQL tests; deployed: Full operational schema not confirmed in Supabase; verified: Live customer mission journey not evidenced; assessment: Foundation.
@@ -87,9 +88,10 @@ Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-08:
 ## Evidence log
 
 - 2026-12-08: PR #108 merged; fabricated Johannesburg missions/rewards/decorative demo activity removed from home screen and replaced by truthful API-readiness disclosure.
-- 2026-12-08: PR #109 merged; Supabase mobile identity foundation, server-side JWT verification, profile provisioning and offline migration validation added.
+- 2026-12-08: PR #109 merged to its feature branch; PR #111 subsequently integrated the Supabase mobile identity foundation, server-side JWT verification, profile provisioning and offline migration validation onto main.
 - 2026-12-08: Supabase live project inspected; `public.profiles`, owner RLS policies and three applied migrations observed.
-- 2026-12-08: Latest observed PR checks included successful lint, typecheck, Android bundle, Rust, PostgreSQL/domain and offline migration validation. Supabase Preview was skipped and is not counted as deployment proof.
+- 2026-12-08: PR #111 passed lint, typecheck, Android bundle, native Android preview packaging, Rust, PostgreSQL/domain and offline migration validation before merging. Supabase Preview was skipped and is not counted as deployment proof.
+- 2026-12-08: PRs #106 and #107 merged Android preview signing, signature verification, SHA-256 checksums and native build stability. Preview signing is not production signing.
 
 ## Change discipline
 
