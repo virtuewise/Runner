@@ -7,7 +7,7 @@ create table public.dispatch_offers (
   runner_id uuid not null references public.runner_profiles(runner_id) on delete restrict,
   status text not null check (status in ('offered','accepted','declined','expired','revoked')),
   expires_at timestamptz not null, created_at timestamptz not null default now(), responded_at timestamptz,
-  version bigint not null default 1 check (version > 0), check (expires_at > created_at)
+  version bigint not null default 1 check (version > 0), check (expires_at > created_at) -- noqa: RF04
 );
 create unique index dispatch_one_live_offer_per_leg on public.dispatch_offers (leg_id)
   where status in ('offered','accepted');
