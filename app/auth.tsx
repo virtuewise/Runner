@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as Linking from "expo-linking";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 
@@ -46,6 +47,7 @@ export default function AuthenticationScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
 
   const submit = async () => {
     if (busy) return;
@@ -123,6 +125,21 @@ export default function AuthenticationScreen() {
               {busy ? <ActivityIndicator color={C.bg} /> :
                 <Text style={s.submitText}>{mode === "sign_in" ? "SIGN IN ↗" : "CREATE ACCOUNT ↗"}</Text>}
             </Pressable>
+
+            {mode === "sign_in" && (
+              <Pressable accessibilityRole="button" disabled={busy || recoveryBusy} onPress={() => {
+                if (recoveryBusy) return;
+                setRecoveryBusy(true);
+                setError(null);
+                setNotice(null);
+                void runnerSupabaseAuth.requestPasswordRecovery(email, Linking.createURL("auth/callback"))
+                  .then(() => setNotice("If an account exists for that email, a password recovery link is on its way. Check your inbox."))
+                  .catch(cause => setError(friendlyError(cause)))
+                  .finally(() => setRecoveryBusy(false));
+              }} style={s.switch}>
+                <Text style={s.switchText}>{recoveryBusy ? "SENDING RECOVERY EMAIL…" : "Forgot your password?"}</Text>
+              </Pressable>
+            )}
 
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => {
               setMode(mode === "sign_in" ? "sign_up" : "sign_in");
