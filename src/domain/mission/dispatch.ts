@@ -22,6 +22,7 @@ export interface DispatchTransaction {
   lockDispatchIdempotency(dispatcherId: string, key: string): Promise<void>;
   findOfferByIdempotencyKey(dispatcherId: string, key: string): Promise<DispatchOffer | null>;
   lockNextOpenLeg(input: { readonly now: string; readonly zone?: string }): Promise<DispatchLeg | null>;
+  lockDispatchLeg(legId: string, now: string): Promise<DispatchLeg | null>;
   loadRunner(runnerId: string): Promise<DispatchRunner | null>;
   findCandidates(leg: DispatchLeg, limit: number): Promise<readonly string[]>;
   createOffer(offer: DispatchOffer): Promise<void>;
@@ -82,5 +83,54 @@ export async function createDispatchOffer(input: {
       return { ok: true, offer };
     }
     return { ok: false, reason: "NO_ELIGIBLE_RUNNER" };
+  });
+}
+
+
+/** Creates an offer for one dispatcher-selected Runner on one explicitly selected leg. */
+export async function createDispatchOfferForLeg(input: {
+  readonly repository: DispatchRepository; readonly policy: DispatchPolicy; readonly now: string;
+  readonly legId: string; readonly runnerId: string; readonly offerId: string; readonly eventId: string;
+  readonly dispatcherId: string; readonly idempotencyKey: string;
+}): Promise<DispatchResult> {
+  const now = Date.parse(input.now);
+  if (!Number.isFinite(now) || !input.legId || !input.runnerId || !input.offerId || !input.eventId ||
+      !input.dispatcherId || !input.idempotencyKey ||
+      !Number.isSafeInteger(input.policy.offerTtlSeconds) || input.policy.offerTtlSeconds < 15 ||
+      input.policy.offerTtlSeconds > 3600 || !Number.isSafeInteger(input.policy.maxCandidates) ||
+      input.policy.maxCandidates < 1 || input.policy.maxCandidates > 100)
+    throw new Error("Invalid targeted dispatch command or policy");
+  return input.repository.transaction(async (tx) => {
+    await tx.lockDispatchIdempotency(input.dispatcherId, input.idempotencyKey);
+    const existing = await tx.findOfferByIdempotencyKey(input.dispatcherId, input.idempotencyKey);
+    if (existing) {
+      return existing.legId === input.legId && existing.runnerId === input.runnerId
+        ? { ok: true, offer: existing }
+        : { ok: false, reason: "NO_ELIGIBLE_RUNNER" };
+    }
+    const leg = await tx.lockDispatchLeg(input.legId, input.now);
+    if (!leg) return { ok: false, reason: "NO_OPEN_LEG" };
+    const candidates = await tx.findCandidates(leg, input.policy.maxCandidates);
+    if (!candidates.includes(input.runnerId)) return { ok: false, reason: "NO_ELIGIBLE_RUNNER" };
+    const runner = await tx.loadRunner(input.runnerId);
+    if (!runner || !eligible(leg, runner, now)) {
+      await tx.appendEvent({ missionId: leg.missionId, legId: leg.id, type: "dispatch.offer_rejected",
+        actorId: input.dispatcherId, reason: "runner_revalidation_failed", occurredAt: input.now,
+        idempotencyKey: input.idempotencyKey + ":" + input.runnerId });
+      return { ok: false, reason: "NO_ELIGIBLE_RUNNER" };
+    }
+    const offer: DispatchOffer = { id: input.offerId, legId: leg.id, missionId: leg.missionId,
+      runnerId: runner.runnerId, status: "offered",
+      expiresAt: new Date(now + input.policy.offerTtlSeconds * 1000).toISOString(),
+      createdAt: input.now, version: 1, dispatcherId: input.dispatcherId,
+      idempotencyKey: input.idempotencyKey };
+    await tx.createOffer(offer);
+    await tx.appendEvent({ missionId: leg.missionId, legId: leg.id, type: "dispatch.offer_created",
+      actorId: input.dispatcherId, reason: "dispatcher_selected_eligible_runner", occurredAt: input.now,
+      idempotencyKey: input.idempotencyKey });
+    await tx.enqueueOutbox({ eventId: input.eventId, aggregateId: offer.id,
+      eventType: "dispatch.offer_created",
+      payload: { offerId: offer.id, legId: leg.id, runnerId: runner.runnerId, expiresAt: offer.expiresAt } });
+    return { ok: true, offer };
   });
 }
