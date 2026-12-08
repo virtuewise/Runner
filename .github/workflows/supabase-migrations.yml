@@ -83,7 +83,7 @@ jobs:
           normalize_sql() {
             sed -E \
               -e '/^[[:space:]]*(begin|commit);[[:space:]]*$/Id' \
-              -e 's/[[:space:]]+-- noqa: RF04$//' "$1" | sed '/^[[:space:]]*$/d'
+              -e 's/[[:space:]]+-- noqa: (RF04|LT03)$//' "$1" | sed '/^[[:space:]]*$/d'
           }
 
           migration_pairs=(
