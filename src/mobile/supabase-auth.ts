@@ -239,6 +239,77 @@ export class RunnerSupabaseAuth {
     return refreshed?.accessToken ?? null;
   }
 
+  async requestPasswordRecovery(email: string, redirectTo: string): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) throw new Error("EMAIL_REQUIRED");
+    const redirect = new URL(redirectTo);
+    if (redirect.protocol !== "runner:" && redirect.protocol !== "https:") {
+      throw new Error("SUPABASE_RECOVERY_REDIRECT_NOT_ALLOWED");
+    }
+    await this.request("recover", { email: normalizedEmail, redirect_to: redirect.toString() });
+  }
+
+  async completePasswordRecovery(callbackUrl: string): Promise<RunnerAuthSession> {
+    const callback = new URL(callbackUrl);
+    const fragment = new URLSearchParams(callback.hash.replace(/^#/, ""));
+    const errorCode = fragment.get("error_code");
+    if (errorCode) throw new Error(fragment.get("error_description") ?? errorCode);
+    if (fragment.get("type") !== "recovery") throw new Error("SUPABASE_RECOVERY_LINK_INVALID");
+    const accessToken = fragment.get("access_token");
+    const refreshToken = fragment.get("refresh_token");
+    const expiresIn = Number(fragment.get("expires_in"));
+    if (!accessToken || !refreshToken || !Number.isFinite(expiresIn) || expiresIn <= 0) {
+      throw new Error("SUPABASE_RECOVERY_SESSION_INVALID");
+    }
+
+    const { url, key } = configuration();
+    const response = await fetch(`${url}/auth/v1/user`, {
+      method: "GET",
+      headers: { apikey: key, authorization: `Bearer ${accessToken}`, accept: "application/json" },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const user: unknown = await response.json().catch(() => null);
+    if (!response.ok || !isRecord(user)) {
+      throw new SupabaseAuthRequestError(
+        isRecord(user) ? errorMessage(user as SupabaseTokenResponse, response.status) : "SUPABASE_RECOVERY_SESSION_INVALID",
+        response.status,
+      );
+    }
+    return await this.accept({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: expiresIn,
+      user,
+    });
+  }
+
+  async updatePassword(password: string): Promise<void> {
+    if (password.length < 8 || password.length > 128) {
+      throw new Error("PASSWORD_MUST_BE_8_TO_128_CHARACTERS");
+    }
+    const accessToken = await this.getAccessToken();
+    if (!accessToken) throw new Error("SUPABASE_RECOVERY_SESSION_EXPIRED");
+    const { url, key } = configuration();
+    const response = await fetch(`${url}/auth/v1/user`, {
+      method: "PUT",
+      headers: {
+        apikey: key,
+        authorization: `Bearer ${accessToken}`,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify({ password }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const payload: unknown = await response.json().catch(() => ({}));
+      throw new SupabaseAuthRequestError(
+        isRecord(payload) ? errorMessage(payload as SupabaseTokenResponse, response.status) : "SUPABASE_PASSWORD_UPDATE_FAILED",
+        response.status,
+      );
+    }
+  }
+
   async signOut(): Promise<void> {
     const accessToken = this.session?.accessToken;
     try {
