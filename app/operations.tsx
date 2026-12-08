@@ -249,11 +249,19 @@ export default function OperationsScreen() {
       const offer = await client.createDispatcherOffer(legId, runnerId, idempotencyKey);
       offerIdempotencyRef.current.delete(actionKey);
       setDispatchOfferNotice(`OFFER ${offer.status.toUpperCase()} · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${timeLabel(offer.expiresAt).toUpperCase()}`);
-      const [updatedCandidates] = await Promise.all([
-        client.getDispatcherCandidateRecommendations(legId),
-        refresh(),
-      ]);
-      if (candidateLegId === legId) setCandidateSet(updatedCandidates);
+      setCandidateSet(previous => previous ? {
+        ...previous,
+        recommendations: previous.recommendations.filter(candidate => candidate.runnerId !== runnerId),
+      } : previous);
+      try {
+        const [updatedCandidates] = await Promise.all([
+          client.getDispatcherCandidateRecommendations(legId),
+          refresh(),
+        ]);
+        if (candidateLegId === legId) setCandidateSet(updatedCandidates);
+      } catch {
+        setError("Offer was created, but the live queue could not refresh. Refresh before taking another dispatch action.");
+      }
     } catch (cause) {
       setError(errorLabel(cause));
     } finally {
