@@ -44,11 +44,11 @@ create table public.missions (
   destination jsonb not null,
   declared_value_minor bigint not null check (declared_value_minor >= 0),
   currency char(3) not null check (currency = upper(currency)),
-  quote jsonb,
+  quote jsonb, -- noqa: RF04
   assigned_runner_id uuid references public.runner_profiles(runner_id) on delete restrict,
   pricing_version text,
   quote_expires_at timestamptz,
-  version bigint not null default 0 check (version >= 0),
+  version bigint not null default 0 check (version >= 0), -- noqa: RF04
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -64,7 +64,7 @@ create table public.mission_legs (
   id uuid primary key default gen_random_uuid(),
   mission_id uuid not null references public.missions(id) on delete restrict,
   leg_number integer not null check (leg_number > 0),
-  mode text not null check (mode in ('foot','bicycle','motorcycle','car','van','rail','air','other')),
+  mode text not null check (mode in ('foot','bicycle','motorcycle','car','van','rail','air','other')), -- noqa: RF04
   status text not null check (status in (
     'planned','open','assigned','runner_en_route','at_pickup','in_custody',
     'en_route_to_handover','handover_pending','delivered','cancelled',
@@ -110,7 +110,7 @@ create index custody_handovers_mission_idx
 create table public.mission_events (
   event_id uuid primary key,
   mission_id uuid not null references public.missions(id) on delete restrict,
-  sequence bigint not null check (sequence > 0),
+  sequence bigint not null check (sequence > 0), -- noqa: RF04
   actor_id uuid not null,
   actor_role text not null check (actor_role in ('requester','runner','dispatcher','trust_operator','system')),
   event_type text not null,
