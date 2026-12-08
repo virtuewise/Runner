@@ -14,7 +14,7 @@ function runtimeDependencies(overrides = {}) {
           iss: "https://identity.runner.test",
           aud: "runner-api",
           exp: 3_000,
-          role: "runner",
+          app_metadata: { runner_role: "runner" },
         };
       },
     },
@@ -170,7 +170,7 @@ test("Node runtime protects outbox inspection with dispatcher and trust-operator
           iss: "https://identity.runner.test",
           aud: "runner-api",
           exp: 3_000,
-          role: token.startsWith("dispatcher") ? "dispatcher" : "runner",
+          app_metadata: { runner_role: token.startsWith("dispatcher") ? "dispatcher" : "runner" },
         };
       },
     },

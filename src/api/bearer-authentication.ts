@@ -7,7 +7,8 @@ export interface VerifiedAccessTokenClaims {
   readonly exp: number;
   readonly nbf?: number;
   readonly jti?: string;
-  readonly role: OperationsPrincipal["role"];
+  readonly role?: string;
+  readonly app_metadata?: Readonly<Record<string, unknown>>;
 }
 
 /** Cryptographically verify signatures with fixed algorithms and trusted issuer keys. */
@@ -42,7 +43,11 @@ export function createBearerAuthenticator(
     let claims: unknown;
     try { claims = await verifier.verify(header.slice(7)); } catch { return null; }
     if (!isRecord(claims)) return null;
-    const { sub, iss, aud, exp, nbf, role } = claims;
+    const { sub, iss, aud, exp, nbf } = claims;
+    // Supabase reserves top-level `role` for PostgreSQL (`authenticated`).
+    // Runner roles must come from server-managed, signed app_metadata.
+    const appMetadata = isRecord(claims.app_metadata) ? claims.app_metadata : null;
+    const role = appMetadata?.runner_role;
     const now = nowSeconds();
     const audiences = typeof aud === "string" ? [aud] : Array.isArray(aud) ? aud : [];
     if (typeof sub !== "string" || sub.length < 1 || sub.length > 128 ||
