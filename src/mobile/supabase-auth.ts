@@ -64,8 +64,12 @@ function parseUser(value: unknown): RunnerAuthUser {
   };
 }
 
+export function shouldClearSupabaseRefreshToken(status: number): boolean {
+  return status === 400 || status === 401 || status === 403;
+}
+
 function errorMessage(payload: SupabaseTokenResponse, status: number): string {
-  const candidate = payload.error_description ?? payload.msg ?? payload.error;
+  const candidate = payload.error_description ?? payload.msg ?? payload.error ?? (payload as SupabaseTokenResponse & { message?: unknown }).message;
   if (typeof candidate === "string" && candidate.length > 0) return candidate.slice(0, 240);
   return `SUPABASE_AUTH_REQUEST_FAILED_${status}`;
 }
@@ -191,7 +195,7 @@ export class RunnerSupabaseAuth {
         // Supabase invalidates a rotated refresh token only on a successful
         // refresh. Network/server failures must never erase a valid stored token.
         const terminalAuthFailure = cause instanceof SupabaseAuthRequestError &&
-          [400, 401, 403].includes(cause.status);
+          shouldClearSupabaseRefreshToken(cause.status);
         if (terminalAuthFailure) {
           await this.clearLocalSession();
           this.publish({ status: "signed_out" });
