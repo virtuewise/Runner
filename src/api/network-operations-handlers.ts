@@ -338,7 +338,7 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         return invalidRequest();
       const result = await createDispatchOfferForLeg({
         repository: deps.executionRepository, legId, runnerId: input.runnerId,
-        dispatcherId: principal.actorId, idempotencyKey: input.idempotencyKey, now: deps.now(),
+        dispatcherId: principal.actorId, dispatcherRole: principal.role, idempotencyKey: input.idempotencyKey, now: deps.now(),
         offerId: crypto.randomUUID(), eventId: crypto.randomUUID(),
         policy: { offerTtlSeconds: 300, maxCandidates: 100 },
       });
