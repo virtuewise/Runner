@@ -57,7 +57,7 @@ The example is a schema illustration only, not a live price recommendation. Do n
 
 ## Mobile connection
 
-Build the mobile app with `EXPO_PUBLIC_RUNNER_API_URL` set to the API's public HTTPS origin. This is a public URL, not a secret. The mobile app continues to authenticate directly with Supabase and sends its short-lived access token to the Runner API.
+Build the mobile app with `EXPO_PUBLIC_RUNNER_API_URL` set to the public HTTPS origin for the API. This is a public URL, not a secret. The mobile app continues to authenticate directly with Supabase and sends its short-lived access token to the Runner API.
 
 ## Fail-closed behavior
 
