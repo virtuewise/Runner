@@ -87,6 +87,7 @@ export default function OperationsScreen() {
   const [candidateSet, setCandidateSet] = useState<DispatcherCandidateRecommendationSet | null>(null);
   const [candidateBusyLegId, setCandidateBusyLegId] = useState<string | null>(null);
   const candidateRequestRef = useRef(0);
+  const offerIdempotencyRef = useRef(new Map<string, string>());
   const [pendingDispatchRunnerId, setPendingDispatchRunnerId] = useState<string | null>(null);
   const [dispatchOfferNotice, setDispatchOfferNotice] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
@@ -241,12 +242,13 @@ export default function OperationsScreen() {
     setDispatchOfferNotice(null);
     setError(null);
     try {
-      const offer = await client.createDispatcherOffer(
-        legId,
-        runnerId,
-        `dispatch:${legId}:${runnerId}:${Date.now()}`,
-      );
-      setDispatchOfferNotice(`OFFER SENT · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${timeLabel(offer.expiresAt).toUpperCase()}`);
+      const actionKey = `${legId}:${runnerId}`;
+      const idempotencyKey = offerIdempotencyRef.current.get(actionKey) ??
+        `dispatch:${legId}:${runnerId}:${Date.now()}`;
+      offerIdempotencyRef.current.set(actionKey, idempotencyKey);
+      const offer = await client.createDispatcherOffer(legId, runnerId, idempotencyKey);
+      offerIdempotencyRef.current.delete(actionKey);
+      setDispatchOfferNotice(`OFFER ${offer.status.toUpperCase()} · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${timeLabel(offer.expiresAt).toUpperCase()}`);
       const [updatedCandidates] = await Promise.all([
         client.getDispatcherCandidateRecommendations(legId),
         refresh(),
