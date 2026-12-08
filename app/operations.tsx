@@ -554,8 +554,8 @@ export default function OperationsScreen() {
               const locationLabel = formatDispatcherLocation(item);
               const locationMapUrl = dispatcherOpenStreetMapUrl(item);
               return (
-                <>
-                <Pressable key={item.legId} accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
+                <React.Fragment key={item.legId}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Open mission ${item.missionId}`} onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: item.missionId } })} style={[s.card, overdue && s.overdueCard, ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus) && s.priorityCard]}>
                   <View style={s.cardTop}>
                     <Text style={s.cardEyebrow}>MISSION · LEG {item.legNumber}</Text>
                     <Text style={[s.status, (overdue || ["safety_hold", "customs_hold", "disputed"].includes(item.missionStatus)) && s.statusAlert]}>{overdue ? "SERVICE WINDOW MISSED" : item.missionStatus.replaceAll("_", " ").toUpperCase()}</Text>
@@ -612,7 +612,7 @@ export default function OperationsScreen() {
                     ) : null}
                   </View>
                 ) : null}
-                </>
+                </React.Fragment>
               );
             }) : <Empty title={dispatchQueue.length ? "NO MATCHING LEGS" : "DISPATCH QUEUE CLEAR"} body={dispatchQueue.length ? "No active legs match this exception filter. Select ALL to review the complete queue." : "No active mission legs are currently visible to this dispatcher account."} />}
           </>
