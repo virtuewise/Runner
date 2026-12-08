@@ -29,6 +29,12 @@ function mockSession() {
         return { purpose: "active_mission", enabled: body.enabled };
       if (path === "/v1/runner/location") return { status: "recorded" };
       if (path === "/v1/runner/availability") return { updated: true };
+      if (path.endsWith("/offers") && path.startsWith("/v1/operations/dispatch-legs/")) return { offer: {
+        id:"offer-1",legId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",missionId:"mission-1",
+        runnerId:body.runnerId,status:"offered",expiresAt:"2026-12-08T12:05:00.000Z",
+        createdAt:"2026-12-08T12:00:00.000Z",version:1,
+      } };
+
       if (path === "/v1/custody/challenges")
         return { challenge: { id: "challenge-1" }, token: "one-time-token" };
       if (path.includes("/outbox/dead-letters/") && path.endsWith("/replay")) return { replayed: true, alreadyReplayed: false };
@@ -172,6 +178,27 @@ test("Runner operations client reads outbox metadata and replays with reason and
   });
 });
 
+test("dispatcher offer client sends the selected Runner with a bounded idempotency key",async()=>{
+  const session=mockSession();
+  const client=createRunnerOperationsClient(session);
+  const offer=await client.createDispatcherOffer(
+    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "dispatch-offer-client-0001",
+  );
+  assert.equal(offer.runnerId,"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  assert.deepEqual(session.calls.at(-1),{
+    method:"POST",
+    path:"/v1/operations/dispatch-legs/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/offers",
+    body:{runnerId:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",idempotencyKey:"dispatch-offer-client-0001"},
+  });
+});
+test("dispatcher offer client rejects unsafe command input before network calls",async()=>{
+  const session=mockSession();
+  const client=createRunnerOperationsClient(session);
+  await assert.rejects(()=>client.createDispatcherOffer("leg","runner","short"),/idempotency key/);
+  assert.equal(session.calls.length,0);
+});
 test("Runner operations client rejects unsafe outbox replay input before network calls", async () => {
   const session = mockSession();
   const client = createRunnerOperationsClient(session);
