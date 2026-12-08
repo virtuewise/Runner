@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import * as Network from "expo-network";
 import { Stack } from "expo-router";
