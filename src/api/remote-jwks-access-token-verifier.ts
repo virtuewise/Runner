@@ -93,47 +93,52 @@ function parseJwksKeys(value: unknown): Map<string, KeyObject> {
     if (PRIVATE_JWK_MEMBERS.some(member => member in candidate)) {
       throw new Error("JWKS must not publish private key material");
     }
-    if (candidate.kty !== "RSA" || candidate.use === "enc" ||
-        (candidate.alg !== undefined && candidate.alg !== "RS256") ||
+    if (candidate.use === "enc" ||
         (candidate.use !== undefined && candidate.use !== "sig") ||
         (candidate.key_ops !== undefined &&
-          (!Array.isArray(candidate.key_ops) || !candidate.key_ops.includes("verify")))) {
-      continue;
-    }
+          (!Array.isArray(candidate.key_ops) || !candidate.key_ops.includes("verify")))) continue;
 
     const kid = candidate.kid;
-    const modulus = candidate.n;
-    const exponent = candidate.e;
-    if (typeof kid !== "string" || kid.length < 1 || kid.length > 128 ||
-        typeof modulus !== "string" || typeof exponent !== "string") {
-      throw new Error("JWKS contains an invalid RSA signing key");
+    if (typeof kid !== "string" || kid.length < 1 || kid.length > 128) {
+      throw new Error("JWKS contains an invalid signing key ID");
     }
     if (keys.has(kid)) throw new Error("JWKS contains duplicate key IDs");
 
-    decodeBase64Url(modulus, "RSA modulus");
-    decodeBase64Url(exponent, "RSA exponent");
-
     let key: KeyObject;
-    try {
-      key = createPublicKey({
-        key: { kty: "RSA", n: modulus, e: exponent },
-        format: "jwk",
-      });
-    } catch {
-      throw new Error("JWKS contains an invalid RSA public key");
-    }
-
-    const modulusBits = key.asymmetricKeyDetails?.modulusLength;
-    if (key.asymmetricKeyType !== "rsa" ||
-        modulusBits === undefined ||
-        modulusBits < 2_048 ||
-        modulusBits > MAX_RSA_MODULUS_BITS) {
-      throw new Error("JWKS RSA keys must be between 2048 and 8192 bits");
+    if (candidate.kty === "RSA" && (candidate.alg === undefined || candidate.alg === "RS256")) {
+      if (typeof candidate.n !== "string" || typeof candidate.e !== "string")
+        throw new Error("JWKS contains an invalid RSA signing key");
+      decodeBase64Url(candidate.n, "RSA modulus");
+      decodeBase64Url(candidate.e, "RSA exponent");
+      try {
+        key = createPublicKey({ key: { kty: "RSA", n: candidate.n, e: candidate.e }, format: "jwk" });
+      } catch {
+        throw new Error("JWKS contains an invalid RSA public key");
+      }
+      const modulusBits = key.asymmetricKeyDetails?.modulusLength;
+      if (key.asymmetricKeyType !== "rsa" || modulusBits === undefined ||
+          modulusBits < 2_048 || modulusBits > MAX_RSA_MODULUS_BITS)
+        throw new Error("JWKS RSA keys must be between 2048 and 8192 bits");
+    } else if (candidate.kty === "EC" && candidate.crv === "P-256" &&
+               (candidate.alg === undefined || candidate.alg === "ES256")) {
+      if (typeof candidate.x !== "string" || typeof candidate.y !== "string")
+        throw new Error("JWKS contains an invalid ES256 signing key");
+      decodeBase64Url(candidate.x, "EC x coordinate");
+      decodeBase64Url(candidate.y, "EC y coordinate");
+      try {
+        key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: candidate.x, y: candidate.y }, format: "jwk" });
+      } catch {
+        throw new Error("JWKS contains an invalid ES256 public key");
+      }
+      if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1")
+        throw new Error("JWKS ES256 keys must use P-256");
+    } else {
+      continue;
     }
     keys.set(kid, key);
   }
 
-  if (keys.size === 0) throw new Error("JWKS contains no supported RS256 signing keys");
+  if (keys.size === 0) throw new Error("JWKS contains no supported RS256 or ES256 signing keys");
   return keys;
 }
 
@@ -167,7 +172,7 @@ async function readBoundedBody(response: Response, maximumBytes: number): Promis
 }
 
 /**
- * Verifies compact RS256 JWT signatures against a pinned JWKS endpoint.
+ * Verifies compact RS256 and ES256 JWT signatures against a pinned JWKS endpoint.
  *
  * Claim validation (issuer, audience, expiry, not-before and RUNNER role) remains
  * the responsibility of createBearerAuthenticator. Unknown key IDs trigger a
@@ -284,7 +289,7 @@ export function createRemoteJwksAccessTokenVerifier(
       const [encodedHeader, encodedPayload, encodedSignature] = parts as [string, string, string];
       const header = parseJsonSegment(encodedHeader);
       if (!header ||
-          header.alg !== "RS256" ||
+          (header.alg !== "RS256" && header.alg !== "ES256") ||
           typeof header.kid !== "string" ||
           header.kid.length < 1 ||
           header.kid.length > 128 ||
@@ -310,7 +315,12 @@ export function createRemoteJwksAccessTokenVerifier(
 
       const signingInput = Buffer.from(`${encodedHeader}.${encodedPayload}`, "ascii");
       try {
-        if (!verifySignature("RSA-SHA256", signingInput, key, signature)) return null;
+        if (header.alg === "RS256") {
+          if (key.asymmetricKeyType !== "rsa" || !verifySignature("RSA-SHA256", signingInput, key, signature)) return null;
+        } else {
+          if (key.asymmetricKeyType !== "ec" || signature.length !== 64 ||
+              !verifySignature("sha256", signingInput, { key, dsaEncoding: "ieee-p1363" }, signature)) return null;
+        }
       } catch {
         return null;
       }
