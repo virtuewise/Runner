@@ -9,15 +9,17 @@ on:
 permissions:
   contents: read
 
+# Do not cancel a native build merely because another commit is pushed.
+# Android release compilation is expensive and should finish deterministically.
 concurrency:
   group: android-native-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   native-preview-build:
     name: Prebuild and package Android preview app
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
