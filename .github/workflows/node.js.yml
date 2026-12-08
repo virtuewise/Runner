@@ -32,3 +32,12 @@ jobs:
         run: npm run doctor
       - name: Type-check application
         run: npm run typecheck
+
+  runner-api-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the deployable Runner API image
+        run: docker build --pull --tag runner-api:ci .

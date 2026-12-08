@@ -21,7 +21,7 @@ Run with the environment variables below. Do not put server secrets in the mobil
 
 ## Required environment
 
-- `DATABASE_URL`: Supabase PostgreSQL connection string; use the Supavisor pooler connection string and TLS.
+- `DATABASE_URL`: Supabase PostgreSQL connection string; use the Supavisor pooler connection string. The host enforces TLS, so remove any `sslmode` query parameter from the URL.
 - `SUPABASE_URL`: Supabase project HTTPS origin.
 - `RUNNER_API_PUBLIC_ORIGIN`: Canonical public HTTPS origin of this API, without a path.
 - `RUNNER_ROUTING_BASE_URL`: HTTPS origin of an OSRM-compatible routing service.
