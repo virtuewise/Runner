@@ -88,7 +88,7 @@ export interface IncidentQueueItem {
 export interface DispatcherCandidateRecommendation {
   readonly runnerId: string;
   readonly rank: number;
-  readonly activeLegCount: number;
+  readonly committedCapacitySlots: number;
   readonly capacity: number;
   readonly straightLineDistanceKm: number | null;
   readonly locationAccuracyMetres: number | null;
@@ -372,7 +372,7 @@ export class PostgresNetworkOperationsQueries {
       (select count(*) from public.mission_legs active where active.assigned_runner_id=rp.runner_id
         and active.status not in ('delivered','cancelled','failed')) +
       (select count(*) from public.dispatch_offers pending where pending.runner_id=rp.runner_id
-        and pending.status='offered' and pending.expires_at>$2::timestamptz) as active_leg_count,
+        and pending.status='offered' and pending.expires_at>$2::timestamptz) as committed_capacity_slots,
       case when consent.enabled=true and snapshot.expires_at>$2::timestamptz
         and snapshot.captured_at<=$2::timestamptz and snapshot.expires_at>snapshot.captured_at
         and snapshot.accuracy_metres>0 and snapshot.accuracy_metres<=100
@@ -438,13 +438,13 @@ export class PostgresNetworkOperationsQueries {
         ? haversineKm(pickup,location) : null;
       return {
         runnerId: String(row.runner_id),
-        activeLegCount: Number(row.active_leg_count),
+        committedCapacitySlots: Number(row.committed_capacity_slots),
         capacity: Number(row.capacity),
         straightLineDistanceKm: distance === null ? null : Math.round(distance * 10) / 10,
         locationAccuracyMetres: distance === null ? null : accuracy,
       };
     });
-    const workloadLevels = [...new Set(candidates.map(candidate => candidate.activeLegCount))].sort((a,b) => a-b);
+    const workloadLevels = [...new Set(candidates.map(candidate => candidate.committedCapacitySlots))].sort((a,b) => a-b);
     const ranked = workloadLevels.flatMap(level => {
       const group = candidates.filter(candidate => candidate.activeLegCount === level);
       // Never penalize a Runner for declining location sharing: proximity ranks a workload tier
