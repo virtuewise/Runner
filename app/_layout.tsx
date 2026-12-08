@@ -5,6 +5,7 @@ import { Stack } from "expo-router";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import { StatusBar } from "expo-status-bar";
+import { RunnerLanguageProvider } from "../src/i18n/runner-language.tsx";
 import {
   pauseRunnerLocationRuntimeForAppBackground,
   resumeRunnerLocationRuntime,
@@ -58,9 +59,9 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <>
+    <RunnerLanguageProvider>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#090B0E" }, animation: "fade" }} />
-    </>
+    </RunnerLanguageProvider>
   );
 }

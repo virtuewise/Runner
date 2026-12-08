@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { RUNNER_LOCALE_LABELS, RUNNER_LOCALES, useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -40,6 +41,7 @@ function getReadinessUrl(): string | null {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { locale, setLocale, t } = useRunnerLanguage();
   const [readiness, setReadiness] = useState<Readiness>("checking");
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const readinessUrl = getReadinessUrl();
@@ -76,12 +78,12 @@ export default function HomeScreen() {
   }, [checkBackend]);
 
   const backendLabel = readiness === "ready"
-    ? "Backend reports ready"
+    ? t("home.ready")
     : readiness === "checking"
-      ? "Checking backend readiness"
+      ? t("home.checking")
       : readiness === "unconfigured"
-        ? "API endpoint not configured"
-        : "Backend unavailable or not ready";
+        ? t("home.unconfigured")
+        : t("home.unavailable");
 
   return (
     <SafeAreaView style={s.safe}>
@@ -94,24 +96,42 @@ export default function HomeScreen() {
           <View style={s.buildPill}><Text style={s.buildText}>MOBILE FOUNDATION</Text></View>
         </View>
 
+        <View style={s.languageSection}>
+          <Text style={s.languageLabel}>{t("home.language")}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.languageOptions}>
+            {RUNNER_LOCALES.map(code => (
+              <Pressable
+                key={code}
+                accessibilityRole="button"
+                accessibilityState={{ selected: locale === code }}
+                onPress={() => void setLocale(code)}
+                style={[s.languageOption, locale === code ? s.languageOptionActive : null]}
+              >
+                <Text style={[s.languageOptionText, locale === code ? s.languageOptionTextActive : null]}>
+                  {RUNNER_LOCALE_LABELS[code]}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+
         <View style={s.hero}>
-          <Text style={s.eyebrow}>THE MOVEMENT NETWORK</Text>
-          <Text style={s.headline}>REAL WORK.<Text style={s.orange}> REAL STATUS.</Text></Text>
+          <Text style={s.eyebrow}>{t("home.eyebrow")}</Text>
+          <Text style={s.headline}>{t("home.headline")}</Text>
           <Text style={s.intro}>
-            Runner is being connected to its live identity, dispatch and mapping services.
-            This app will only show missions and activity returned by real services.
+            {t("home.intro")}
           </Text>
         </View>
 
         <Pressable accessibilityRole="button" onPress={() => router.push("/auth")} style={s.authButton}>
-          <Text style={s.authButtonText}>ACCOUNT ACCESS ↗</Text>
+          <Text style={s.authButtonText}>{t("home.account")} ↗</Text>
         </Pressable>
 
         <View style={s.statusPanel}>
           <View style={s.panelHeader}>
             <View style={s.panelHeading}>
-              <Text style={s.panelEyebrow}>NETWORK GATEWAY</Text>
-              <Text style={s.panelTitle}>Service readiness</Text>
+              <Text style={s.panelEyebrow}>{t("home.gateway")}</Text>
+              <Text style={s.panelTitle}>{t("home.readiness")}</Text>
             </View>
             {readiness === "checking"
               ? <ActivityIndicator color={C.orange} />
@@ -151,7 +171,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={s.promise}>
-          <Text style={s.promiseMark}>NO MOCK DATA. NO FAKE ACTIVITY.</Text>
+          <Text style={s.promiseMark}>{t("home.noMock")}</Text>
           <Text style={s.promiseBody}>
             If a service is offline or not configured, Runner will say so clearly.
             Your account, location and mission data must come from verified services.
@@ -191,7 +211,14 @@ const s = StyleSheet.create({
   orange: { color: C.orange },
   buildPill: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 9, paddingVertical: 7 },
   buildText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
-  hero: { paddingTop: 46, paddingBottom: 30, gap: 14 },
+  languageSection: { paddingTop: 18, gap: 9 },
+  languageLabel: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.5 },
+  languageOptions: { flexDirection: "row", gap: 8, paddingBottom: 4 },
+  languageOption: { borderWidth: 1, borderColor: C.border, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 8 },
+  languageOptionActive: { borderColor: C.orange, backgroundColor: "#2A1B16" },
+  languageOptionText: { color: C.muted, fontSize: 10, fontWeight: "700" },
+  languageOptionTextActive: { color: C.orange },
+  hero: { paddingTop: 34, paddingBottom: 30, gap: 14 },
   eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 2.3 },
   headline: { color: C.text, fontSize: 35, lineHeight: 41, fontWeight: "900", letterSpacing: -1.5 },
   intro: { color: C.muted, fontSize: 14, lineHeight: 23, maxWidth: 580 },
