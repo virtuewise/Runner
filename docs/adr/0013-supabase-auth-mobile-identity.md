@@ -36,21 +36,22 @@ Mobile build-time configuration:
 - `EXPO_PUBLIC_SUPABASE_URL=https://yqztxlfqkmchhjksbkgh.supabase.co`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=` — supply the project's publishable/anon key through the protected build configuration.
 
-Server-side configuration must be established separately after verifying the project's JWT signing configuration:
+Server-side verifier composition is implemented in `src/server/supabase-authentication.ts`. It validates one clean Supabase project origin and derives the issuer (`{origin}/auth/v1`) and JWKS endpoint (`{origin}/auth/v1/.well-known/jwks.json`) from that same origin. It requires an explicit audience and composes the existing remote verifier with the bearer claim validator. The remote verifier accepts only RS256 and ES256/P-256 and checks that the JWT algorithm matches the trusted signing JWK.
 
-- JWT issuer and audience expected by the Runner API.
-- JWKS URL or the supported Supabase signing-key verification mechanism. The Runner remote JWKS verifier supports RS256 and ES256 (P-256); the live project's configured signing algorithm must be confirmed before enabling API authentication.
-- Allowed algorithms and key-rotation behavior.
-- Server-side role/claim mapping: `app_metadata.runner_role` is the only Supabase operational-role source accepted by the Runner API.
+Before enabling this in a deployed API process, operators must:
+- Set `SUPABASE_URL` to the intended project origin and `AUTH_AUDIENCE` to the audience observed in a real Supabase access token (normally `authenticated`).
+- Retrieve the live JWKS endpoint and confirm the published key type/algorithm and token issuer/audience from an actual non-production session.
+- Confirm key rotation behavior against the hosted project and run a signed-token integration test.
+- Pass the returned `accessTokenVerifier` and `bearerAuthentication` into `startRunnerPostgresProcess`; do not silently enable an unverified configuration.
 
-Do not infer or hardcode these values without checking the live Supabase project settings and Runner API verifier contract.
+The verifier factory derives the issuer and JWKS path from one origin to prevent cross-project configuration drift. The hosted project's live signing algorithm has not yet been confirmed in this integration session.
 
 ## Security and privacy requirements
 
 1. Never place a service-role/secret key in `EXPO_PUBLIC_*`, the mobile bundle, source control, issue comments or chat.
 2. Treat the publishable/anon key as public; it is not an authorization boundary. RLS and server authorization are mandatory.
 3. Validate JWT signature, issuer, audience, expiry and subject on the server. Accept only the signing algorithms explicitly supported by the verifier (RS256 and ES256); never trust the token header to select an arbitrary algorithm.
-4. Do not trust user-editable `user_metadata` for roles, permissions or account identity. Assign `app_metadata.runner_role` only through a trusted administrative workflow.
+4. Do not trust user-editable `user_metadata` for roles, permissions or account identity. Assign `app_metadata.runner_role` only through a trusted administrative workflow. Signup creates an identity/profile only and grants no Runner operational role. A trusted operator must provision or revoke roles using the Supabase Auth Admin API from a protected server environment; the service-role/secret credential must never enter the mobile app, `EXPO_PUBLIC_*`, or source control. Record the operator, subject, role change and timestamp in the administrative audit trail.
 5. Require explicit consent and an authenticated mission context before enabling location sharing.
 6. Test cross-account isolation, expired tokens, revoked sessions, refresh, sign-out and account deletion flows before production approval.
 
@@ -58,14 +59,16 @@ Do not infer or hardcode these values without checking the live Supabase project
 
 - Confirm the supplied Supabase project is the intended production/staging project and enable the required Auth providers.
 - Add the publishable/anon key to protected build configuration; do not commit it as a secret.
-- Configure and test server-side JWT verification and role mapping. The verifier must preserve Supabase's top-level PostgreSQL `role=authenticated` claim and resolve Runner roles from signed `app_metadata.runner_role`. Confirm the project's live signing algorithm and JWKS endpoint before rollout.
+- [x] Implement a server-side Supabase verifier factory that derives issuer/JWKS from one project origin and composes the RS256/ES256 remote verifier with issuer, audience and trusted-role claim validation.
+- [ ] Confirm the hosted project's live JWKS key type/algorithm and a real token's issuer/audience, then wire the factory output into the deployed `startRunnerPostgresProcess` host configuration.
+- [ ] Establish trusted administrative role provisioning and revocation. New signups must remain role-less until approved.
 - Review and test all RLS policies and grants.
-- Implemented in the Expo client: email/password sign-up, email/password sign-in, secure refresh-token persistence, refresh-token session restoration, and sign-out that clears local credentials even when remote revocation is unavailable.
-- Still required: password recovery/deep-link completion, live publishable-key configuration, server-side JWT verifier wiring, and Android/iOS end-to-end tests.
+- Implemented in the Expo client: email/password sign-up, email/password sign-in, secure refresh-token persistence, refresh-token session restoration, sign-out, password-recovery email requests, strict callback validation, recovery-session verification and authenticated password updates.
+- Still required: live publishable-key configuration, Supabase recovery redirect allow-list confirmation, hosted signing-key verification, trusted role provisioning, deployed API verifier wiring, and Android/iOS end-to-end tests.
 - Connect verified sessions to `configureExpoRunnerMobileSession`.
 - Run Android and iOS device tests, including deep links, token refresh, offline recovery and sign-out.
 - Update the go-live checklist only when evidence exists.
 
 ## Consequences
 
-Supabase Auth provides a managed identity foundation while Runner retains its provider-neutral mission and authorization boundaries. The mobile authentication screens and basic Auth REST lifecycle are implemented, but the integration is not production-operational until the publishable key, password recovery, server-side JWT verification, role provisioning, and device-level user journeys are configured and tested.
+Supabase Auth provides a managed identity foundation while Runner retains its provider-neutral mission and authorization boundaries. Mobile email/password authentication and recovery flows are implemented, and a server-side verifier composition helper now exists with focused configuration tests. The integration is not production-operational until the hosted signing configuration and redirect allow-list are verified, the helper is wired into the deployed API process, trusted roles are provisioned, the publishable key is configured in protected builds, and Android/iOS user journeys pass.
