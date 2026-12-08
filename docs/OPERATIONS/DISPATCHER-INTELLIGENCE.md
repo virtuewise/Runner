@@ -39,9 +39,9 @@ Pure domain helpers are covered for overlapping exception counts, stable filter 
 The read-only endpoint `GET /v1/operations/dispatch-legs/{legId}/candidates` exposes eligible candidate recommendations for an open leg to authenticated dispatchers and trust operators.
 
 - Eligibility mirrors dispatch gates: verified identity, qualified and active profile, uncommitted capacity including pending offers, availability covering the complete service window, verified required capabilities, approved origin and destination jurisdictions, and required vehicle class.
-- Recommendations are ordered by active workload first. Fresh, consented Runner location is a proximity tie-break only among candidates with equal active workload; it never changes eligibility.
+- Recommendations are ordered by active workload first. Proximity breaks ties only when every candidate in the same workload tier has a fresh, consented location; if any candidate lacks one, that tier uses a stable identifier order. This prevents opting out of location sharing from lowering a Runner's rank.
 - Location is usable only when active-mission sharing consent is enabled and the snapshot is unexpired, not future-dated, and has accuracy at or below 100 metres. Candidate coordinates are never returned.
-- A missing or stale location is explicitly explained and does not disqualify a Runner. No location history is queried.
+- A missing or stale location is explicitly explained and does not disqualify or disadvantage a Runner. No location history is queried.
 - Distance is a rounded straight-line approximation from the leg origin to the fresh location. It is not road distance, travel time, route feasibility or an ETA. No routing provider is configured.
 - The endpoint is a read model only. It does not create offers, reserve capacity, assign a leg or replace transactional revalidation when dispatch creates an offer and when a Runner accepts it.
 
