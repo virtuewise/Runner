@@ -1,7 +1,8 @@
 # Runner production gap register
 
-**Last evidence review:** 2026-12-08  
-**Baseline:** main after PR #108, #107, #106 and #111; Supabase Auth is integrated but not yet device-verified  
+**Last evidence review:** 2026-12-08
+
+**Baseline:** main after PR #108, #107, #106 and #111; Supabase Auth is integrated but not yet device-verified
 **Purpose:** distinguish code presence from tested, deployed and production-verified capability. This register is intentionally conservative.
 
 ## Status definitions
