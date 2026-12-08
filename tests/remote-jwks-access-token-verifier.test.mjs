@@ -236,3 +236,23 @@ test("Supabase operational roles come from signed app_metadata, not the PostgreS
   }));
   assert.equal(rejected, null);
 });
+
+
+test("remote JWKS verifier validates Supabase ES256 P-256 signing keys", async () => {
+  const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const exported = pair.publicKey.export({ format: "jwk" });
+  const jwk = { ...exported, kid: "supabase-es256", use: "sig", alg: "ES256", key_ops: ["verify"] };
+  const endpoint = jwksFetch({ keys: [jwk] });
+  const verifier = createRemoteJwksAccessTokenVerifier({
+    jwksUri: "https://identity.runner.test/keys",
+    fetch: endpoint.fetch,
+    now: () => 1_000_000,
+  });
+  const header = Buffer.from(JSON.stringify({ alg: "ES256", typ: "JWT", kid: "supabase-es256" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ ...validClaims, role: "authenticated", app_metadata: { runner_role: "runner" } })).toString("base64url");
+  const input = header + "." + payload;
+  const signature = sign("sha256", Buffer.from(input), { key: pair.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
+  const claims = await verifier.verify(input + "." + signature);
+  assert.equal(claims.sub, "runner-42");
+  assert.equal(endpoint.calls(), 1);
+});
