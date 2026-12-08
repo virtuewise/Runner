@@ -207,3 +207,32 @@ test("remote JWKS verifier enforces response content type and size limits", asyn
   });
   await assert.rejects(oversized.verify(createJwt(createRsaKey().privateKey, validClaims)), /size limit/);
 });
+
+
+test("Supabase operational roles come from signed app_metadata, not the PostgreSQL role", async () => {
+  const key = createRsaKey();
+  const endpoint = jwksFetch({ keys: [key.jwk] });
+  const verifier = createRemoteJwksAccessTokenVerifier({
+    jwksUri: "https://identity.runner.test/keys",
+    fetch: endpoint.fetch,
+    now: () => 1_000_000,
+  });
+  const authenticate = createBearerAuthenticator(verifier, {
+    issuer: "https://identity.runner.test",
+    audience: "runner-api",
+    nowSeconds: () => 1_000,
+  });
+  const supabaseClaims = { ...validClaims, role: "authenticated", app_metadata: { runner_role: "runner" } };
+  const acceptedToken = createJwt(key.privateKey, supabaseClaims);
+  const accepted = await authenticate(new Request("https://api.runner.test/v1/runner/offers", {
+    headers: { authorization: "Bearer " + acceptedToken },
+  }));
+  assert.deepEqual(accepted, { actorId: "runner-42", role: "runner" });
+
+  const untrustedClaims = { ...validClaims, role: "authenticated", user_metadata: { runner_role: "dispatcher" } };
+  const untrustedToken = createJwt(key.privateKey, untrustedClaims);
+  const rejected = await authenticate(new Request("https://api.runner.test/v1/runner/offers", {
+    headers: { authorization: "Bearer " + untrustedToken },
+  }));
+  assert.equal(rejected, null);
+});
