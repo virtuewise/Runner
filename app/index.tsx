@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
   Pressable,
@@ -38,6 +39,7 @@ function getReadinessUrl(): string | null {
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [readiness, setReadiness] = useState<Readiness>("checking");
   const [lastChecked, setLastChecked] = useState<string | null>(null);
   const readinessUrl = getReadinessUrl();
@@ -101,7 +103,7 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        <Pressable accessibilityRole="button" onPress={() => { /* navigation is handled by the auth route link below */ }} style={s.authButton}>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/auth")} style={s.authButton}>
           <Text style={s.authButtonText}>ACCOUNT ACCESS ↗</Text>
         </Pressable>
 
