@@ -16,8 +16,10 @@ export default function PasswordRecoveryScreen() {
 
   useEffect(() => {
     let active = true;
+    let handling = false;
     const complete = (url: string | null) => {
-      if (!url || !active) return;
+      if (!url || !active || handling) return;
+      handling = true;
       void runnerSupabaseAuth.completePasswordRecovery(url)
         .then(() => { if (active) setReady(true); })
         .catch(cause => { if (active) setError(cause instanceof Error ? cause.message.replaceAll("_", " ").slice(0, 180) : "RECOVERY_LINK_INVALID"); });
