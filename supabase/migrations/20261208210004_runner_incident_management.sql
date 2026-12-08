@@ -19,7 +19,7 @@ create table public.mission_incidents (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   resolved_at timestamptz,
-  version bigint not null default 1 check (version > 0),
+  version bigint not null default 1 check (version > 0), -- noqa: RF04
   unique (mission_id,reporter_id,idempotency_key),
   check (cardinality(evidence_refs) <= 20),
   check ((status in ('resolved','dismissed')) = (resolved_at is not null)),
@@ -31,7 +31,7 @@ create index mission_incidents_mission_idx on public.mission_incidents(mission_i
 create table public.mission_incident_events (
   event_id uuid primary key default gen_random_uuid(),
   incident_id uuid not null references public.mission_incidents(id) on delete restrict,
-  sequence bigint not null check (sequence > 0),
+  sequence bigint not null check (sequence > 0), -- noqa: RF04
   actor_id uuid not null,
   actor_role text not null check (actor_role in ('requester','runner','dispatcher','trust_operator','system')),
   event_type text not null,
