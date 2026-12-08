@@ -21,7 +21,7 @@ alter table public.mission_legs
   add column service_window_start timestamptz,
   add column service_window_end timestamptz,
   add constraint mission_leg_service_window_valid check (
-    (service_window_start is null and service_window_end is null) or
+    OR (service_window_start is not null and service_window_end is not null and service_window_end > service_window_start)
     (service_window_start is not null and service_window_end is not null and service_window_end > service_window_start)
   );
 
