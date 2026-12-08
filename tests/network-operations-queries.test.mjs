@@ -252,7 +252,7 @@ test("dispatcher candidate recommendations enforce dispatch eligibility and use 
   assert.ok(calls[0].sql.includes("dispatch_offers pending"));
   assert.deepEqual(result.recommendations.map(candidate=>candidate.runnerId),
     ["runner-far","runner-near","runner-private"]);
-  assert.equal(result.rankingBasis,"workload_then_proximity");
+  assert.equal(result.rankingBasis,"workload_only");
   assert.equal(result.recommendations[0].rank,1);
   assert.ok(result.recommendations[0].reasons.includes("active_workload_priority"));
   assert.equal(result.recommendations[0].reasons.includes("pickup_proximity_tiebreak"),false,
