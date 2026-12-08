@@ -38,7 +38,7 @@ test("dispatcher-targeted offer locks the selected leg and selected eligible Run
   const result=await createDispatchOfferForLeg({repository:f.repository,
     policy:{offerTtlSeconds:60,maxCandidates:5},now:"2026-11-26T10:00:00.000Z",
     legId:"leg-1",runnerId:"runner-1",offerId:"offer-targeted",eventId:"event-targeted",
-    dispatcherId:"dispatcher-1",idempotencyKey:"dispatch-targeted-0001"});
+    dispatcherId:"dispatcher-1",dispatcherRole:"dispatcher",idempotencyKey:"dispatch-targeted-0001"});
   assert.equal(result.ok,true);
   assert.equal(result.offer.legId,"leg-1");
   assert.equal(result.offer.runnerId,"runner-1");
@@ -51,7 +51,7 @@ test("dispatcher-targeted offer refuses a Runner outside the eligible candidate 
   const result=await createDispatchOfferForLeg({repository:f.repository,
     policy:{offerTtlSeconds:60,maxCandidates:5},now:"2026-11-26T10:00:00.000Z",
     legId:"leg-1",runnerId:"runner-other",offerId:"offer-targeted",eventId:"event-targeted",
-    dispatcherId:"dispatcher-1",idempotencyKey:"dispatch-targeted-0002"});
+    dispatcherId:"dispatcher-1",dispatcherRole:"dispatcher",idempotencyKey:"dispatch-targeted-0002"});
   assert.deepEqual(result,{ok:false,reason:"NO_ELIGIBLE_RUNNER"});
   assert.equal(f.offers.length,0);
   assert.equal(f.events.length,0);
@@ -63,7 +63,7 @@ test("dispatcher-targeted offer refuses a leg that is no longer open",async()=>{
   const result=await createDispatchOfferForLeg({repository:f.repository,
     policy:{offerTtlSeconds:60,maxCandidates:5},now:"2026-11-26T10:00:00.000Z",
     legId:"leg-1",runnerId:"runner-1",offerId:"offer-targeted",eventId:"event-targeted",
-    dispatcherId:"dispatcher-1",idempotencyKey:"dispatch-targeted-0003"});
+    dispatcherId:"dispatcher-1",dispatcherRole:"dispatcher",idempotencyKey:"dispatch-targeted-0003"});
   assert.deepEqual(result,{ok:false,reason:"NO_OPEN_LEG"});
   assert.equal(f.offers.length,0);
 });
