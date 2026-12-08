@@ -128,6 +128,18 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.deepEqual(availabilityRows.rows.map(row=>row.status),["unavailable"],
       "Runner availability updates replace overlapping availability windows atomically");
 
+    const candidateQueries=createPostgresNetworkOperationsQueries(pool);
+    const candidatePreview=await candidateQueries.getDispatcherCandidateRecommendations({
+      principal:{actorId:dispatcher,role:"dispatcher"},legId:legOne,now:stamp,limit:10,
+    });
+    assert.ok(candidatePreview,"an open leg in its service window returns a recommendation set");
+    assert.equal(candidatePreview.recommendations.length,1,
+      "candidate recommendations exclude inactive, unqualified and unavailable profiles");
+    assert.equal(candidatePreview.recommendations[0].runnerId,runner);
+    assert.equal(candidatePreview.recommendations[0].straightLineDistanceKm,null,
+      "location sharing withdrawal prevents location from influencing candidate ranking");
+    assert.equal(candidatePreview.rankingBasis,"workload_only");
+
     const execution=createPostgresExecutionRepository(pool);
     const dispatch=createPostgresDispatchRepository(pool);
     const custody=createPostgresCustodyRepository(pool);
