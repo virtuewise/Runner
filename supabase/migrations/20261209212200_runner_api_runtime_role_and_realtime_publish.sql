@@ -97,3 +97,37 @@ REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) FROM 
 REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text)
   FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) TO runner_api;
+
+-- Private Realtime channels are visible only to authenticated mission
+-- participants and trusted operational roles. Anonymous clients receive no
+-- access to the messages table.
+REVOKE SELECT ON realtime.messages FROM PUBLIC, anon;
+GRANT SELECT ON realtime.messages TO authenticated;
+
+DROP POLICY IF EXISTS runner_mission_participants_receive_private_broadcasts
+  ON realtime.messages;
+CREATE POLICY runner_mission_participants_receive_private_broadcasts
+  ON realtime.messages
+  FOR SELECT
+  TO authenticated
+  USING (
+    private IS TRUE
+    AND topic LIKE 'runner:aggregate:%'
+    AND EXISTS (
+      SELECT 1
+      FROM public.missions AS mission
+      WHERE mission.id::text = split_part(realtime.messages.topic, ':', 3)
+        AND (
+          mission.requester_id = (SELECT auth.uid())
+          OR mission.assigned_runner_id = (SELECT auth.uid())
+          OR EXISTS (
+            SELECT 1
+            FROM public.mission_legs AS leg
+            WHERE leg.mission_id = mission.id
+              AND leg.assigned_runner_id = (SELECT auth.uid())
+          )
+          OR (SELECT auth.jwt() -> 'app_metadata' ->> 'runner_role')
+            IN ('dispatcher', 'trust_operator')
+        )
+    )
+  );
