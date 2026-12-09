@@ -110,8 +110,21 @@ const processHandle = await startSupabaseRunnerPostgresProcess({
       id: "runner-routing",
       capability: "routing",
       healthCheck: async signal => {
-        const response = await timeoutFetch(routingHealthUrl, signal);
-        return response.ok ? "ready" : "unavailable";
+        const response = await fetch(routingHealthUrl, {
+          method: "OPTIONS",
+          headers: {
+            authorization: routingApiKey,
+            "access-control-request-method": "POST",
+            "access-control-request-headers": "authorization,content-type",
+          },
+          redirect: "error",
+          signal,
+        });
+        const remainingHeader = response.headers.get("x-ratelimit-remaining");
+        const remaining = remainingHeader === null ? null : Number(remainingHeader);
+        return response.ok && (remaining === null || (Number.isFinite(remaining) && remaining > 0))
+          ? "ready"
+          : "unavailable";
       },
     },
     {
