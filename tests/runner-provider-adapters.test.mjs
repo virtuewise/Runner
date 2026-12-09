@@ -78,7 +78,7 @@ test("Realtime outbox publisher emits private aggregate-scoped events with durab
   assert.equal(call.values[1], "mission.created");
   assert.equal(call.values[2], "runner:aggregate:mission-456");
   assert.equal(call.values[0].messageId, "event-123");
-  assert.doesNotMatch(call.sql, /realtime\\.send/);
+  assert.doesNotMatch(call.sql, /realtime\.send/);
 });
 
 test("Realtime outbox publisher propagates verified persistence failures for retry", async () => {
