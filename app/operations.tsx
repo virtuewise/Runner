@@ -13,6 +13,9 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { formatRunnerDateTime } from "../src/i18n/format.ts";
+import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
+import type { RunnerLocale } from "../src/i18n/locale.ts";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import type { RunnerRole } from "../src/mobile/runner-role.ts";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
@@ -60,14 +63,6 @@ function placeLabel(value: Readonly<Record<string, unknown>>): string {
   return "Location details restricted";
 }
 
-function timeLabel(value: string | null | undefined): string {
-  if (!value) return "Not scheduled";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Time pending"
-    : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
 function errorLabel(error: unknown): string {
   if (error && typeof error === "object" && "code" in error &&
       typeof error.code === "string") return error.code.replaceAll("_", " ");
@@ -76,6 +71,7 @@ function errorLabel(error: unknown): string {
 
 export default function OperationsScreen() {
   const router = useRouter();
+  const { locale } = useRunnerLanguage();
   const [accountRole, setAccountRole] = useState<RunnerRole | null>(() => {
     const state = runnerSupabaseAuth.getState();
     return state.status === "signed_in" ? state.user.runnerRole ?? null : null;
@@ -257,7 +253,7 @@ export default function OperationsScreen() {
       offerIdempotencyRef.current.set(actionKey, idempotencyKey);
       const offer = await client.createDispatcherOffer(legId, runnerId, idempotencyKey);
       offerIdempotencyRef.current.delete(actionKey);
-      setDispatchOfferNotice(`OFFER ${offer.status.toUpperCase()} · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${timeLabel(offer.expiresAt).toUpperCase()}`);
+      setDispatchOfferNotice(`OFFER ${offer.status.toUpperCase()} · RUNNER ${runnerId.slice(0, 8).toUpperCase()} · EXPIRES ${formatRunnerDateTime(offer.expiresAt, locale).toUpperCase()}`);
       setCandidateSet(previous => previous ? {
         ...previous,
         recommendations: previous.recommendations.filter(candidate => candidate.runnerId !== runnerId),
@@ -508,7 +504,7 @@ export default function OperationsScreen() {
             {availability.length ? availability.map(window => (
               <View key={window.id} style={s.availabilityRow}>
                 <Text style={[s.status, window.status === "available" ? s.consent : s.statusAlert]}>{window.status.toUpperCase()}</Text>
-                <Text style={s.smallMeta}>{timeLabel(window.availableFrom)} — {timeLabel(window.availableUntil)}</Text>
+                <Text style={s.smallMeta}>{formatRunnerDateTime(window.availableFrom, locale)} — {formatRunnerDateTime(window.availableUntil, locale)}</Text>
               </View>
             )) : <Text style={s.smallMeta}>NO UPCOMING AVAILABILITY WINDOWS</Text>}
             <View style={s.consentRow}>
@@ -543,7 +539,7 @@ export default function OperationsScreen() {
                 </View>
               </View>
               <View style={s.metaRow}>
-                <Text style={s.meta}>OFFER EXPIRES {timeLabel(offer.expiresAt)}</Text>
+                <Text style={s.meta}>OFFER EXPIRES {formatRunnerDateTime(offer.expiresAt, locale)}</Text>
                 <Text style={s.meta}>MISSION {offer.missionId.slice(0, 8).toUpperCase()}</Text>
               </View>
               <View style={s.actions}>
@@ -596,9 +592,9 @@ export default function OperationsScreen() {
                     <Text style={s.meta}>LEG {item.legStatus.replaceAll("_", " ").toUpperCase()}</Text>
                     <Text style={s.meta}>{item.assignedRunnerId ? "RUNNER ASSIGNED" : "UNASSIGNED"}</Text>
                   </View>
-                  <Text style={s.smallMeta}>SERVICE WINDOW · {timeLabel(item.serviceWindowStart)} — {timeLabel(item.serviceWindowEnd)}</Text>
-                  <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${timeLabel(item.offerExpiresAt)}` : "NO ACTIVE OFFER"}</Text>
-                  {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${timeLabel(item.runnerLocationExpiresAt)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
+                  <Text style={s.smallMeta}>SERVICE WINDOW · {formatRunnerDateTime(item.serviceWindowStart, locale)} — {formatRunnerDateTime(item.serviceWindowEnd, locale)}</Text>
+                  <Text style={s.smallMeta}>{item.activeOfferStatus ? `OFFER ${item.activeOfferStatus.toUpperCase()} · ${formatRunnerDateTime(item.offerExpiresAt, locale)}` : "NO ACTIVE OFFER"}</Text>
+                  {locationLabel ? <Text style={s.consent}>● {locationLabel}</Text> : <Text style={s.smallMeta}>{!item.assignedRunnerId ? "LOCATION PENDING RUNNER ASSIGNMENT" : item.runnerLocationStatus === "stale" ? `LOCATION STALE · LAST FIX EXPIRED ${formatRunnerDateTime(item.runnerLocationExpiresAt, locale)}` : item.runnerLocationStatus === "not_shared" ? "LOCATION SHARING DISABLED BY RUNNER" : "NO LOCATION FIX AVAILABLE"}</Text>}
                   {locationMapUrl ? <Text accessibilityRole="link" accessibilityLabel="Open fresh consented runner location in OpenStreetMap" onPress={() => { void Linking.openURL(locationMapUrl).catch(() => setError("MAP_LINK_UNAVAILABLE")); }} style={s.mapLink}>OPEN IN OPENSTREETMAP ↗</Text> : null}
                 </Pressable>
                 {item.legStatus === "open" && !item.assignedRunnerId ? (
@@ -629,7 +625,7 @@ export default function OperationsScreen() {
                             </View>
                           </View>
                         )) : <Text style={s.body}>No eligible candidates are available for this leg at the current service-window snapshot.</Text>}
-                        <Text style={s.smallMeta}>{candidateSet.distanceDisclaimer.toUpperCase()} · AS OF {timeLabel(candidateSet.asOf).toUpperCase()}</Text>
+                        <Text style={s.smallMeta}>{candidateSet.distanceDisclaimer.toUpperCase()} · AS OF {formatRunnerDateTime(candidateSet.asOf, locale).toUpperCase()}</Text>
                         {dispatchOfferNotice ? <Text style={s.consent}>{dispatchOfferNotice}</Text> : null}
                         <Text style={s.candidateGuardrail}>OFFERS REQUIRE EXPLICIT DISPATCHER CONFIRMATION. RUNNER ACCEPTANCE IS REQUIRED BEFORE ASSIGNMENT.</Text>
                       </View>
@@ -643,6 +639,7 @@ export default function OperationsScreen() {
         ) : (
           incidents.length ? incidents.map(incident => (
             <IncidentCard
+              locale={locale}
               key={incident.incidentId}
               incident={incident}
               busy={pendingIncidentId === incident.incidentId}
@@ -668,6 +665,7 @@ export default function OperationsScreen() {
 }
 
 function IncidentCard(props: {
+  locale: RunnerLocale;
   incident: IncidentQueueItem;
   busy: boolean;
   onLoadTimeline: (incidentId: string) => Promise<readonly IncidentTimelineEntry[]>;
@@ -714,7 +712,7 @@ function IncidentCard(props: {
         <Text style={s.meta}>{incident.status.toUpperCase()} · V{incident.version}</Text>
         <Text style={s.meta}>MISSION {incident.missionId.slice(0, 8).toUpperCase()}</Text>
       </View>
-      <Text style={s.smallMeta}>UPDATED {timeLabel(incident.updatedAt)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
+      <Text style={s.smallMeta}>UPDATED {formatRunnerDateTime(incident.updatedAt, props.locale)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
       <View style={s.actions}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
           <Text style={s.secondaryText}>{timelineBusy ? "LOADING HISTORY…" : timeline === null ? "VIEW AUDIT HISTORY" : "HIDE AUDIT HISTORY"}</Text>
@@ -727,7 +725,7 @@ function IncidentCard(props: {
           {timeline.length ? timeline.map(event => (
             <View key={`${event.sequence}`} style={s.timelineEvent}>
               <Text style={s.meta}>#{event.sequence} · {event.eventType.replaceAll(".", " ").toUpperCase()}</Text>
-              <Text style={s.smallMeta}>{event.actorRole.replaceAll("_", " ").toUpperCase()} · {event.actorId.slice(0, 8).toUpperCase()} · {timeLabel(event.occurredAt)}</Text>
+              <Text style={s.smallMeta}>{event.actorRole.replaceAll("_", " ").toUpperCase()} · {event.actorId.slice(0, 8).toUpperCase()} · {formatRunnerDateTime(event.occurredAt, props.locale)}</Text>
               {Object.keys(event.payload).length ? <Text style={s.body}>{JSON.stringify(event.payload)}</Text> : null}
             </View>
           )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
