@@ -72,9 +72,11 @@ production-verified capability. This register is intentionally conservative.
   device-receipt evidence are not present.
 - **Payments:** payment collection and payouts are intentionally out of scope.
   Do not add payment providers or payment charges without explicit approval.
-- **Multilingual UX:** `preferred_locale` exists in profiles. A translation
-  catalog, language selector and end-to-end language coverage are not yet
-  implemented.
+- **Multilingual UX:** 12 locale identifiers and labels, locale negotiation,
+  persisted language selection and initial home/auth translations are
+  integrated. Mission creation and the operational workspace still contain
+  hardcoded English; complete translation coverage and locale-aware formatting
+  remain outstanding.
 - **Release distribution:** Android preview signing and signature verification
   are integrated. A signed production identity and physical installation
   evidence remain outstanding.
@@ -140,8 +142,10 @@ Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 - [ ] Complete trust and safety administration with audited privileged actions.
 - [ ] Implement monitoring, structured logs, actionable alerts, backup policy
   and a tested restore procedure.
-- [ ] Implement multilingual resources, language selection, device-locale
-  detection and locale-aware currency, date and number formatting.
+- [ ] Extend the existing translation catalog across mission creation,
+  runner operations, dispatch and trust workflows.
+- [ ] Add locale-aware currency, date and number formatting, and verify
+  language coverage on real devices.
 - [ ] Enable leaked-password protection in Supabase Auth and re-run security
   advisors.
 
