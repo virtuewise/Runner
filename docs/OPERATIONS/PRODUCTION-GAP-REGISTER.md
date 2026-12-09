@@ -106,9 +106,10 @@ Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 - The security advisor reports an informational no-policy finding for the
   intentionally private operational tables and warns that leaked-password
   protection is disabled. The latter remains a security hardening task.
-- The Supabase GitHub App reported a failed check on the main push after
-  PR #121. Its diagnostic detail was not available through the repository
-  workflow logs; this is not counted as a successful deployment check.
+- The Supabase GitHub App reported migration drift on the main push after
+  PR #121. Logs identify two applied remote versions whose files had been
+  renamed in Git: `20261208211700` and `20261208211735`. This PR restores
+  those exact filenames so the remote history and repository can reconcile.
 
 ## P0 — production transaction blockers
 
@@ -182,8 +183,9 @@ Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
   operational tables, deny-by-default RLS and zero operational records.
 - 2026-12-09: seven operational foreign-key indexes were applied to the
   live database and verified. The migration is mirrored in this PR.
-- 2026-12-09: Supabase GitHub App check on the main push failed. It remains
-  an open integration diagnostic and is not treated as a pass.
+- 2026-12-09: Supabase workflow logs identified migration filename drift for
+  versions `20261208211700` and `20261208211735`. PR #122 restores both
+  applied filenames and mirrors the live foreign-key index migration.
 
 ## Change discipline
 
