@@ -15,7 +15,7 @@ For the no-payment, zero-cost pilot path, follow [Cloudflare Free API runtime](.
 - Supabase PostgreSQL with a dedicated `runner_api` login.
 - Supabase Auth JWT/JWKS verification; the mobile app never receives a database password or service-role key.
 - Private Supabase Realtime Broadcast through `runner_internal.publish_realtime`, which verifies the broadcast row was persisted before the outbox is acknowledged.
-- Explicit OSRM-compatible routing and manifest-screening providers.
+- OpenRouteService routing and a real manifest-screening provider.
 - HTTPS termination at the hosting platform or trusted database proxy.
 
 Build the container locally:
