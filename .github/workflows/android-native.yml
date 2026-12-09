@@ -39,7 +39,10 @@ jobs:
         run: |
           java -version
           test -d "$ANDROID_HOME"
+          NDK_VERSION="27.3.13750724"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
           echo "Android SDK root: $ANDROID_HOME"
+          echo "Verified NDK: $NDK_VERSION"
           find "$ANDROID_HOME" -maxdepth 2 -type d | sort | head -40
       - name: Install locked JavaScript dependencies
         run: npm ci --no-audit --no-fund
