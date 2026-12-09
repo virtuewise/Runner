@@ -87,6 +87,12 @@ test("Supabase API-role migration creates an isolated login and verified private
     );
     assert.equal(password.rows[0].password_unset, true);
 
+    const roleConfig = await client.query("SELECT rolconfig FROM pg_roles WHERE rolname = 'runner_api'");
+    assert.ok(roleConfig.rows[0].rolconfig.includes("search_path=pg_catalog, public"));
+    assert.ok(roleConfig.rows[0].rolconfig.includes("statement_timeout=15s"));
+    assert.ok(roleConfig.rows[0].rolconfig.includes("lock_timeout=5s"));
+    assert.ok(roleConfig.rows[0].rolconfig.includes("idle_in_transaction_session_timeout=30s"));
+
     const privileges = await client.query(`
       SELECT
         has_schema_privilege('runner_api', 'runner_internal', 'USAGE') AS can_use_private_schema,
