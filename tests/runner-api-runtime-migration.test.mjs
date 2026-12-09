@@ -59,6 +59,7 @@ test("Supabase API-role migration creates an isolated login and verified private
       AS $jwt$
         SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
       $jwt$;
+      GRANT USAGE ON SCHEMA auth TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
       GRANT EXECUTE ON FUNCTION auth.jwt() TO authenticated;
       CREATE TABLE IF NOT EXISTS public.missions (
