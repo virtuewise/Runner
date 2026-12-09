@@ -3,6 +3,7 @@ import {
   createRunnerPostgresPool,
 } from "./postgres-pool.ts";
 import { createRunnerPostgresComposition } from "./postgres-composition.ts";
+import type { PricingPolicy } from "../domain/mission/index.ts";
 import { createSupabaseAuthentication } from "./supabase-authentication.ts";
 import { createRunnerRequestHandler } from "./runner-node-runtime.ts";
 import { createProviderRegistry, type ProviderHealthReport } from "./provider-runtime.ts";
@@ -95,7 +96,7 @@ function httpsEndpoint(value: string | undefined, name: string): URL {
   return url;
 }
 
-function parsePricingPolicies(raw: string): Map<string, Readonly<Record<string, unknown>>> {
+function parsePricingPolicies(raw: string): Map<string, PricingPolicy> {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -106,7 +107,7 @@ function parsePricingPolicies(raw: string): Map<string, Readonly<Record<string, 
     throw new Error("Pricing policies must be an object keyed by currency");
   }
 
-  const policies = new Map<string, Readonly<Record<string, unknown>>>();
+  const policies = new Map<string, PricingPolicy>();
   for (const [currency, candidate] of Object.entries(value)) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
       throw new Error(`Invalid pricing policy for ${currency}`);
@@ -127,7 +128,16 @@ function parsePricingPolicies(raw: string): Map<string, Readonly<Record<string, 
         Number(policy.platformFeeBasisPoints) + Number(policy.runnerShareBasisPoints) > 10_000) {
       throw new Error(`Invalid pricing policy for ${currency}`);
     }
-    policies.set(currency, Object.freeze({ ...policy }));
+    policies.set(currency, Object.freeze({
+      currency,
+      version: policy.version,
+      baseMinor: Number(policy.baseMinor),
+      perKilometreMinor: Number(policy.perKilometreMinor),
+      handlingMinor: Number(policy.handlingMinor),
+      platformFeeBasisPoints: Number(policy.platformFeeBasisPoints),
+      runnerShareBasisPoints: Number(policy.runnerShareBasisPoints),
+      quoteValidityMinutes: Number(policy.quoteValidityMinutes),
+    }));
   }
   if (policies.size === 0) throw new Error("At least one pricing policy is required");
   return policies;
@@ -329,7 +339,16 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
 
 async function readBoundedRequest(request: Request): Promise<Request | Response> {
   const method = request.method.toUpperCase();
-  if (method === "GET" || method === "HEAD") return request;
+  if (method === "GET" || method === "HEAD") {
+    const declared = request.headers.get("content-length");
+    if (request.body !== null || (declared !== null && declared !== "0")) {
+      return new Response(JSON.stringify({ error: "REQUEST_BODY_NOT_ALLOWED" }), {
+        status: 400,
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+    return request;
+  }
 
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
@@ -371,24 +390,16 @@ async function readBoundedRequest(request: Request): Promise<Request | Response>
   }
 
   const headers = new Headers(request.headers);
-  for (const name of [
-    "host",
-    "forwarded",
-    "x-real-ip",
-    "x-forwarded-for",
-    "x-forwarded-host",
-    "x-forwarded-proto",
-    "x-forwarded-port",
-    "content-length",
-    "connection",
-    "keep-alive",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "te",
-    "trailer",
-    "transfer-encoding",
-    "upgrade",
-  ]) headers.delete(name);
+  const hopByHop = new Set([
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+    "te", "trailer", "transfer-encoding", "upgrade",
+  ]);
+  for (const name of Array.from(headers.keys())) {
+    if (name === "host" || name === "forwarded" || name === "x-real-ip" ||
+        name.startsWith("x-forwarded-") || name === "content-length" || hopByHop.has(name)) {
+      headers.delete(name);
+    }
+  }
 
   let body: Uint8Array | undefined;
   if (totalBytes > 0) {
@@ -425,16 +436,21 @@ export async function handleRunnerCloudflareFetch(
     });
   }
 
-  const bounded = await readBoundedRequest(request);
+  let bounded: Request | Response;
+  try {
+    bounded = await readBoundedRequest(request);
+  } catch (error) {
+    try { onError(error); } catch { /* Logging must not affect the response. */ }
+    return new Response(JSON.stringify({ error: "INVALID_REQUEST_BODY" }), {
+      status: 400,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
   if (bounded instanceof Response) return bounded;
 
+  let runtime: RunnerCloudflareRuntime;
   try {
-    const runtime = await getRuntime();
-    const response = await runtime.handler(bounded);
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      context.waitUntil(runtime.flushOutbox().catch(onError));
-    }
-    return response;
+    runtime = await getRuntime();
   } catch (error) {
     try { onError(error); } catch { /* Logging must not affect the fail-closed response. */ }
     if (url.pathname === "/ready") {
@@ -445,6 +461,22 @@ export async function handleRunnerCloudflareFetch(
     }
     return new Response(JSON.stringify({ error: "SERVICE_NOT_READY" }), {
       status: 503,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
+  }
+
+  try {
+    const response = await runtime.handler(bounded);
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      context.waitUntil(runtime.flushOutbox().catch(error => {
+        try { onError(error); } catch { /* Logging must not affect delivery. */ }
+      }));
+    }
+    return response;
+  } catch (error) {
+    try { onError(error); } catch { /* Logging must not affect the response. */ }
+    return new Response(JSON.stringify({ error: "INTERNAL_ERROR" }), {
+      status: 500,
       headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
     });
   }
