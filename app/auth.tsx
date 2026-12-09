@@ -85,37 +85,37 @@ export default function AuthenticationScreen() {
       <KeyboardAvoidingView style={s.keyboard} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={s.page}>
           <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.back}>
-            <Text style={s.backText}>← RUNNER HOME</Text>
+            <Text style={s.backText}>{t("auth.backHome")}</Text>
           </Pressable>
           <View style={s.brandRow}>
             <View style={s.mark}><View style={s.markCore} /></View>
             <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
           </View>
-          <Text style={s.eyebrow}>SECURE IDENTITY · SUPABASE AUTH</Text>
+          <Text style={s.eyebrow}>{t("auth.secureEyebrow")}</Text>
           <Text style={s.title}>{t(mode === "sign_in" ? "auth.signIn" : "auth.signUp")}</Text>
           <Text style={s.subtitle}>
             {mode === "sign_in"
-              ? "Sign in to access your Runner account and authorized operations."
-              : "Create your account. Your identity is verified by Runner's authentication provider."}
+              ? t("auth.signInSubtitle")
+              : t("auth.signUpSubtitle")}
           </Text>
 
           <View style={s.form}>
             {mode === "sign_up" && (
               <View style={s.field}>
                 <Text style={s.label}>{t("auth.fullName")}</Text>
-                <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor={C.muted}
+                <TextInput value={name} onChangeText={setName} placeholder={t("auth.namePlaceholder")} placeholderTextColor={C.muted}
                   autoCapitalize="words" autoComplete="name" maxLength={80} style={s.input} editable={!busy} />
               </View>
             )}
             <View style={s.field}>
               <Text style={s.label}>{t("auth.email")}</Text>
-              <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={C.muted}
+              <TextInput value={email} onChangeText={setEmail} placeholder={t("auth.emailPlaceholder")} placeholderTextColor={C.muted}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" maxLength={254} style={s.input} editable={!busy} />
             </View>
             <View style={s.field}>
               <Text style={s.label}>{t("auth.password")}</Text>
-              <TextInput value={password} onChangeText={setPassword} placeholder="At least 8 characters"
+              <TextInput value={password} onChangeText={setPassword} placeholder={t("auth.passwordPlaceholder")}
                 placeholderTextColor={C.muted} secureTextEntry autoCapitalize="none" autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
                 textContentType={mode === "sign_in" ? "password" : "newPassword"} maxLength={128}
                 style={s.input} editable={!busy} />
@@ -141,7 +141,7 @@ export default function AuthenticationScreen() {
                   .catch(cause => setError(friendlyError(cause)))
                   .finally(() => setRecoveryBusy(false));
               }} style={s.switch}>
-                <Text style={s.switchText}>{recoveryBusy ? "SENDING RECOVERY EMAIL…" : "Forgot your password?"}</Text>
+                <Text style={s.switchText}>{recoveryBusy ? t("auth.recoverySending") : t("auth.forgotPassword")}</Text>
               </Pressable>
             )}
 
@@ -151,16 +151,16 @@ export default function AuthenticationScreen() {
               setNotice(null);
             }} style={s.switch}>
               <Text style={s.switchText}>
-                {mode === "sign_in" ? "New to Runner? " : "Already have an account? "}
-                <Text style={s.switchAccent}>{mode === "sign_in" ? "Create an account" : "Sign in"}</Text>
+                {mode === "sign_in" ? t("auth.newToRunner") : t("auth.alreadyHaveAccount")}
+                <Text style={s.switchAccent}>{mode === "sign_in" ? t("auth.createAccountLink") : t("auth.signIn")}</Text>
               </Text>
             </Pressable>
           </View>
 
           <View style={s.security}>
-            <Text style={s.securityTitle}>YOUR IDENTITY STAYS PROTECTED</Text>
+            <Text style={s.securityTitle}>{t("auth.protected")}</Text>
             <Text style={s.securityBody}>
-              Refresh credentials are stored in device-protected secure storage. Access tokens stay in memory and are refreshed when needed. Runner never embeds a service-role key in the mobile app.
+              {t("auth.securityBody")}
             </Text>
           </View>
         </View>
