@@ -172,8 +172,6 @@ export default function NewMissionScreen() {
     setAccountRole(state.status === "signed_in" ? state.user.runnerRole ?? null : null);
   }), []);
 
-  const pickupAddress = useMemo(() => inputAddress(pickup), [pickup]);
-  const destinationAddress = useMemo(() => inputAddress(destination), [destination]);
   const mapPoints = [pickup.pin, destination.pin, deviceLocation].filter((point): point is Pin => point !== null);
   const mapCenter = mapPoints.length
     ? {
