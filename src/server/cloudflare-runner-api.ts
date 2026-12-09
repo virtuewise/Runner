@@ -248,8 +248,9 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
               redirect: "error",
               signal,
             });
-            const remaining = Number(response.headers.get("x-ratelimit-remaining"));
-            return response.ok && (!Number.isFinite(remaining) || remaining > 0)
+            const remainingHeader = response.headers.get("x-ratelimit-remaining");
+            const remaining = remainingHeader === null ? null : Number(remainingHeader);
+            return response.ok && (remaining === null || (Number.isFinite(remaining) && remaining > 0))
               ? "ready"
               : "unavailable";
           },
