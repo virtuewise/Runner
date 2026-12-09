@@ -38,6 +38,22 @@ test("Cloudflare readiness fails closed when runtime configuration is missing", 
   assert.deepEqual(await response.json(), { status: "not_ready" });
 });
 
+test("Cloudflare free runtime disables long-lived SSE and preserves bounded event polling", async () => {
+  let initialized = false;
+  const response = await handleRunnerCloudflareFetch(
+    new Request("https://runner-api.example/v1/missions/mission-1/events/stream"),
+    async () => {
+      initialized = true;
+      throw new Error("SSE must not initialize the runtime");
+    },
+    context(),
+  );
+  assert.equal(response.status, 501);
+  assert.equal(response.headers.get("retry-after"), "30");
+  assert.deepEqual(await response.json(), { error: "EVENT_STREAMING_DISABLED_ON_FREE_RUNTIME" });
+  assert.equal(initialized, false);
+});
+
 test("Cloudflare adapter rejects oversized request bodies before invoking the API", async () => {
   let initialized = false;
   const body = new Uint8Array(1_048_577);
