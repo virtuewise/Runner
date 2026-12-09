@@ -57,8 +57,15 @@ const pricingServiceActorId = required("RUNNER_PRICING_SERVICE_ACTOR_ID");
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pricingServiceActorId))
   throw new Error("RUNNER_PRICING_SERVICE_ACTOR_ID must be a UUID");
 
+const databaseUrl = required("DATABASE_URL");
+if (process.env.NODE_ENV === "production") {
+  const databaseUsername = decodeURIComponent(new URL(databaseUrl).username).split(".")[0];
+  if (databaseUsername !== "runner_api") {
+    throw new Error("Production DATABASE_URL must use the dedicated runner_api database login");
+  }
+}
 const pool = createRunnerPostgresPool({
-  connectionString: required("DATABASE_URL"),
+  connectionString: databaseUrl,
   maxConnections: 5,
   applicationName: "runner-api",
   onError: error => console.error("Runner database pool error:", error.name),
