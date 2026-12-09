@@ -28,7 +28,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 -- execute-only access; it cannot read or write the Realtime messages table itself.
 CREATE SCHEMA IF NOT EXISTS runner_internal AUTHORIZATION postgres;
 REVOKE ALL ON SCHEMA runner_internal FROM PUBLIC;
-REVOKE ALL ON SCHEMA runner_internal FROM anon, authenticated, service_role;
+REVOKE ALL ON SCHEMA runner_internal FROM anon, authenticated;
 GRANT USAGE ON SCHEMA runner_internal TO runner_api;
 
 CREATE OR REPLACE FUNCTION runner_internal.publish_realtime(
@@ -86,5 +86,5 @@ $function$;
 
 REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text)
-  FROM anon, authenticated, service_role;
+  FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) TO runner_api;
