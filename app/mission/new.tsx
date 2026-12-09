@@ -22,6 +22,8 @@ import {
 } from "../../src/api/operations-runtime.ts";
 import { runnerSupabaseAuth } from "../../src/mobile/supabase-auth.ts";
 import type { RunnerRole } from "../../src/mobile/runner-role.ts";
+import { formatRunnerDateTime, formatRunnerMoney } from "../../src/i18n/format.ts";
+import { useRunnerLanguage } from "../../src/i18n/runner-language.tsx";
 
 type Pin = { latitude: number; longitude: number };
 type AddressDraft = {
@@ -63,15 +65,6 @@ function minorUnits(value: string, currency: string): number | null {
   const factor = 10 ** digits;
   const minor = Math.round(amount * factor);
   return Number.isSafeInteger(minor) ? minor : null;
-}
-
-function moneyLabel(amountMinor: number, currency: string): string {
-  const factor = 10 ** currencyDigits(currency);
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amountMinor / factor);
-  } catch {
-    return currency + " " + String(amountMinor);
-  }
 }
 
 function inputAddress(draft: AddressDraft): GeoAddress | null {
@@ -137,6 +130,7 @@ function Field({
 
 export default function NewMissionScreen() {
   const router = useRouter();
+  const { locale } = useRunnerLanguage();
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [accountRole, setAccountRole] = useState<RunnerRole | null>(() => {
     const state = runnerSupabaseAuth.getState();
@@ -408,8 +402,8 @@ export default function NewMissionScreen() {
             {mission.quote ? (
               <View style={s.quotePanel}>
                 <Text style={s.label}>SERVER-GENERATED REQUESTER TOTAL</Text>
-                <Text style={s.quoteValue}>{moneyLabel(mission.quote.requesterTotal.amountMinor, mission.quote.requesterTotal.currency)}</Text>
-                <Text style={s.helper}>Quote expires {new Date(mission.quote.expiresAt).toLocaleString()} · {mission.quote.pricingVersion}</Text>
+                <Text style={s.quoteValue}>{formatRunnerMoney(mission.quote.requesterTotal.amountMinor, mission.quote.requesterTotal.currency, locale)}</Text>
+                <Text style={s.helper}>Quote expires {formatRunnerDateTime(mission.quote.expiresAt, locale)} · {mission.quote.pricingVersion}</Text>
               </View>
             ) : null}
             {mission.status === "draft" ? (
