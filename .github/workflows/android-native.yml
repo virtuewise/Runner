@@ -52,6 +52,30 @@ jobs:
         run: npm run doctor
       - name: Generate a clean Android native project
         run: npx expo prebuild --platform android --no-install --clean
+      - name: Pin generated Gradle project to the preinstalled Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VERSION="27.3.13750724"
+          BUILD_GRADLE="android/build.gradle"
+          test -s "$BUILD_GRADLE"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/build.gradle")
+          source = path.read_text()
+          updated, count = re.subn(
+              r'(ndkVersion\\s*=\\s*)["\\'][^"\\']+["\\']',
+              r'\\g<1>"27.3.13750724"',
+              source,
+          )
+          if count != 1:
+              raise SystemExit(f"Expected one generated ndkVersion assignment, found {count}")
+          path.write_text(updated)
+          PY
+          grep -n "ndkVersion" "$BUILD_GRADLE"
+          grep -q "$NDK_VERSION" "$BUILD_GRADLE"
       # Release variant embeds the JavaScript bundle and runs without Metro.
       - name: Compile standalone Android preview
         working-directory: android
