@@ -190,6 +190,10 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
   });
 
   try {
+    const databaseIdentity = await pool.query("select current_user as database_role");
+    if (databaseIdentity.rows[0]?.database_role !== "runner_api") {
+      throw new Error("RUNNER_API_DATABASE_ROLE_REQUIRED");
+    }
     const authentication = createSupabaseAuthentication({
       supabaseUrl,
       audience: "authenticated",
