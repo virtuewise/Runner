@@ -38,7 +38,8 @@
       "bundleIdentifier": "com.virtuewise.runner"
     },
     "android": {
-      "package": "com.virtuewise.runner"
+      "package": "com.virtuewise.runner",
+      "versionCode": 1000
     },
     "web": {
       "bundler": "metro",

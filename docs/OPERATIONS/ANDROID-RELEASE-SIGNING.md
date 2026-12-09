@@ -1,0 +1,55 @@
+# Persistent Android release signing
+
+The normal Android native workflow creates a disposable preview key so CI can
+prove that an APK is installable. That key is intentionally not reusable and
+must never be treated as the app's long-term identity.
+
+The `Android signed release` workflow builds and publishes APK and AAB files
+only for tags matching `android-v*`. It requires a persistent Android
+keystore stored as GitHub Actions secrets.
+
+## One-time signing identity setup
+
+Generate and back up a release keystore on a trusted machine. Keep at least
+two encrypted offline backups. Do not commit the keystore, passwords, or
+recovery material to Git. Loss of this key can prevent updates to apps signed
+with it unless Play App Signing has been configured and can recover the
+upload-key relationship.
+
+Create these repository Actions secrets:
+
+- `ANDROID_KEYSTORE_BASE64`: base64-encoded keystore bytes (single-line).
+- `ANDROID_KEYSTORE_PASSWORD`: keystore password.
+- `ANDROID_KEY_ALIAS`: key alias.
+- `ANDROID_KEY_PASSWORD`: private-key password.
+
+Example encoding on macOS/Linux:
+
+```sh
+base64 -w 0 runner-release.jks
+```
+
+On macOS, where `-w` is unavailable:
+
+```sh
+base64 < runner-release.jks | tr -d '\n'
+```
+
+Never paste keystore passwords or base64 key material into chat, issues,
+workflow logs or source files.
+
+## Release
+
+1. Confirm the four signing secrets exist.
+2. Keep `app.json`, `package.json` and `CHANGELOG.md` on the same
+   release version.
+3. Set `expo.android.versionCode` using this formula:
+   `major × 1,000,000 + minor × 1,000 + patch`. Keep minor and patch at or
+   below 999. For `0.1.0`, the code is `1000`.
+4. Merge the release commit to `main`.
+5. Create and push an annotated stable tag, for example `android-v0.1.0`.
+6. Inspect the APK and AAB signer fingerprints and SHA-256 checksums.
+
+The workflow fails closed when any required secret is missing, the tag is not
+on `main`, or the tag version does not match the app/package/changelog.
+It does not create or rotate signing credentials automatically.

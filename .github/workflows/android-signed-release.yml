@@ -1,0 +1,189 @@
+---
+name: Android signed release
+
+on:
+  push:
+    tags:
+      - "android-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-signed-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  signed-release:
+    name: Build, sign and publish Android APK and AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up supported Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Validate tag and app versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#android-v}"
+          app_version="$(node -p "require('./app.json').expo.version")"
+          package_version="$(node -p "require('./package.json').version")"
+          test "$version" = "$app_version"
+          test "$version" = "$package_version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version_code="$(node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            const code = major * 1000000 + minor * 1000 + patch;
+            if (![major, minor, patch].every(Number.isSafeInteger) ||
+                minor > 999 || patch > 999 || code < 1 || code > 2147483647) process.exit(1);
+            process.stdout.write(String(code));
+          ' "$version")"
+          configured_version_code="$(node -p "require('./app.json').expo.android.versionCode")"
+          test "$version_code" = "$configured_version_code"
+          grep -Fq "## $version" CHANGELOG.md
+          git fetch origin main --no-tags
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Require persistent signing credentials
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then echo "::error::$name GitHub Actions secret is required"; exit 1; fi
+          done
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate application
+        run: |
+          npm run typecheck
+          npm test
+          npm run doctor
+
+      - name: Generate clean native Android project
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Configure persistent Android signing before compilation
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/runner-signing"
+          mkdir -p "$work"
+          keystore="$work/runner-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          keytool -list -keystore "$keystore" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const path = "android/app/build.gradle";
+          let source = readFileSync(path, "utf8");
+          const signingConfig = /signingConfigs\s*\{/;
+          if (!signingConfig.test(source)) {
+            throw new Error("Generated Android signingConfigs block not found");
+          }
+          source = source.replace(signingConfig, (match) => `${match}
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }`);
+          const buildTypes = source.search(/buildTypes\s*\{/);
+          const releaseOffset = source.slice(buildTypes).search(/\brelease\s*\{/);
+          if (buildTypes < 0 || releaseOffset < 0) {
+            throw new Error("Generated Android release build type not found");
+          }
+          const releaseStart = buildTypes + releaseOffset;
+          const before = source.slice(0, releaseStart);
+          const after = source.slice(releaseStart);
+          if (!/signingConfig\s+signingConfigs\.debug/.test(after)) {
+            throw new Error("Expected generated debug signing on release build was not found");
+          }
+          source = before + after.replace(
+            /signingConfig\s+signingConfigs\.debug/,
+            "signingConfig signingConfigs.release"
+          );
+          writeFileSync(path, source);
+          NODE
+
+      - name: Compile APK and AAB with persistent release identity
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            --no-daemon --stacktrace
+
+      - name: Verify signatures and prepare release assets
+        id: signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          apk_in="android/app/build/outputs/apk/release/app-release.apk"
+          aab_in="android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$apk_in"
+          test -s "$aab_in"
+          mkdir -p release-assets
+          apk="release-assets/runner-${GITHUB_REF_NAME}.apk"
+          aab="release-assets/runner-${GITHUB_REF_NAME}.aab"
+          cp "$apk_in" "$apk"
+          cp "$aab_in" "$aab"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+          jarsigner -verify "$aab"
+          signer_count="$(unzip -Z1 "$aab" | grep -Ec '^META-INF/[^/]+\.(RSA|DSA|EC)$' || true)"
+          test "$signer_count" -eq 1
+          apk_cert="$("$build_tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          aab_cert="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$apk_cert"
+          test "$apk_cert" = "$aab_cert"
+          sha256sum "$apk" "$aab" > release-assets/SHA256SUMS.txt
+          printf 'APK=%s\nAAB=%s\n' "$apk" "$aab" >> "$GITHUB_OUTPUT"
+
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/runner-signing"
+
+      - name: Publish signed Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.signing.outputs.APK }}
+          AAB_PATH: ${{ steps.signing.outputs.AAB }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "$APK_PATH#Runner Android APK" \
+            "$AAB_PATH#Runner Android App Bundle" \
+            release-assets/SHA256SUMS.txt#SHA-256-checksums \
+            --title "Runner ${GITHUB_REF_NAME#android-v}" \
+            --generate-notes
