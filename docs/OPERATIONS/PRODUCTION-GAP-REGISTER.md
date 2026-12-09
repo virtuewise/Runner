@@ -53,7 +53,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 
 - [ ] Configure Cloudflare Workers Free and Hyperdrive, then deploy the guarded Worker runtime. Keep free-tier request/CPU/database limits explicit and fail closed at quota.
 - [ ] Apply the `runner_api` role and verified Realtime publisher migration; set its password privately and configure Hyperdrive with that login. Keep all database and provider secrets server-side.
-- [ ] Configure approved routing and manifest-screening endpoints/tokens plus a non-zero, owner-approved pricing policy. The API must remain not-ready until every required provider passes health checks.
+- [ ] Create the free OpenRouteService key and configure the real manifest-screening endpoint/token plus a non-zero, owner-approved pricing policy. The API must remain not-ready until every required provider passes health checks.
 - [ ] Set `EXPO_PUBLIC_RUNNER_API_URL` to the deployed Worker origin, rebuild Android and prove the public `/ready` endpoint is healthy from a device.
 - [ ] Verify signup, email confirmation, sign-in, refresh, password recovery and logout on a physical Android device.
 - [ ] Verify trusted role provisioning, rotation and revocation with audit evidence. Do not allow self-promotion to Runner, dispatcher or trust roles.
@@ -95,7 +95,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 - 2026-12-09: Android native preview build on PR #124 completed compilation, signing, verification and artifact upload successfully.
 - 2026-12-09: Supabase live audit observed 18 public tables, RLS enabled on all 18, 15 migrations, one Auth user/profile, zero mission or custody activity, and zero deployed Edge Functions.
 - 2026-12-09: PR #125 added strict API-origin validation and stopped identity-only sessions from being treated as operational sessions; CI is in progress.
-- 2026-12-09: PR #126 adds a Cloudflare Workers/Hyperdrive adapter, a 10 ms CPU-bounded Free-plan deployment workflow, polling-based tracking, a dedicated `runner_api` role and a verified private Realtime publisher; none of these changes is deployed yet.
+- 2026-12-09: PR #126 adds a Cloudflare Workers/Hyperdrive adapter, a 10 ms CPU-bounded Free-plan deployment workflow, polling-based tracking, a dedicated `runner_api` role, verified private Realtime publishing and OpenRouteService routing; none of these changes is deployed yet.
 - 2026-12-09: The mobile map source uses MapLibre and real map tiles but explicitly disclaims road routing and ETA until a production routing provider is configured.
 
 ## Change discipline
