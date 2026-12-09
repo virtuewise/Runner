@@ -12,6 +12,8 @@ export function createExpoApiSession(
 ) {
   return createApiSession({
     ...options,
-    openEventStream: createFetchEventStreamAdapter(fetch),
+    openEventStream: process.env.EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS === "true"
+      ? createFetchEventStreamAdapter(fetch)
+      : undefined,
   });
 }
