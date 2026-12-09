@@ -37,6 +37,7 @@ export interface RunnerCloudflareEnv {
   readonly SUPABASE_URL: string;
   readonly RUNNER_ROUTING_BASE_URL: string;
   readonly RUNNER_ROUTING_HEALTH_URL: string;
+  readonly RUNNER_ROUTING_API_KEY: string;
   readonly RUNNER_MANIFEST_SCREENING_URL: string;
   readonly RUNNER_MANIFEST_SCREENING_HEALTH_URL: string;
   readonly RUNNER_MANIFEST_SCREENING_TOKEN: string;
@@ -158,6 +159,7 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
   const supabaseUrl = httpsOrigin(env.SUPABASE_URL, "SUPABASE_URL");
   const routingBaseUrl = httpsOrigin(env.RUNNER_ROUTING_BASE_URL, "RUNNER_ROUTING_BASE_URL");
   const routingHealthUrl = httpsEndpoint(env.RUNNER_ROUTING_HEALTH_URL, "RUNNER_ROUTING_HEALTH_URL");
+  const routingApiKey = required(env.RUNNER_ROUTING_API_KEY, "RUNNER_ROUTING_API_KEY");
   const screeningUrl = required(env.RUNNER_MANIFEST_SCREENING_URL, "RUNNER_MANIFEST_SCREENING_URL");
   const screeningHealthUrl = httpsEndpoint(
     env.RUNNER_MANIFEST_SCREENING_HEALTH_URL,
@@ -205,7 +207,7 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
           if (!policy) throw new Error("PRICING_CURRENCY_NOT_CONFIGURED");
           return policy;
         },
-        estimateDistanceMetres: createOsrmDistanceEstimator({ baseUrl: routingBaseUrl }),
+        estimateDistanceMetres: createOpenRouteServiceDistanceEstimator({ baseUrl: routingBaseUrl, apiKey: routingApiKey }),
         screenManifest: createManifestScreeningAdapter({
           url: screeningUrl,
           bearerToken: screeningToken,
@@ -236,8 +238,20 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
           id: "runner-routing",
           capability: "routing",
           healthCheck: async signal => {
-            const response = await timeoutFetch(routingHealthUrl, signal);
-            return response.ok ? "ready" : "unavailable";
+            const response = await fetch(routingHealthUrl, {
+              method: "OPTIONS",
+              headers: {
+                authorization: routingApiKey,
+                "access-control-request-method": "POST",
+                "access-control-request-headers": "authorization,content-type",
+              },
+              redirect: "error",
+              signal,
+            });
+            const remaining = Number(response.headers.get("x-ratelimit-remaining"));
+            return response.ok && (!Number.isFinite(remaining) || remaining > 0)
+              ? "ready"
+              : "unavailable";
           },
         },
         {
