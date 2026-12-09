@@ -140,8 +140,8 @@ export default function AuthenticationScreen() {
                 setError(null);
                 setNotice(null);
                 void runnerSupabaseAuth.requestPasswordRecovery(email, Linking.createURL("auth/callback"))
-                  .then(() => setNotice("If an account exists for that email, a password recovery link is on its way. Check your inbox."))
-                  .catch(cause => setError(friendlyError(cause)))
+                  .then(() => setNotice(t("auth.recoveryNotice")))
+                  .catch(cause => setError(friendlyError(cause, t)))
                   .finally(() => setRecoveryBusy(false));
               }} style={s.switch}>
                 <Text style={s.switchText}>{recoveryBusy ? t("auth.recoverySending") : t("auth.forgotPassword")}</Text>
