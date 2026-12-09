@@ -74,6 +74,8 @@ test("Supabase API-role migration creates an isolated login and verified private
         mission_id uuid NOT NULL REFERENCES public.missions(id),
         assigned_runner_id uuid
       );
+      ALTER TABLE public.missions ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE public.mission_legs ENABLE ROW LEVEL SECURITY;
       CREATE OR REPLACE FUNCTION realtime.send(
         payload jsonb,
         event text,
@@ -150,6 +152,15 @@ test("Supabase API-role migration creates an isolated login and verified private
     assert.equal(policy.rows[0].cmd, "SELECT");
     assert.match(policy.rows[0].roles, /authenticated/);
     assert.match(policy.rows[0].qual, /runner:aggregate/);
+    const helperPrivileges = await client.query(`
+      SELECT
+        has_function_privilege('authenticated', 'runner_internal.can_receive_mission_broadcast(text)', 'EXECUTE') AS authenticated_can_check,
+        has_function_privilege('anon', 'runner_internal.can_receive_mission_broadcast(text)', 'EXECUTE') AS anon_can_check
+    `);
+    assert.deepEqual(helperPrivileges.rows[0], {
+      authenticated_can_check: true,
+      anon_can_check: false,
+    });
     assert.equal(await client.query(
       "SELECT has_table_privilege('anon', 'realtime.messages', 'SELECT') AS allowed",
     ).then(result => result.rows[0].allowed), true);
