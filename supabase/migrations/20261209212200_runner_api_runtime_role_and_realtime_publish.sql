@@ -98,9 +98,56 @@ REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text)
   FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) TO runner_api;
 
--- Private Realtime channels are visible only to authenticated mission
--- participants and trusted operational roles. The existing table grants
--- remain untouched; RLS denies anonymous rows and scopes authenticated reads.
+-- Private Realtime authorization must inspect mission membership even though
+-- exposed public tables deliberately have no direct authenticated SELECT policy.
+-- This SECURITY DEFINER helper is private, validates auth.uid(), and grants no
+-- access to the underlying mission tables or Realtime messages themselves.
+CREATE OR REPLACE FUNCTION runner_internal.can_receive_mission_broadcast(
+  p_mission_id text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  authenticated_user_id uuid := auth.uid();
+  operational_role text := auth.jwt() -> 'app_metadata' ->> 'runner_role';
+BEGIN
+  IF authenticated_user_id IS NULL OR p_mission_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF operational_role IN ('dispatcher', 'trust_operator') THEN
+    RETURN true;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1
+    FROM public.missions AS mission
+    WHERE mission.id::text = p_mission_id
+      AND (
+        mission.requester_id = authenticated_user_id
+        OR mission.assigned_runner_id = authenticated_user_id
+        OR EXISTS (
+          SELECT 1
+          FROM public.mission_legs AS leg
+          WHERE leg.mission_id = mission.id
+            AND leg.assigned_runner_id = authenticated_user_id
+        )
+      )
+  );
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION runner_internal.can_receive_mission_broadcast(text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION runner_internal.can_receive_mission_broadcast(text)
+  TO authenticated;
+
+-- The existing table grants remain Supabase-managed. RLS grants authenticated
+-- users access only to private topics for missions they may participate in.
 DROP POLICY IF EXISTS runner_mission_participants_receive_private_broadcasts
   ON realtime.messages;
 CREATE POLICY runner_mission_participants_receive_private_broadcasts
@@ -110,21 +157,7 @@ CREATE POLICY runner_mission_participants_receive_private_broadcasts
   USING (
     private IS TRUE
     AND topic LIKE 'runner:aggregate:%'
-    AND EXISTS (
-      SELECT 1
-      FROM public.missions AS mission
-      WHERE mission.id::text = split_part(realtime.messages.topic, ':', 3)
-        AND (
-          mission.requester_id = (SELECT auth.uid())
-          OR mission.assigned_runner_id = (SELECT auth.uid())
-          OR EXISTS (
-            SELECT 1
-            FROM public.mission_legs AS leg
-            WHERE leg.mission_id = mission.id
-              AND leg.assigned_runner_id = (SELECT auth.uid())
-          )
-          OR (SELECT auth.jwt() -> 'app_metadata' ->> 'runner_role')
-            IN ('dispatcher', 'trust_operator')
-        )
+    AND runner_internal.can_receive_mission_broadcast(
+      split_part(realtime.messages.topic, ':', 3)
     )
   );
