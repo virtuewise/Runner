@@ -13,7 +13,11 @@ $role$;
 COMMENT ON ROLE runner_api IS
   'Runner API-only database login. Password is intentionally unset by migrations; set it privately before runtime deployment.';
 
-GRANT CONNECT ON DATABASE postgres TO runner_api;
+DO $database$
+BEGIN
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO runner_api', current_database());
+END
+$database$;
 GRANT USAGE ON SCHEMA public TO runner_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO runner_api;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO runner_api;
