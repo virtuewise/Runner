@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const migrationPath = new URL("../supabase/migrations/20261208230000_runner_auth_default_requester_role.sql", import.meta.url);
+const migrationPath = new URL("../supabase/migrations/20261208211735_runner_auth_default_requester_role.sql", import.meta.url);
 
 test("new Runner identities receive only the least-privileged server-managed role", async () => {
   const sql = await readFile(migrationPath, "utf8");
