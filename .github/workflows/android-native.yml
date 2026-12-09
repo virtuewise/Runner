@@ -63,7 +63,7 @@ jobs:
           old_version = "27.1.12297006"
           new_version = "27.3.13750724"
           changed = []
-          for path in Path("android").rglob("*"):
+          for root in (Path("node_modules"), Path("android")):\n    for path in root.rglob("*"):
               if not path.is_file() or path.suffix not in {".gradle", ".kts", ".toml", ".properties"}:
                   continue
               try:
