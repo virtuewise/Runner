@@ -45,7 +45,7 @@ jobs:
           package_version="$(node -p "require('./package.json').version")"
           test "$version" = "$app_version"
           test "$version" = "$package_version"
-          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           version_code="$(node -e '
             const [major, minor, patch] = process.argv[1].split(".").map(Number);
             const code = major * 1000000 + minor * 1000 + patch;
@@ -106,7 +106,7 @@ jobs:
           import { readFileSync, writeFileSync } from "node:fs";
           const path = "android/app/build.gradle";
           let source = readFileSync(path, "utf8");
-          const signingConfig = /signingConfigs\\s*\\{/;
+          const signingConfig = /signingConfigs\s*\{/;
           if (!signingConfig.test(source)) {
             throw new Error("Generated Android signingConfigs block not found");
           }
@@ -117,19 +117,19 @@ jobs:
                       keyAlias System.getenv("ANDROID_KEY_ALIAS")
                       keyPassword System.getenv("ANDROID_KEY_PASSWORD")
                   }`);
-          const buildTypes = source.search(/buildTypes\\s*\\{/);
-          const releaseOffset = source.slice(buildTypes).search(/\\brelease\\s*\\{/);
+          const buildTypes = source.search(/buildTypes\s*\{/);
+          const releaseOffset = source.slice(buildTypes).search(/\brelease\s*\{/);
           if (buildTypes < 0 || releaseOffset < 0) {
             throw new Error("Generated Android release build type not found");
           }
           const releaseStart = buildTypes + releaseOffset;
           const before = source.slice(0, releaseStart);
           const after = source.slice(releaseStart);
-          if (!/signingConfig\\s+signingConfigs\\.debug/.test(after)) {
+          if (!/signingConfig\s+signingConfigs\.debug/.test(after)) {
             throw new Error("Expected generated debug signing on release build was not found");
           }
           source = before + after.replace(
-            /signingConfig\\s+signingConfigs\\.debug/,
+            /signingConfig\s+signingConfigs\.debug/,
             "signingConfig signingConfigs.release"
           );
           writeFileSync(path, source);
@@ -163,14 +163,14 @@ jobs:
           cp "$aab_in" "$aab"
           "$build_tools/apksigner" verify --verbose --print-certs "$apk"
           jarsigner -verify "$aab"
-          signer_count="$(unzip -Z1 "$aab" | grep -E '^META-INF/[^/]+\\.(RSA|DSA|EC)$' | wc -l)"
+          signer_count="$(unzip -Z1 "$aab" | grep -E '^META-INF/[^/]+\.(RSA|DSA|EC)$' | wc -l)"
           test "$signer_count" -eq 1
-          apk_cert="$("$build_tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}')"
-          aab_cert="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {print $2; exit}')"
+          apk_cert="$("$build_tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          aab_cert="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$apk_cert"
           test "$apk_cert" = "$aab_cert"
           sha256sum "$apk" "$aab" > release-assets/SHA256SUMS.txt
-          printf 'APK=%s\\nAAB=%s\\n' "$apk" "$aab" >> "$GITHUB_OUTPUT"
+          printf 'APK=%s\nAAB=%s\n' "$apk" "$aab" >> "$GITHUB_OUTPUT"
 
       - name: Remove temporary signing material
         if: always()
