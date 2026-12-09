@@ -60,8 +60,8 @@ export default function RootLayout() {
 
   return (
     <RunnerLanguageProvider>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#090B0E" }, animation: "fade" }} />
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#FEFAE0" }, animation: "fade" }} />
     </RunnerLanguageProvider>
   );
 }
