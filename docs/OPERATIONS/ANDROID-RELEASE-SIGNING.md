@@ -22,10 +22,6 @@ Create these repository Actions secrets:
 - `ANDROID_KEYSTORE_PASSWORD`: keystore password.
 - `ANDROID_KEY_ALIAS`: key alias.
 - `ANDROID_KEY_PASSWORD`: private-key password.
-- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Supabase publishable client key.
-  This is a public client key, but the workflow takes it from Actions secrets
-  to avoid duplicating environment configuration. It is not a service-role
-  key.
 
 Example encoding on macOS/Linux:
 
@@ -44,7 +40,7 @@ workflow logs or source files.
 
 ## Release
 
-1. Confirm the four signing secrets and the publishable client key exist.
+1. Confirm the four signing secrets exist.
 2. Confirm `app.json`, `package.json` and `CHANGELOG.md` contain the same
    release version.
 3. Merge the release commit to `main`.
