@@ -1,0 +1,192 @@
+name: Deploy Runner API to Cloudflare Workers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-api-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy and verify free-tier Runner API
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_HYPERDRIVE_ID: ${{ vars.CLOUDFLARE_HYPERDRIVE_ID }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      RUNNER_ROUTING_BASE_URL: ${{ vars.RUNNER_ROUTING_BASE_URL }}
+      RUNNER_ROUTING_HEALTH_URL: ${{ vars.RUNNER_ROUTING_HEALTH_URL }}
+      RUNNER_MANIFEST_SCREENING_URL: ${{ vars.RUNNER_MANIFEST_SCREENING_URL }}
+      RUNNER_MANIFEST_SCREENING_HEALTH_URL: ${{ vars.RUNNER_MANIFEST_SCREENING_HEALTH_URL }}
+      RUNNER_MANIFEST_SCREENING_TOKEN: ${{ secrets.RUNNER_MANIFEST_SCREENING_TOKEN }}
+      RUNNER_PRICING_POLICIES_JSON: ${{ secrets.RUNNER_PRICING_POLICIES_JSON }}
+      RUNNER_PRICING_SERVICE_ACTOR_ID: ${{ secrets.RUNNER_PRICING_SERVICE_ACTOR_ID }}
+      EXPO_PUBLIC_RUNNER_API_URL: ${{ vars.EXPO_PUBLIC_RUNNER_API_URL }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up supported Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate application and Worker code
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Validate Cloudflare Worker bundle without deployment credentials
+        run: npx --yes wrangler@4.172.1 deploy --dry-run --config wrangler.jsonc
+
+      - name: Validate protected runtime configuration and prepare ephemeral files
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            CLOUDFLARE_API_TOKEN
+            CLOUDFLARE_ACCOUNT_ID
+            CLOUDFLARE_HYPERDRIVE_ID
+            SUPABASE_URL
+            RUNNER_ROUTING_BASE_URL
+            RUNNER_ROUTING_HEALTH_URL
+            RUNNER_MANIFEST_SCREENING_URL
+            RUNNER_MANIFEST_SCREENING_HEALTH_URL
+            RUNNER_MANIFEST_SCREENING_TOKEN
+            RUNNER_PRICING_POLICIES_JSON
+            RUNNER_PRICING_SERVICE_ACTOR_ID
+          )
+          for name in "${required[@]}"; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required GitHub secret or variable: $name"
+              exit 1
+            fi
+          done
+
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+
+          const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+          const hyperdriveId = process.env.CLOUDFLARE_HYPERDRIVE_ID;
+          if (!/^[0-9a-f]{32}$/i.test(accountId)) throw new Error("CLOUDFLARE_ACCOUNT_ID must be a 32-character hex ID");
+          if (!/^[0-9a-f]{32}$/i.test(hyperdriveId)) throw new Error("CLOUDFLARE_HYPERDRIVE_ID must be a 32-character hex ID");
+
+          const cleanOrigin = (name) => {
+            const value = new URL(process.env[name]);
+            if (value.protocol !== "https:" || value.username || value.password ||
+                value.pathname !== "/" || value.search || value.hash) {
+              throw new Error(name + " must be a clean HTTPS origin");
+            }
+          };
+          const httpsEndpoint = (name) => {
+            const value = new URL(process.env[name]);
+            if (value.protocol !== "https:" || value.username || value.password || value.hash) {
+              throw new Error(name + " must be an HTTPS endpoint");
+            }
+          };
+          cleanOrigin("SUPABASE_URL");
+          cleanOrigin("RUNNER_ROUTING_BASE_URL");
+          httpsEndpoint("RUNNER_ROUTING_HEALTH_URL");
+          httpsEndpoint("RUNNER_MANIFEST_SCREENING_URL");
+          httpsEndpoint("RUNNER_MANIFEST_SCREENING_HEALTH_URL");
+
+          const actorId = process.env.RUNNER_PRICING_SERVICE_ACTOR_ID;
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorId)) {
+            throw new Error("RUNNER_PRICING_SERVICE_ACTOR_ID must be a UUID");
+          }
+          const policies = JSON.parse(process.env.RUNNER_PRICING_POLICIES_JSON);
+          if (!policies || typeof policies !== "object" || Array.isArray(policies) || Object.keys(policies).length === 0) {
+            throw new Error("RUNNER_PRICING_POLICIES_JSON must be a non-empty currency map");
+          }
+          for (const [currency, policy] of Object.entries(policies)) {
+            const integerKeys = ["baseMinor", "perKilometreMinor", "handlingMinor", "platformFeeBasisPoints", "runnerShareBasisPoints", "quoteValidityMinutes"];
+            if (!policy || typeof policy !== "object" || policy.currency !== currency ||
+                !/^[A-Z]{3}$/.test(currency) || typeof policy.version !== "string" || !policy.version.trim() ||
+                integerKeys.some(key => !Number.isSafeInteger(policy[key]) || policy[key] < 0) ||
+                policy.baseMinor + policy.perKilometreMinor + policy.handlingMinor <= 0 ||
+                policy.quoteValidityMinutes < 1 ||
+                policy.platformFeeBasisPoints + policy.runnerShareBasisPoints > 10_000) {
+              throw new Error("Invalid or zero-value pricing policy for " + currency);
+            }
+          }
+
+          const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+          config.hyperdrive[0].id = hyperdriveId;
+          fs.writeFileSync("wrangler.generated.jsonc", JSON.stringify(config, null, 2), { mode: 0o600 });
+
+          const secrets = {
+            SUPABASE_URL: process.env.SUPABASE_URL,
+            RUNNER_ROUTING_BASE_URL: process.env.RUNNER_ROUTING_BASE_URL,
+            RUNNER_ROUTING_HEALTH_URL: process.env.RUNNER_ROUTING_HEALTH_URL,
+            RUNNER_MANIFEST_SCREENING_URL: process.env.RUNNER_MANIFEST_SCREENING_URL,
+            RUNNER_MANIFEST_SCREENING_HEALTH_URL: process.env.RUNNER_MANIFEST_SCREENING_HEALTH_URL,
+            RUNNER_MANIFEST_SCREENING_TOKEN: process.env.RUNNER_MANIFEST_SCREENING_TOKEN,
+            RUNNER_PRICING_POLICIES_JSON: process.env.RUNNER_PRICING_POLICIES_JSON,
+            RUNNER_PRICING_SERVICE_ACTOR_ID: process.env.RUNNER_PRICING_SERVICE_ACTOR_ID,
+          };
+          fs.writeFileSync(".cloudflare-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
+          NODE
+
+      - name: Create initial Worker deployment
+        id: initial-deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.172.1 deploy --config wrangler.generated.jsonc 2>&1 | tee initial-deploy.log
+          worker_url="$(grep -Eo 'https://runner-api\.[A-Za-z0-9-]+\.workers\.dev' initial-deploy.log | tail -n 1 || true)"
+          if [[ -z "$worker_url" && -n "$EXPO_PUBLIC_RUNNER_API_URL" ]]; then
+            worker_url="$EXPO_PUBLIC_RUNNER_API_URL"
+          fi
+          if [[ -z "$worker_url" ]]; then
+            echo "::error::Could not determine workers.dev URL. Enable workers.dev for this Cloudflare account."
+            exit 1
+          fi
+          echo "url=$worker_url" >> "$GITHUB_OUTPUT"
+
+      - name: Upload protected Worker runtime secrets
+        run: npx --yes wrangler@4.172.1 secret bulk .cloudflare-secrets.json --config wrangler.generated.jsonc
+
+      - name: Publish Worker with configured runtime secrets
+        run: npx --yes wrangler@4.172.1 deploy --config wrangler.generated.jsonc
+
+      - name: Verify liveness and production readiness
+        env:
+          WORKER_URL: ${{ steps.initial-deploy.outputs.url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$WORKER_URL/health"
+          ready=false
+          for attempt in {1..10}; do
+            status="$(curl --silent --show-error --output /tmp/runner-ready.json --write-out '%{http_code}' "$WORKER_URL/ready" || true)"
+            if [[ "$status" == "200" ]]; then
+              cat /tmp/runner-ready.json
+              ready=true
+              break
+            fi
+            echo "Runner API readiness attempt $attempt returned HTTP $status"
+            sleep 5
+          done
+          if [[ "$ready" != "true" ]]; then
+            cat /tmp/runner-ready.json 2>/dev/null || true
+            echo "::error::Worker deployed, but /ready did not pass. Do not build or launch operational missions."
+            exit 1
+          fi
+          echo "Runner API ready at $WORKER_URL"
+
+      - name: Remove ephemeral deployment configuration
+        if: always()
+        run: rm -f .cloudflare-secrets.json wrangler.generated.jsonc initial-deploy.log /tmp/runner-ready.json
