@@ -74,7 +74,7 @@ test("Realtime outbox publisher emits private aggregate-scoped events with durab
     attempts: 1,
     leaseToken: "lease-token",
   });
-  assert.match(call.sql, /realtime\.send\(\$1::jsonb, \$2::text, \$3::text, true\)/);
+  assert.match(call.sql, /runner_internal\\.publish_realtime\\(\\$1::jsonb, \\$2::text, \\$3::text\\)/);
   assert.equal(call.values[1], "mission.created");
   assert.equal(call.values[2], "runner:aggregate:mission-456");
   assert.equal(call.values[0].messageId, "event-123");
