@@ -56,27 +56,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NDK_VERSION="27.3.13750724"
-          BUILD_GRADLE="android/build.gradle"
-          test -s "$BUILD_GRADLE"
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
-          path = Path("android/build.gradle")
-          source = path.read_text()
-          updated, count = re.subn(
-              r'(ndkVersion\s*=\s*)["\'][^"\']+["\']',
-              r'\g<1>"27.3.13750724"',
-              source,
-          )
-          if count != 1:
-              raise SystemExit(f"Expected one generated ndkVersion assignment, found {count}")
-          path.write_text(updated)
+          old_version = "27.1.12297006"
+          new_version = "27.3.13750724"
+          changed = []
+          for path in Path("android").rglob("*"):
+              if not path.is_file() or path.suffix not in {".gradle", ".kts", ".toml", ".properties"}:
+                  continue
+              try:
+                  source = path.read_text()
+              except UnicodeDecodeError:
+                  continue
+              if old_version in source:
+                  path.write_text(source.replace(old_version, new_version))
+                  changed.append(str(path))
+          if not changed:
+              raise SystemExit("Expo-generated Android project did not contain the expected NDK version 27.1.12297006")
+          print("Pinned NDK version in: " + ", ".join(changed))
           PY
-          grep -n "ndkVersion" "$BUILD_GRADLE"
-          grep -q "$NDK_VERSION" "$BUILD_GRADLE"
-      # Release variant embeds the JavaScript bundle and runs without Metro.
+          grep -Rni "ndkVersion\\|27.3.13750724" android --include='*.gradle' --include='*.kts' --include='*.toml' --include='*.properties'
       - name: Compile standalone Android preview
         working-directory: android
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
