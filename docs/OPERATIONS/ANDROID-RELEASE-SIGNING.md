@@ -32,8 +32,7 @@ base64 -w 0 runner-release.jks
 On macOS, where `-w` is unavailable:
 
 ```sh
-base64 < runner-release.jks | tr -d '
-'
+base64 < runner-release.jks | tr -d '\n'
 ```
 
 Never paste keystore passwords or base64 key material into chat, issues,
