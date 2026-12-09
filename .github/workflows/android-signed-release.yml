@@ -45,7 +45,16 @@ jobs:
           package_version="$(node -p "require('./package.json').version")"
           test "$version" = "$app_version"
           test "$version" = "$package_version"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          version_code="$(node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            const code = major * 1000000 + minor * 1000 + patch;
+            if (![major, minor, patch].every(Number.isSafeInteger) ||
+                minor > 999 || patch > 999 || code < 1 || code > 2147483647) process.exit(1);
+            process.stdout.write(String(code));
+          ' "$version")"
+          configured_version_code="$(node -p "require('./app.json').expo.android.versionCode")"
+          test "$version_code" = "$configured_version_code"
           grep -Fq "## $version" CHANGELOG.md
           git fetch origin main --no-tags
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
@@ -75,14 +84,7 @@ jobs:
       - name: Generate clean native Android project
         run: npx expo prebuild --platform android --no-install --clean
 
-      - name: Compile standalone APK and AAB
-        working-directory: android
-        run: |
-          ./gradlew :app:assembleRelease :app:bundleRelease \
-            --no-daemon --stacktrace
-
-      - name: Sign and verify with persistent release identity
-        id: signing
+      - name: Configure persistent Android signing before compilation
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -92,42 +94,87 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/runner-signing"
-          mkdir -p "$work" release-assets
-          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work"
           keystore="$work/runner-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           test -s "$keystore"
           keytool -list -keystore "$keystore" \
             -storepass:env ANDROID_KEYSTORE_PASSWORD \
             -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          const path = "android/app/build.gradle";
+          let source = readFileSync(path, "utf8");
+          const signingConfig = /signingConfigs\\s*\\{/;
+          if (!signingConfig.test(source)) {
+            throw new Error("Generated Android signingConfigs block not found");
+          }
+          source = source.replace(signingConfig, (match) => `${match}
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }`);
+          const buildTypes = source.search(/buildTypes\\s*\\{/);
+          const releaseOffset = source.slice(buildTypes).search(/\\brelease\\s*\\{/);
+          if (buildTypes < 0 || releaseOffset < 0) {
+            throw new Error("Generated Android release build type not found");
+          }
+          const releaseStart = buildTypes + releaseOffset;
+          const before = source.slice(0, releaseStart);
+          const after = source.slice(releaseStart);
+          if (!/signingConfig\\s+signingConfigs\\.debug/.test(after)) {
+            throw new Error("Expected generated debug signing on release build was not found");
+          }
+          source = before + after.replace(
+            /signingConfig\\s+signingConfigs\\.debug/,
+            "signingConfig signingConfigs.release"
+          );
+          writeFileSync(path, source);
+          NODE
 
+      - name: Compile APK and AAB with persistent release identity
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ env.ANDROID_KEYSTORE_PATH }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            --no-daemon --stacktrace
+
+      - name: Verify signatures and prepare release assets
+        id: signing
+        shell: bash
+        run: |
+          set -euo pipefail
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           apk_in="android/app/build/outputs/apk/release/app-release.apk"
           aab_in="android/app/build/outputs/bundle/release/app-release.aab"
           test -s "$apk_in"
           test -s "$aab_in"
-
+          mkdir -p release-assets
           apk="release-assets/runner-${GITHUB_REF_NAME}.apk"
           aab="release-assets/runner-${GITHUB_REF_NAME}.aab"
-          aligned="$work/aligned.apk"
-          "$build_tools/zipalign" -p -f 4 "$apk_in" "$aligned"
-          "$build_tools/zipalign" -c -p 4 "$aligned"
-          "$build_tools/apksigner" sign \
-            --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --key-pass env:ANDROID_KEY_PASSWORD \
-            --out "$apk" "$aligned"
-          "$build_tools/apksigner" verify --verbose --print-certs "$apk"
-
+          cp "$apk_in" "$apk"
           cp "$aab_in" "$aab"
-          jarsigner -keystore "$keystore" \
-            -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -keypass:env ANDROID_KEY_PASSWORD \
-            "$aab" "$ANDROID_KEY_ALIAS"
+          "$build_tools/apksigner" verify --verbose --print-certs "$apk"
           jarsigner -verify "$aab"
-
+          signer_count="$(unzip -Z1 "$aab" | grep -E '^META-INF/[^/]+\\.(RSA|DSA|EC)$' | wc -l)"
+          test "$signer_count" -eq 1
+          apk_cert="$("$build_tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}')"
+          aab_cert="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {print $2; exit}')"
+          test -n "$apk_cert"
+          test "$apk_cert" = "$aab_cert"
           sha256sum "$apk" "$aab" > release-assets/SHA256SUMS.txt
-          printf 'APK=%s\nAAB=%s\n' "$apk" "$aab" >> "$GITHUB_OUTPUT"
+          printf 'APK=%s\\nAAB=%s\\n' "$apk" "$aab" >> "$GITHUB_OUTPUT"
+
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/runner-signing"
 
       - name: Publish signed Android release
         env:
