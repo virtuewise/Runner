@@ -41,7 +41,7 @@ export interface RunnerNodeRuntimeDependencies {
 
 /**
  * Composes one verified bearer authenticator across mission, operations and custody
- * handlers, then mounts the router on the bounded Node HTTP adapter.
+ * handlers and returns a Fetch-compatible request handler for any trusted host.
  *
  * Database repositories, private custody storage, pricing/screening providers and
  * the cryptographic token verifier remain explicit host-supplied dependencies.
@@ -123,7 +123,7 @@ export function createRunnerRequestHandler(
       } catch (error) {
         ready = false;
         try {
-          httpOptions.onError?.(error);
+          onError?.(error);
         } catch {
           // A failing logger must not turn a readiness failure into a server failure.
         }
