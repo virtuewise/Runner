@@ -46,6 +46,7 @@ test("Supabase API-role migration creates an isolated login and verified private
         PRIMARY KEY (id, inserted_at)
       );
       ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+      GRANT SELECT ON realtime.messages TO anon, authenticated;
       CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION postgres;
       CREATE OR REPLACE FUNCTION auth.uid()
       RETURNS uuid
@@ -150,7 +151,7 @@ test("Supabase API-role migration creates an isolated login and verified private
     assert.match(policy.rows[0].qual, /runner:aggregate/);
     assert.equal(await client.query(
       "SELECT has_table_privilege('anon', 'realtime.messages', 'SELECT') AS allowed",
-    ).then(result => result.rows[0].allowed), false);
+    ).then(result => result.rows[0].allowed), true);
 
     const missionId = "10000000-0000-4000-8000-000000000001";
     const requesterId = "20000000-0000-4000-8000-000000000001";
@@ -187,6 +188,13 @@ test("Supabase API-role migration creates an isolated login and verified private
     assert.equal(await visibleAs("60000000-0000-4000-8000-000000000001", "requester"), 0);
     assert.equal(await visibleAs("70000000-0000-4000-8000-000000000001", "dispatcher"), 1);
     assert.equal(await visibleAs("80000000-0000-4000-8000-000000000001", "trust_operator"), 1);
+    await client.query("RESET ROLE");
+    await client.query("SET LOCAL ROLE anon");
+    const anonymousRows = await client.query(
+      "SELECT count(*)::integer AS count FROM realtime.messages WHERE topic = $1",
+      [`runner:aggregate:${missionId}`],
+    );
+    assert.equal(anonymousRows.rows[0].count, 0);
     await client.query("RESET ROLE");
 
     const definition = await client.query(`
