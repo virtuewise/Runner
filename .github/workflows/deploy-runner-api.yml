@@ -165,6 +165,45 @@ jobs:
       - name: Publish Worker with configured runtime secrets
         run: npx --yes wrangler@4.172.1 deploy --config wrangler.generated.jsonc
 
+      - name: Smoke-test authenticated OpenRouteService routing
+        env:
+          RUNNER_ROUTING_BASE_URL: ${{ vars.RUNNER_ROUTING_BASE_URL }}
+          RUNNER_ROUTING_API_KEY: ${{ secrets.RUNNER_ROUTING_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const endpoint = new URL(
+            "/openrouteservice/v2/directions/driving-car",
+            process.env.RUNNER_ROUTING_BASE_URL,
+          );
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              authorization: process.env.RUNNER_ROUTING_API_KEY,
+              "content-type": "application/json",
+              accept: "application/json",
+            },
+            body: JSON.stringify({
+              coordinates: [[28.0473, -26.2041], [28.0567, -26.1076]],
+              instructions: false,
+            }),
+            redirect: "error",
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!response.ok) {
+            throw new Error("OpenRouteService route smoke test failed with HTTP " + response.status);
+          }
+          const payload = await response.json();
+          const distance = payload?.routes?.[0]?.summary?.distance;
+          if (typeof distance !== "number" || !Number.isFinite(distance) || distance <= 0) {
+            throw new Error("OpenRouteService returned no valid route distance");
+          }
+          const remainingHeader = response.headers.get("x-ratelimit-remaining");
+          if (remainingHeader !== null && (!Number.isFinite(Number(remainingHeader)) || Number(remainingHeader) < 1)) {
+            throw new Error("OpenRouteService directions quota is exhausted");
+          }
+          process.stdout.write("OpenRouteService authenticated route smoke test passed.\n");
+          NODE
+
       - name: Verify liveness and production readiness
         env:
           WORKER_URL: ${{ steps.initial-deploy.outputs.url }}
