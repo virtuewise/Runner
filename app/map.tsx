@@ -112,7 +112,8 @@ export default function MissionMapScreen() {
           {deviceLocation ? <Text style={s.legendItem}>DEVICE · ONE-TIME FIX</Text> : null}
           {!points.length ? <Text style={s.legendItem}>NO COORDINATES IN THIS MISSION YET</Text> : null}
         </View>
-        <Text style={s.disclaimer}>Interactive map · pins use verified mission coordinates. This view does not claim a road route or ETA.</Text>
+        <Text style={s.disclaimer}>Interactive map · pins use verified mission coordinates. Distance estimates use OpenRouteService; this view does not display turn-by-turn routing or an ETA.</Text>
+        <Text style={s.attribution}>© openrouteservice.org by HeiGIT · Map data © OpenStreetMap contributors</Text>
         {error ? <Text accessibilityLiveRegion="polite" style={s.errorText}>{error}</Text> : null}
       </View>
     </SafeAreaView>
@@ -144,5 +145,6 @@ const s = StyleSheet.create({
   legendRow: { gap: 7 },
   legendItem: { color: C.text, fontSize: 9, fontWeight: "800", letterSpacing: 0.4 },
   disclaimer: { color: C.muted, fontSize: 10, lineHeight: 16 },
+  attribution: { color: C.muted, fontSize: 8, lineHeight: 12 },
   errorText: { color: "#FF8878", fontSize: 10, lineHeight: 15 },
 });
