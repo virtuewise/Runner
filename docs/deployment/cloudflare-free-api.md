@@ -1,0 +1,113 @@
+# Cloudflare Free Runner API runtime
+
+## Purpose and boundary
+
+This is the zero-cost pilot deployment target for the existing Runner Node/PostgreSQL API. It keeps the existing Supabase project and PostgreSQL schema; it does not replace Supabase Auth or move mission data to a second database.
+
+- Cloudflare Worker: stateless HTTP/API execution.
+- Cloudflare Hyperdrive: managed connection pooling to the existing Supabase PostgreSQL database.
+- Supabase Auth: identity issuer and JWKS verification.
+- Supabase PostgreSQL: mission, dispatch, custody, location, audit and outbox persistence.
+- Worker Cron: bounded outbox retry and expired-location retention.
+- No payment provider, paid routing subscription or paid hosting plan is enabled by this design.
+
+This is a constrained pilot runtime, not a claim of unlimited production capacity. The Worker is deliberately configured for the Workers Free plan and must not be moved to a paid plan without an explicit product decision.
+
+## Hard free-tier limits
+
+Current Cloudflare documentation lists these Workers Free limits:
+
+- 100,000 HTTP requests per day.
+- 10 ms CPU time per HTTP request and per Cron invocation.
+- 128 MB memory.
+- 5 Cron triggers per account.
+
+Hyperdrive is included in Workers Free with 100,000 database statements per day. Exceeding a Free-plan limit causes further operations of that type to fail until the daily reset; this design has no paid fallback.
+
+Consequences for Runner:
+
+- Long-lived Server-Sent Events are disabled on this runtime. The mobile build defaults to durable event replay polling every 5 seconds and tracking snapshot refresh every 10 seconds.
+- The API flushes a small outbox batch after write requests; a one-minute Cron is the recovery path and also purges expired location records.
+- A single active mission is the intended first pilot workload. Track actual CPU and Hyperdrive statement consumption before increasing concurrency.
+- If a request exceeds 10 ms CPU or a daily quota is reached, the API fails closed. Do not switch the Cloudflare account to Paid to make the error disappear.
+
+## Database credential
+
+Migration `20261209212200_runner_api_runtime_role_and_realtime_publish.sql` creates the dedicated `runner_api` login and the private `runner_internal.publish_realtime` function.
+
+The role:
+
+- Is not a superuser.
+- Has `BYPASSRLS` because operational tables intentionally have no direct mobile-client policies; the API enforces verified JWT roles and mission-level authorization.
+- Has SELECT/INSERT/UPDATE/DELETE on the public operational tables and USAGE/SELECT on their sequences.
+- Has no grants to `auth`, `storage` or `vault`.
+- Can execute only the private broadcast wrapper in `runner_internal`; it cannot read or write `realtime.messages` directly.
+- Has no password set by the migration.
+
+Before creating Hyperdrive, set a strong unique password privately in the Supabase SQL editor or trusted database console:
+
+```sql
+ALTER ROLE runner_api WITH PASSWORD '<generate a unique random password in your password manager>';
+```
+
+Never send the password, database URL or Cloudflare API token in chat, source code, issue comments or build logs.
+
+Create the Hyperdrive configuration using the **Direct connection** details from the Supabase dashboard, with username `runner_api`, the password you set privately, database `postgres`, and the project database host/port. Do not use the pooled Supavisor connection string: Hyperdrive supplies the pooling layer. Store the connection only in the Cloudflare Hyperdrive configuration.
+
+## Realtime delivery integrity
+
+Supabase's built-in `realtime.send` implementation catches some insert errors internally and emits a warning instead of propagating an exception. The previous API publisher could therefore acknowledge an outbox message even when no broadcast row had been persisted.
+
+The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls the Supabase function and then verifies the expected private broadcast row exists. If it does not, the wrapper raises an error so the outbox can retry. The wrapper uses a fixed search path, is not in PostgREST-exposed schemas, and is executable only by `runner_api`.
+
+## Cloudflare setup
+
+1. Use a Cloudflare account on the **Workers Free** plan. Keep the plan free; do not enable paid overages.
+2. Apply the Runner API role/realtime migration to the existing Supabase project.
+3. Set the `runner_api` password privately as described above.
+4. In Cloudflare Dashboard → Hyperdrive, create a configuration with the direct Supabase connection string for `runner_api`. Copy the resulting Hyperdrive configuration ID.
+5. In GitHub repository Settings → Secrets and variables → Actions, add these repository variables:
+
+   - `CLOUDFLARE_ACCOUNT_ID`
+   - `CLOUDFLARE_HYPERDRIVE_ID`
+   - `SUPABASE_URL`
+   - `RUNNER_ROUTING_BASE_URL`
+   - `RUNNER_ROUTING_HEALTH_URL`
+   - `RUNNER_MANIFEST_SCREENING_URL`
+   - `RUNNER_MANIFEST_SCREENING_HEALTH_URL`
+
+6. Add these GitHub Actions secrets:
+
+   - `CLOUDFLARE_API_TOKEN` — Worker Scripts: Edit and Account Settings: Read.
+   - `RUNNER_MANIFEST_SCREENING_TOKEN`
+   - `RUNNER_PRICING_POLICIES_JSON`
+   - `RUNNER_PRICING_SERVICE_ACTOR_ID`
+
+7. Configure a real, approved HTTPS routing service with an OSRM-compatible API and a real manifest-screening service. The deployment workflow fails closed if either provider, the pricing policy, Supabase Auth or the database binding is missing or unhealthy. Do not point production at a public demo router or a placeholder screening endpoint.
+8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
+9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`.
+10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Build the native Android app again so the API origin is embedded in the app.
+11. Verify signup/sign-in, authenticated API readiness, mission draft, quote, publish, dispatch offer, runner acceptance, location consent, pickup custody and delivery custody on real devices before recording a genuine mission.
+
+## Required runtime configuration
+
+The Worker expects:
+
+- `RUNNER_DB` — Hyperdrive binding, not a raw database URL in Worker variables.
+- `SUPABASE_URL` — clean HTTPS origin for Auth/JWKS.
+- `RUNNER_ROUTING_BASE_URL` and `RUNNER_ROUTING_HEALTH_URL` — real OSRM-compatible routing provider.
+- `RUNNER_MANIFEST_SCREENING_URL`, `RUNNER_MANIFEST_SCREENING_HEALTH_URL` and `RUNNER_MANIFEST_SCREENING_TOKEN` — real fail-closed screening provider.
+- `RUNNER_PRICING_POLICIES_JSON` — owner-approved, non-zero quote policy.
+- `RUNNER_PRICING_SERVICE_ACTOR_ID` — trusted service actor UUID.
+
+No database password or service-role key is exposed to the Android client. The Worker verifies Supabase access tokens against the issuer JWKS and derives roles from trusted claims.
+
+## Runtime endpoints
+
+- `GET /health` — liveness only; it can return 200 while dependencies are unavailable.
+- `GET /ready` — dependency readiness; returns 503 until database and all required providers pass health checks.
+- `GET /v1/missions/:id/events` — durable event replay used by mobile polling.
+- `GET /v1/missions/:id/tracking` — current mission/tracking snapshot.
+- `GET /v1/missions/:id/events/stream` — returns 501 on the Free Worker runtime to avoid a long-lived request exceeding the CPU budget.
+
+A real mission must not be created while `/ready` is failing. No demo rows are to be inserted to make readiness or dashboards appear healthy.
