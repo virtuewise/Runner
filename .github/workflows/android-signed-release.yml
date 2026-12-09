@@ -162,32 +162,7 @@ jobs:
           cp "$aab_in" "$aab"
           "$build_tools/apksigner" verify --verbose --print-certs "$apk"
           jarsigner -verify "$aab"
-          signer_count="$(unzip -Z1 "$aab" | grep -Ec '^META-INF/[^/]+\.(RSA|DSA|EC)
-          test "$signer_count" -eq 1
-          apk_cert="$("$build_tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          aab_cert="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          test -n "$apk_cert"
-          test "$apk_cert" = "$aab_cert"
-          sha256sum "$apk" "$aab" > release-assets/SHA256SUMS.txt
-          printf 'APK=%s\nAAB=%s\n' "$apk" "$aab" >> "$GITHUB_OUTPUT"
-
-      - name: Remove temporary signing material
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/runner-signing"
-
-      - name: Publish signed Android release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APK_PATH: ${{ steps.signing.outputs.APK }}
-          AAB_PATH: ${{ steps.signing.outputs.AAB }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "$APK_PATH#Runner Android APK" \
-            "$AAB_PATH#Runner Android App Bundle" \
-            release-assets/SHA256SUMS.txt#SHA-256-checksums \
-            --title "Runner ${GITHUB_REF_NAME#android-v}" \
-            --generate-notes
- || true)"
+          signer_count="$(unzip -Z1 "$aab" | grep -Ec '^META-INF/[^/]+\.(RSA|DSA|EC)$' || true)"
           test "$signer_count" -eq 1
           apk_cert="$("$build_tools/apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           aab_cert="$(keytool -printcert -jarfile "$aab" | awk -F': ' '/SHA256:/ {print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
