@@ -495,7 +495,7 @@ export default function OperationsScreen() {
             <Text style={s.body}>Set an eight-hour availability window. The server records the window against your authenticated Runner account.</Text>
             <View style={s.actions}>
               <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
-                <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : "AVAILABLE · 8 HOURS"}</Text>
+                <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : t("ops.available8h")}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
                 <Text style={s.secondaryText}>{t("ops.unavailable8h")}</Text>
