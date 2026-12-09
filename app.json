@@ -39,8 +39,7 @@
     },
     "android": {
       "package": "com.virtuewise.runner",
-      "versionCode": 1000,
-      "ndkVersion": "27.3.13750724"
+      "versionCode": 1000
     },
     "web": {
       "bundler": "metro",
