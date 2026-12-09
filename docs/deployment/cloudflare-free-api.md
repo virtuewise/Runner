@@ -79,11 +79,12 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
 6. Add these GitHub Actions secrets:
 
    - `CLOUDFLARE_API_TOKEN` — Worker Scripts: Edit, Account Settings: Read and Hyperdrive: Read.
+   - `RUNNER_ROUTING_API_KEY` — free OpenRouteService key.
    - `RUNNER_MANIFEST_SCREENING_TOKEN`
    - `RUNNER_PRICING_POLICIES_JSON`
    - `RUNNER_PRICING_SERVICE_ACTOR_ID`
 
-7. Configure a real, approved HTTPS routing service with an OSRM-compatible API and a real manifest-screening service. The deployment workflow fails closed if either provider, the pricing policy, Supabase Auth or the database binding is missing or unhealthy. Do not point production at a public demo router or a placeholder screening endpoint.
+7. Create a free OpenRouteService Standard account/key and set `RUNNER_ROUTING_BASE_URL=https://api.heigit.org` and `RUNNER_ROUTING_HEALTH_URL=https://api.heigit.org/openrouteservice/v2/directions/driving-car`. The provider health check uses OPTIONS; actual route requests use Directions V2 and count against the free quota. The free plan is limited (currently 2,000 directions/day and 40/minute), has no production SLA, and must not be treated as unlimited capacity. Also configure a real manifest-screening service; do not point production at a placeholder screening endpoint. The workflow fails closed if providers, pricing, Supabase Auth or the database binding are missing or unhealthy.
 8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
 9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`. The Worker checks that its database session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres` will fail readiness.
 10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Build the native Android app again so the API origin is embedded in the app.
@@ -95,12 +96,12 @@ The Worker expects:
 
 - `RUNNER_DB` — Hyperdrive binding, not a raw database URL in Worker variables.
 - `SUPABASE_URL` — clean HTTPS origin for Auth/JWKS.
-- `RUNNER_ROUTING_BASE_URL` and `RUNNER_ROUTING_HEALTH_URL` — real OSRM-compatible routing provider.
+- `RUNNER_ROUTING_BASE_URL` and `RUNNER_ROUTING_HEALTH_URL` — OpenRouteService API origin and Directions V2 endpoint.
 - `RUNNER_MANIFEST_SCREENING_URL`, `RUNNER_MANIFEST_SCREENING_HEALTH_URL` and `RUNNER_MANIFEST_SCREENING_TOKEN` — real fail-closed screening provider.
 - `RUNNER_PRICING_POLICIES_JSON` — owner-approved, non-zero quote policy.
 - `RUNNER_PRICING_SERVICE_ACTOR_ID` — trusted service actor UUID.
 
-No database password or service-role key is exposed to the Android client. The Worker verifies Supabase access tokens against the issuer JWKS and derives roles from trusted claims.
+OpenRouteService results require attribution in the app: `© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors`. No database password or service-role key is exposed to the Android client. The Worker verifies Supabase access tokens against the issuer JWKS and derives roles from trusted claims.
 
 ## Runtime endpoints
 
