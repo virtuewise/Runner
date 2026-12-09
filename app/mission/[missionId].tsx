@@ -13,9 +13,9 @@ import {
 } from "../../src/api/operations-runtime.ts";
 
 const C = {
-  bg: "#090B0E", surface: "#11151A", border: "#252D36",
-  text: "#F4F6F8", muted: "#929DA8", orange: "#FF6A2A",
-  green: "#8DD7B0", red: "#FF827A",
+  bg: "#FEFAE0", surface: "#F5F0D8", border: "#C8C9AD",
+  text: "#283618", muted: "#606C38", orange: "#606C38",
+  green: "#606C38", red: "#A33C32",
 };
 
 function placeLabel(value: Readonly<Record<string, unknown>>): string {
