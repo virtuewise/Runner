@@ -29,6 +29,6 @@ test("rejects insecure, credentialed, or path-scoped API URLs", () => {
     "https://api.runner.example#fragment",
     "not-a-url",
   ]) {
-    assert.throws(() => resolveRunnerApiOrigin(value), undefined, value);
+    assert.throws(() => resolveRunnerApiOrigin(value), Error, value);
   }
 });
