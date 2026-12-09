@@ -2,7 +2,7 @@
 
 **Last evidence review:** 2026-12-09
 
-**Baseline:** main after PR #124 (Android release pipeline) merged; PR #125 contains the next authentication hardening change and remains under CI review.
+**Baseline:** main after PR #124 (Android release pipeline) merged; PR #125 contains authentication hardening and PR #126 is preparing the zero-cost API runtime.
 
 **Purpose:** distinguish code presence from tested, deployed and production-verified capability. This register is intentionally conservative.
 
@@ -24,8 +24,8 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 - RLS is enabled on all 18 public tables. The four direct authenticated-user policies are owner-scoped policies on `public.profiles`; the other operational tables have no direct client policies or anon/authenticated table grants. Mission, dispatch, location and custody access is intended to pass through the authenticated API.
 - One Auth user and one profile exist. There are zero missions, runner profiles, mission events, custody handovers or custody evidence records.
 - No Supabase Edge Functions are deployed.
-- No production Runner API endpoint has been deployed or verified.
-- No public tables are added to the `supabase_realtime` publication. The API code has a private Realtime Broadcast outbox publisher; this is not evidence of a complete device-to-device live tracking journey.
+- No production Runner API endpoint has been deployed or verified. PR #126 adds a Cloudflare Workers/Hyperdrive adapter and manual deployment workflow, but account configuration and a successful public readiness check are still outstanding.
+- No public tables are added to the `supabase_realtime` publication. PR #126 adds a private Realtime Broadcast wrapper that verifies persistence before outbox acknowledgement; it is not deployed and is not evidence of a complete device-to-device live tracking journey.
 - The project is a live backend, not proof that a real mission has occurred.
 
 ## Capability assessment
@@ -42,19 +42,19 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 - **Maps** — Implemented: native MapLibre view with real map tiles, mission-coordinate pins and explicit location permission; tested: build/config validation; deployed: map client code; verified: no complete real mission map journey; assessment: Partial. The current map intentionally does not claim road geometry or ETA.
 - **Routing** — Implemented: OSRM-compatible server adapter; tested: adapter tests; deployed: no routing provider configured; verified: no production route or distance; assessment: Blocked.
 - **Manifest screening** — Implemented: fail-closed adapter; tested: adapter tests; deployed: no screening provider configured; verified: no approved live manifest; assessment: Blocked.
-- **Notifications and live events** — Implemented: transactional outbox and private Realtime Broadcast publisher; tested: outbox and API tests; deployed: no Runner API/worker; verified: no device notification or live tracking event journey; assessment: Blocked.
+- **Notifications and live events** — Implemented: transactional outbox and private Realtime Broadcast persistence-verification wrapper; tested: publisher tests and isolated migration test added, CI pending; deployed: no Runner API/worker; verified: no device notification or live tracking journey; assessment: Blocked.
 - **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted language selection and a small shared dictionary (approximately 19 keys); tested: locale negotiation tests; deployed: language foundation in the app; verified: requester, runner, dispatch and trust screens remain substantially hardcoded; assessment: Partial, not complete.
-- **Payments** — Intentionally disabled by product direction. No payment provider, card collection or payout workflow is enabled. Do not add payment dependencies without a separate explicit decision.
-- **API container** — Implemented: Node.js 24 API host and Docker image; tested: CI builds the API container and PostgreSQL integration tests; deployed: no host/runtime; verified: public `/ready` has not passed; assessment: Blocked.
-- **Android release pipeline** — Implemented: PR #124 merged clean native compilation, APK alignment/signature verification and artifact publication; tested: latest merged-branch Android build succeeded; deployed: preview artifact available from CI; verified: no device installation test. Persistent production signing workflow is present but requires its own protected keystore secrets before a tagged production release.
+- **Payments** — Intentionally disabled by explicit product decision. No payment provider, card collection or payout workflow is enabled. Do not add payment dependencies without a separate explicit decision.
+- **API runtime** — Implemented: Node.js 24 API container plus Cloudflare Workers/Hyperdrive adapter and guarded manual deploy workflow; tested: Worker bundle and migration integration checks added, CI pending; deployed: no host/Worker; verified: public `/ready` has not passed; assessment: Blocked pending account, database role and real provider configuration.
+- **Android release pipeline** — Implemented: PR #124 merged a clean native build, APK alignment, signature verification and artifact publication; tested: latest merged-branch Android build succeeded; deployed: preview artifact available from CI; verified: device installation not tested. Persistent production signing requires protected keystore secrets before a tagged release.
 - **Operations, monitoring and recovery** — Implemented: partial health/readiness, structured errors, outbox retry and location-retention foundations; tested: automated tests; deployed: API runtime not live; verified: no production alert, incident or restore drill; assessment: Blocked.
 
 ## P0 — production transaction blockers
 
-- [ ] Select and deploy a zero-cost API runtime without silently relying on a sleeping hobby host. Keep free-tier request/CPU/database limits explicit and fail closed at quota.
-- [ ] Configure the API's database credential, trusted Supabase issuer/JWKS, public origin and production readiness checks. Keep all database and provider secrets server-side.
-- [ ] Configure an approved routing endpoint, manifest-screening endpoint/token and non-zero, owner-approved pricing policy. The API must remain not-ready until every required provider passes health checks.
-- [ ] Configure `EXPO_PUBLIC_RUNNER_API_URL` in the Android build environment and prove the public `/ready` endpoint is healthy from a device.
+- [ ] Configure Cloudflare Workers Free and Hyperdrive, then deploy the guarded Worker runtime. Keep free-tier request/CPU/database limits explicit and fail closed at quota.
+- [ ] Apply the `runner_api` role and verified Realtime publisher migration; set its password privately and configure Hyperdrive with that login. Keep all database and provider secrets server-side.
+- [ ] Configure approved routing and manifest-screening endpoints/tokens plus a non-zero, owner-approved pricing policy. The API must remain not-ready until every required provider passes health checks.
+- [ ] Set `EXPO_PUBLIC_RUNNER_API_URL` to the deployed Worker origin, rebuild Android and prove the public `/ready` endpoint is healthy from a device.
 - [ ] Verify signup, email confirmation, sign-in, refresh, password recovery and logout on a physical Android device.
 - [ ] Verify trusted role provisioning, rotation and revocation with audit evidence. Do not allow self-promotion to Runner, dispatcher or trust roles.
 - [ ] Complete requester signup → authenticated mission draft → server quote → manifest approval → dispatch publication.
@@ -95,6 +95,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 - 2026-12-09: Android native preview build on PR #124 completed compilation, signing, verification and artifact upload successfully.
 - 2026-12-09: Supabase live audit observed 18 public tables, RLS enabled on all 18, 15 migrations, one Auth user/profile, zero mission or custody activity, and zero deployed Edge Functions.
 - 2026-12-09: PR #125 added strict API-origin validation and stopped identity-only sessions from being treated as operational sessions; CI is in progress.
+- 2026-12-09: PR #126 adds a Cloudflare Workers/Hyperdrive adapter, a 10 ms CPU-bounded Free-plan deployment workflow, polling-based tracking, a dedicated `runner_api` role and a verified private Realtime publisher; none of these changes is deployed yet.
 - 2026-12-09: The mobile map source uses MapLibre and real map tiles but explicitly disclaims road routing and ETA until a production routing provider is configured.
 
 ## Change discipline
