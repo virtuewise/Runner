@@ -12,7 +12,7 @@ permissions:
 # Keep the newest PR commit eligible for a native build and artifact upload.
 # Superseded builds are cancelled so a stale Gradle job cannot block the APK.
 concurrency:
-  group: android-native-${{ github.workflow }}-${{ github.ref }}
+  group: android-native-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
