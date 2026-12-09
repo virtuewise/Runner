@@ -46,6 +46,7 @@ test("Supabase API-role migration creates an isolated login and verified private
         PRIMARY KEY (id, inserted_at)
       );
       ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+      GRANT USAGE ON SCHEMA realtime TO anon, authenticated;
       GRANT SELECT ON realtime.messages TO anon, authenticated;
       CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION postgres;
       CREATE OR REPLACE FUNCTION auth.uid()
