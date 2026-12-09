@@ -338,20 +338,38 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
   }
 }
 
+function sanitizeRequestHeaders(source: Headers): Headers {
+  const headers = new Headers(source);
+  const hopByHop = new Set([
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+    "te", "trailer", "transfer-encoding", "upgrade",
+  ]);
+  for (const name of Array.from(headers.keys())) {
+    if (name === "host" || name === "forwarded" || name === "x-real-ip" ||
+        name.startsWith("x-forwarded-") || name === "content-length" || hopByHop.has(name)) {
+      headers.delete(name);
+    }
+  }
+  return headers;
+}
+
 async function readBoundedRequest(request: Request): Promise<Request | Response> {
   const method = request.method.toUpperCase();
+  const declaredLength = request.headers.get("content-length");
   if (method === "GET" || method === "HEAD") {
-    const declared = request.headers.get("content-length");
-    if (request.body !== null || (declared !== null && declared !== "0")) {
+    if (request.body !== null || (declaredLength !== null && declaredLength !== "0")) {
       return new Response(JSON.stringify({ error: "REQUEST_BODY_NOT_ALLOWED" }), {
         status: 400,
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
     }
-    return request;
+    return new Request(request, {
+      headers: sanitizeRequestHeaders(request.headers),
+      signal: request.signal,
+      redirect: "error",
+    });
   }
 
-  const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
     if (!/^(0|[1-9][0-9]*)$/.test(declaredLength)) {
       return new Response(JSON.stringify({ error: "INVALID_CONTENT_LENGTH" }), {
@@ -390,18 +408,6 @@ async function readBoundedRequest(request: Request): Promise<Request | Response>
     }
   }
 
-  const headers = new Headers(request.headers);
-  const hopByHop = new Set([
-    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
-    "te", "trailer", "transfer-encoding", "upgrade",
-  ]);
-  for (const name of Array.from(headers.keys())) {
-    if (name === "host" || name === "forwarded" || name === "x-real-ip" ||
-        name.startsWith("x-forwarded-") || name === "content-length" || hopByHop.has(name)) {
-      headers.delete(name);
-    }
-  }
-
   let body: Uint8Array | undefined;
   if (totalBytes > 0) {
     body = new Uint8Array(totalBytes);
@@ -413,7 +419,7 @@ async function readBoundedRequest(request: Request): Promise<Request | Response>
   }
   return new Request(request.url, {
     method,
-    headers,
+    headers: sanitizeRequestHeaders(request.headers),
     ...(body === undefined ? {} : { body }),
     redirect: "error",
     signal: request.signal,
