@@ -97,6 +97,7 @@ The Worker expects:
 - `RUNNER_DB` — Hyperdrive binding, not a raw database URL in Worker variables.
 - `SUPABASE_URL` — clean HTTPS origin for Auth/JWKS.
 - `RUNNER_ROUTING_BASE_URL` and `RUNNER_ROUTING_HEALTH_URL` — OpenRouteService API origin and Directions V2 endpoint.
+- `RUNNER_ROUTING_API_KEY` — server-only free-plan key for authenticated route requests.
 - `RUNNER_MANIFEST_SCREENING_URL`, `RUNNER_MANIFEST_SCREENING_HEALTH_URL` and `RUNNER_MANIFEST_SCREENING_TOKEN` — real fail-closed screening provider.
 - `RUNNER_PRICING_POLICIES_JSON` — owner-approved, non-zero quote policy.
 - `RUNNER_PRICING_SERVICE_ACTOR_ID` — trusted service actor UUID.
