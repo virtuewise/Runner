@@ -44,9 +44,9 @@ workflow logs or source files.
 1. Confirm the four signing secrets exist.
 2. Keep `app.json`, `package.json` and `CHANGELOG.md` on the same
    release version.
-3. Set `expo.android.versionCode` to `major × 1,000,000 + minor × 1,000\n   + patch`;
-   keep minor and patch at or below 999. For `0.1.0`, the code is
-   `1000`.
+3. Set `expo.android.versionCode` using this formula:
+   `major × 1,000,000 + minor × 1,000 + patch`. Keep minor and patch at or
+   below 999. For `0.1.0`, the code is `1000`.
 4. Merge the release commit to `main`.
 5. Create and push an annotated stable tag, for example `android-v0.1.0`.
 6. Inspect the APK and AAB signer fingerprints and SHA-256 checksums.
