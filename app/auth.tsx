@@ -14,7 +14,7 @@ import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
-import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
+import { useRunnerLanguage, type RunnerTranslationKey } from "../src/i18n/runner-language.tsx";
 
 type Mode = "sign_in" | "sign_up";
 
@@ -29,16 +29,19 @@ const C = {
   green: "#78D6A5",
 };
 
-function friendlyError(value: unknown): string {
+function friendlyError(
+  value: unknown,
+  t: (key: RunnerTranslationKey) => string,
+): string {
   const message = value instanceof Error ? value.message : "AUTHENTICATION_FAILED";
-  if (/invalid login credentials/i.test(message)) return "Email or password is incorrect.";
-  if (/user already registered/i.test(message)) return "An account already exists for this email. Sign in instead.";
-  if (/email not confirmed/i.test(message)) return "Confirm your email before signing in.";
-  if (/password/i.test(message) && /length|weak/i.test(message)) return "Choose a stronger password with at least 8 characters.";
-  if (message === "SUPABASE_AUTH_NOT_CONFIGURED") return "Identity service is not configured on this build.";
-  if (message === "RUNNER_API_NOT_CONFIGURED") return "Your account is authenticated, but Runner's live operations API is not configured for this build. No mission operations were started.";
-  if (message.startsWith("RUNNER_API_URL_")) return "Runner's operations API address is invalid. Contact the release operator before using live services.";
-  return message.replaceAll("_", " ").slice(0, 180);
+  if (/invalid login credentials/i.test(message)) return t("auth.errorInvalid");
+  if (/user already registered/i.test(message)) return t("auth.errorExists");
+  if (/email not confirmed/i.test(message)) return t("auth.errorConfirm");
+  if (/password/i.test(message) && /length|weak/i.test(message)) return t("auth.errorWeak");
+  if (message === "SUPABASE_AUTH_NOT_CONFIGURED") return t("auth.errorUnconfigured");
+  if (message === "RUNNER_API_NOT_CONFIGURED") return t("auth.errorApiNotConfigured");
+  if (message.startsWith("RUNNER_API_URL_")) return t("auth.errorApiUrl");
+  return `${t("auth.genericFailure")} · ${message.replaceAll("_", " ").slice(0, 120)}`;
 }
 
 export default function AuthenticationScreen() {
@@ -62,7 +65,7 @@ export default function AuthenticationScreen() {
       if (mode === "sign_up") {
         const session = await runnerSupabaseAuth.signUp(email, password, name);
         if (!session) {
-          setNotice("Your account request was received. Check your email for the confirmation link, then return here to sign in.");
+          setNotice(t("auth.accountRequestNotice"));
           setMode("sign_in");
           setPassword("");
           return;
@@ -74,7 +77,7 @@ export default function AuthenticationScreen() {
       }
       router.replace("/operations");
     } catch (cause) {
-      setError(friendlyError(cause));
+      setError(friendlyError(cause, t));
     } finally {
       setBusy(false);
     }
