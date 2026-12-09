@@ -1,8 +1,9 @@
 # Runner production gap register
 
-**Last evidence review:** 2026-12-08
+**Last evidence review:** 2026-12-09
 
-**Baseline:** main after PR #108, #107, #106 and #111; Supabase Auth is integrated but not yet device-verified
+**Baseline:** main after PR #124 (Android release pipeline) merged; PR #125 contains the next authentication hardening change and remains under CI review.
+
 **Purpose:** distinguish code presence from tested, deployed and production-verified capability. This register is intentionally conservative.
 
 ## Status definitions
@@ -14,61 +15,63 @@
 - **Blocked** — a dependency, provider, operational control or evidence gate remains.
 - A feature is not production-complete merely because its code exists or CI is green.
 
-## Current baseline
+## Current live evidence snapshot
 
-- **React Native / Expo client** — Implemented: Yes; tested: Bundle/typecheck CI; deployed: Android artifact pipeline only; verified: No physical-device evidence; assessment: Foundation.
-- **Demo-data removal** — Implemented: Yes (PR #108); tested: PR checks passed; deployed: Merged to main; verified: Not applicable; assessment: Complete code change; real product still incomplete.
-- **Supabase Auth client** — Implemented: Yes (PR #109, integrated by PR #111); tested: Focused tests and CI; deployed: Supabase project active; mobile integration build config present; verified: Real device signup/login/recovery not evidenced; assessment: Blocked on end-to-end.
-- **Supabase profiles** — Implemented: Yes; tested: Migration validation; deployed: Three migrations applied; `public.profiles` and RLS observed; verified: Signup/profile lifecycle not independently end-to-end verified; assessment: Partially deployed.
-- **Server JWT verification** — Implemented: Yes; tested: JWKS/auth tests; deployed: API host wiring not proven deployed; verified: Live token verification not evidenced; assessment: Blocked.
-- **Mission domain and persistence** — Implemented: Yes; tested: Domain/PostgreSQL tests; deployed: Full operational schema not confirmed in Supabase; verified: Live customer mission journey not evidenced; assessment: Foundation.
-- **Pricing** — Implemented: Yes, domain foundation; tested: Domain tests; deployed: Provider/production quote path not proven; verified: No live quote-to-payment journey; assessment: Blocked.
-- **Dispatch ranking and triage** — Implemented: Yes; Rust engine, privacy-aware candidate recommendations and dispatcher-selected transactional offers (PR #112); tested: Rust, PostgreSQL integration, API contract, typecheck and lint CI; deployed: Live API/dispatch worker not proven deployed; verified: No live offer/acceptance journey; assessment: Foundation.
-- **Custody and evidence** — Implemented: Yes, domain foundation; tested: Custody/domain tests; deployed: Full live custody schema/API not confirmed; verified: No physical handover end-to-end evidence; assessment: Foundation.
-- **Incident and safety workflows** — Implemented: Yes, domain foundation; tested: Domain tests; deployed: Live operational workflow not proven; verified: No real incident drill evidence; assessment: Foundation.
-- **Location runtime** — Implemented: Partial; tested: Runtime tests; deployed: Native permissions/provider configuration not fully evidenced; verified: No consented live tracking end-to-end; assessment: Blocked.
-- **Maps and routing** — Implemented: Not complete in mobile UI; tested: Not evidenced end-to-end; deployed: No production map/routing provider verified; verified: No live route journey; assessment: Blocked.
-- **Notifications** — Implemented: Not complete; tested: Not evidenced; deployed: No production push delivery verified; verified: No device receipt evidence; assessment: Blocked.
-- **Payments and payouts** — Implemented: Not complete; tested: Not evidenced end-to-end; deployed: No payment provider/ledger workflow verified; verified: No transaction/reconciliation evidence; assessment: Blocked.
-- **Multilingual UX** — Implemented: Locale field only; translation system absent; tested: Not evidenced; deployed: Not deployed as a user-facing capability; verified: No language coverage verification; assessment: Blocked.
-- **CI / lint / Android bundle** — Implemented: Yes; tested: Latest observed PR checks green; deployed: CI active; verified: Does not prove installable production app; assessment: Operational.
-- **Release distribution** — Implemented: Preview release exists as draft, no assets observed; tested: Bundle validation; deployed: No signed production APK verified; verified: No installation evidence; assessment: Blocked.
-- **Operations / monitoring / recovery** — Implemented: Partial foundations; tested: Partial tests; deployed: Monitoring, alerting and restore drills not evidenced; verified: No incident/restore drill evidence; assessment: Blocked.
+Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-09:
 
-## Live Supabase evidence snapshot
+- Project is `ACTIVE_HEALTHY`, PostgreSQL 17, region `eu-central-1`.
+- 15 migrations and 18 public operational tables are present.
+- RLS is enabled on all 18 public tables. The four direct authenticated-user policies are owner-scoped policies on `public.profiles`; the other operational tables have no direct client policies or anon/authenticated table grants. Mission, dispatch, location and custody access is intended to pass through the authenticated API.
+- One Auth user and one profile exist. There are zero missions, runner profiles, mission events, custody handovers or custody evidence records.
+- No Supabase Edge Functions are deployed.
+- No production Runner API endpoint has been deployed or verified.
+- No public tables are added to the `supabase_realtime` publication. The API code has a private Realtime Broadcast outbox publisher; this is not evidence of a complete device-to-device live tracking journey.
+- The project is a live backend, not proof that a real mission has occurred.
 
-Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-08:
+## Capability assessment
 
-- Project status reported `ACTIVE_HEALTHY`, PostgreSQL 17, region `eu-central-1`.
-- Three migrations were applied.
-- One public application table was observed: `public.profiles`.
-- Row-level security was enabled with owner-scoped SELECT, INSERT, UPDATE and DELETE policies.
-- Profile timestamp trigger/function was present.
-- Supabase health, security and performance assessments were reported complete with no issues.
-- No Edge Functions were observed.
-- This is not evidence that the full Runner mission/dispatch/custody schema is deployed.
+- **Native Android client** — Implemented: Expo/React Native native project; tested: typecheck, bundle and native build CI; deployed: preview artifact pipeline; verified: no physical-device installation or acceptance evidence; assessment: Foundation.
+- **Supabase Auth** — Implemented: native signup, sign-in, password recovery, secure refresh-token storage and server-side JWT/JWKS verification; tested: automated auth and API tests; deployed: Supabase project active; verified: real-device signup, confirmation, recovery and login not evidenced; assessment: Partially deployed, end-to-end blocked.
+- **Authentication-to-operations handoff** — Implemented: PR #125 now requires a valid API origin and installed authenticated operations session before workspace redirect; tested: pending CI on PR #125; deployed: not merged; verified: not yet; assessment: In review.
+- **Profiles and roles** — Implemented: profile provisioning and server-verified `app_metadata` roles; tested: automated tests; deployed: profile table and role-related schema; verified: requester signup/profile lifecycle on a physical device not evidenced; assessment: Partially deployed. Runner, dispatcher and trust roles must be provisioned by trusted administration, never by client-selected metadata.
+- **Mission domain and persistence** — Implemented: mission lifecycle, transactional repositories, idempotency and event model; tested: domain and PostgreSQL integration CI; deployed: 18-table operational schema; verified: no real mission records or end-to-end journey; assessment: Foundation.
+- **Pricing** — Implemented: quote and policy engine; tested: domain tests; deployed: no production pricing policy configured; verified: no approved live quote; assessment: Blocked.
+- **Dispatch** — Implemented: eligibility-first candidate recommendations and dispatcher-confirmed offers; tested: Rust, PostgreSQL and API contract CI; deployed: no live API/worker; verified: no offer-to-acceptance journey; assessment: Foundation.
+- **Custody and evidence** — Implemented: challenge, two-party confirmation and evidence domain; tested: domain and PostgreSQL tests; deployed: operational tables present; verified: no physical pickup, transfer or delivery handover; assessment: Foundation.
+- **Location sharing** — Implemented: consent-aware native location runtime and server persistence; tested: runtime tests; deployed: no live API; verified: no fresh consented device location in a mission; assessment: Blocked.
+- **Maps** — Implemented: native MapLibre view with real map tiles, mission-coordinate pins and explicit location permission; tested: build/config validation; deployed: map client code; verified: no complete real mission map journey; assessment: Partial. The current map intentionally does not claim road geometry or ETA.
+- **Routing** — Implemented: OSRM-compatible server adapter; tested: adapter tests; deployed: no routing provider configured; verified: no production route or distance; assessment: Blocked.
+- **Manifest screening** — Implemented: fail-closed adapter; tested: adapter tests; deployed: no screening provider configured; verified: no approved live manifest; assessment: Blocked.
+- **Notifications and live events** — Implemented: transactional outbox and private Realtime Broadcast publisher; tested: outbox and API tests; deployed: no Runner API/worker; verified: no device notification or live tracking event journey; assessment: Blocked.
+- **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted language selection and a small shared dictionary (approximately 19 keys); tested: locale negotiation tests; deployed: language foundation in the app; verified: requester, runner, dispatch and trust screens remain substantially hardcoded; assessment: Partial, not complete.
+- **Payments** — Intentionally disabled by product direction. No payment provider, card collection or payout workflow is enabled. Do not add payment dependencies without a separate explicit decision.
+- **API container** — Implemented: Node.js 24 API host and Docker image; tested: CI builds the API container and PostgreSQL integration tests; deployed: no host/runtime; verified: public `/ready` has not passed; assessment: Blocked.
+- **Android release pipeline** — Implemented: PR #124 merged clean native compilation, APK alignment/signature verification and artifact publication; tested: latest merged-branch Android build succeeded; deployed: preview artifact available from CI; verified: no device installation test. Persistent production signing workflow is present but requires its own protected keystore secrets before a tagged production release.
+- **Operations, monitoring and recovery** — Implemented: partial health/readiness, structured errors, outbox retry and location-retention foundations; tested: automated tests; deployed: API runtime not live; verified: no production alert, incident or restore drill; assessment: Blocked.
 
 ## P0 — production transaction blockers
 
-- [ ] Confirm hosted Supabase Auth issuer, audience, signing algorithm and JWKS behavior using a real issued access token.
-- [ ] Configure and test `runner://auth/callback` and password-recovery redirects on physical Android and iOS devices.
-- [ ] Deploy the API host with the Supabase verifier and production database adapter; prove readiness and authenticated health.
-- [ ] Define and test trusted administrative role provisioning, rotation and revocation with an audit trail. Never trust client-editable user metadata for roles.
-- [ ] Inventory repository migrations against the live Supabase schema; deploy operational tables only after migration review, backup/rollback plan and RLS tests.
-- [ ] Complete customer registration → authenticated mission creation → quote → dispatch publication.
-- [ ] Complete Runner onboarding/eligibility → offer delivery → accept/decline → assignment.
-- [ ] Complete pickup → custody challenge/evidence → delivery confirmation with idempotency and audit events.
-- [ ] Implement native map display and a verified routing provider; do not render fabricated routes or distances.
-- [ ] Run physical-device acceptance tests and publish a signed installable Android build.
+- [ ] Select and deploy a zero-cost API runtime without silently relying on a sleeping hobby host. Keep free-tier request/CPU/database limits explicit and fail closed at quota.
+- [ ] Configure the API's database credential, trusted Supabase issuer/JWKS, public origin and production readiness checks. Keep all database and provider secrets server-side.
+- [ ] Configure an approved routing endpoint, manifest-screening endpoint/token and non-zero, owner-approved pricing policy. The API must remain not-ready until every required provider passes health checks.
+- [ ] Configure `EXPO_PUBLIC_RUNNER_API_URL` in the Android build environment and prove the public `/ready` endpoint is healthy from a device.
+- [ ] Verify signup, email confirmation, sign-in, refresh, password recovery and logout on a physical Android device.
+- [ ] Verify trusted role provisioning, rotation and revocation with audit evidence. Do not allow self-promotion to Runner, dispatcher or trust roles.
+- [ ] Complete requester signup → authenticated mission draft → server quote → manifest approval → dispatch publication.
+- [ ] Complete Runner eligibility → offer delivery → accept/decline → assignment.
+- [ ] Complete pickup → two-party custody challenge/evidence → delivery confirmation, with idempotency and audit events.
+- [ ] Complete a real, consented location-sharing and map-tracking journey. Do not draw a fabricated road route or display an unverified ETA.
+- [ ] Record the first genuine mission only after the participants, item, route, consent and physical handover are real. Never seed demo records to satisfy this gate.
 
 ## P1 — operational completeness
 
-- [ ] Consent-first location permissions, foreground/background behavior, retention and revocation.
+- [ ] Complete translations for every requester, runner, dispatch and trust screen, including validation, errors, accessibility labels and status text across all 12 locales.
+- [ ] Consent-first foreground/background location behavior, retention and revocation on physical devices.
 - [ ] Push notification registration, delivery, retries and deep links.
-- [ ] Payment authorization/capture, refunds, Runner earnings, payout state and reconciliation; keep payment secrets server-side.
 - [ ] Trust and safety administration, incident queues and audited privileged actions.
 - [ ] Monitoring, structured logs, actionable alerts, backup policy and tested restore procedure.
-- [ ] Multilingual resource catalog, language selection, device-locale detection and locale-aware currency/date/number formatting.
+- [ ] Privacy, legal, item restrictions, insurance, support, claims and emergency processes approved for the launch geography.
+- [ ] Persistent Android signing identity configured through protected GitHub Actions secrets, backed up offline and verified with a tagged release.
 
 ## P2 — scale and refinement
 
@@ -76,11 +79,11 @@ Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-08:
 - [ ] Dispatch optimization and network-liquidity forecasting validated against real operational data.
 - [ ] Fraud/risk signals with explainable, reviewable decisions.
 - [ ] Analytics and service-level reporting.
-- [ ] Regional rollout and localization coverage.
+- [ ] Regional rollout and localization quality review.
 
 ## CI and merge policy
 
-- Keep required lint, typecheck, unit/domain, PostgreSQL integration, Rust, migration and Android bundle checks enabled for pull requests.
+- Keep required lint, typecheck, unit/domain, PostgreSQL integration, Rust, migration and Android native checks enabled for pull requests.
 - A skipped Supabase Preview check is not a passed deployment check. It is acceptable only when the preview environment is intentionally unavailable; the skip must remain visible and must not be used to claim deployment validation.
 - Never merge with a failing required check, unresolved security finding or unreviewed destructive migration.
 - A successful bundle export is not a signed APK, installation test or release.
@@ -88,11 +91,11 @@ Observed against project `yqztxlfqkmchhjksbkgh` on 2026-12-08:
 
 ## Evidence log
 
-- 2026-12-08: PR #108 merged; fabricated Johannesburg missions/rewards/decorative demo activity removed from home screen and replaced by truthful API-readiness disclosure.
-- 2026-12-08: PR #109 merged to its feature branch; PR #111 subsequently integrated the Supabase mobile identity foundation, server-side JWT verification, profile provisioning and offline migration validation onto main.
-- 2026-12-08: Supabase live project inspected; `public.profiles`, owner RLS policies and three applied migrations observed.
-- 2026-12-08: PR #111 passed lint, typecheck, Android bundle, native Android preview packaging, Rust, PostgreSQL/domain and offline migration validation before merging. Supabase Preview was skipped and is not counted as deployment proof.
-- 2026-12-08: PRs #106 and #107 merged Android preview signing, signature verification, SHA-256 checksums and native build stability. Preview signing is not production signing.
+- 2026-12-09: PR #124 merged as `699765a34295a1ddd43e620df8bb471ee99951f7`; persistent Android release workflow, signing verification and operational documentation added.
+- 2026-12-09: Android native preview build on PR #124 completed compilation, signing, verification and artifact upload successfully.
+- 2026-12-09: Supabase live audit observed 18 public tables, RLS enabled on all 18, 15 migrations, one Auth user/profile, zero mission or custody activity, and zero deployed Edge Functions.
+- 2026-12-09: PR #125 added strict API-origin validation and stopped identity-only sessions from being treated as operational sessions; CI is in progress.
+- 2026-12-09: The mobile map source uses MapLibre and real map tiles but explicitly disclaims road routing and ETA until a production routing provider is configured.
 
 ## Change discipline
 
