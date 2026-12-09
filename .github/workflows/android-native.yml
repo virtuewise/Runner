@@ -24,6 +24,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       EXPO_PUBLIC_RUNNER_API_URL: ${{ vars.EXPO_PUBLIC_RUNNER_API_URL }}
+      EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS: ${{ vars.EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS || 'false' }}
       EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
     steps:
