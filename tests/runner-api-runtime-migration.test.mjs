@@ -46,6 +46,31 @@ test("Supabase API-role migration creates an isolated login and verified private
         PRIMARY KEY (id, inserted_at)
       );
       ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+      CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION postgres;
+      CREATE OR REPLACE FUNCTION auth.uid()
+      RETURNS uuid
+      LANGUAGE sql STABLE
+      AS $uid$
+        SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $uid$;
+      CREATE OR REPLACE FUNCTION auth.jwt()
+      RETURNS jsonb
+      LANGUAGE sql STABLE
+      AS $jwt$
+        SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
+      $jwt$;
+      GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+      GRANT EXECUTE ON FUNCTION auth.jwt() TO authenticated;
+      CREATE TABLE IF NOT EXISTS public.missions (
+        id uuid PRIMARY KEY,
+        requester_id uuid NOT NULL,
+        assigned_runner_id uuid
+      );
+      CREATE TABLE IF NOT EXISTS public.mission_legs (
+        id uuid PRIMARY KEY,
+        mission_id uuid NOT NULL REFERENCES public.missions(id),
+        assigned_runner_id uuid
+      );
       CREATE OR REPLACE FUNCTION realtime.send(
         payload jsonb,
         event text,
@@ -110,6 +135,58 @@ test("Supabase API-role migration creates an isolated login and verified private
       can_read_realtime_messages: false,
       can_insert_realtime_messages: false,
     });
+
+    const policy = await client.query(`
+      SELECT cmd, roles::text AS roles, qual
+      FROM pg_policies
+      WHERE schemaname = 'realtime'
+        AND tablename = 'messages'
+        AND policyname = 'runner_mission_participants_receive_private_broadcasts'
+    `);
+    assert.equal(policy.rows.length, 1);
+    assert.equal(policy.rows[0].cmd, "SELECT");
+    assert.match(policy.rows[0].roles, /authenticated/);
+    assert.match(policy.rows[0].qual, /runner:aggregate/);
+    assert.equal(await client.query(
+      "SELECT has_table_privilege('anon', 'realtime.messages', 'SELECT') AS allowed",
+    ).then(result => result.rows[0].allowed), false);
+
+    const missionId = "10000000-0000-4000-8000-000000000001";
+    const requesterId = "20000000-0000-4000-8000-000000000001";
+    const runnerId = "30000000-0000-4000-8000-000000000001";
+    await client.query(
+      "INSERT INTO public.missions (id, requester_id) VALUES ($1, $2)",
+      [missionId, requesterId],
+    );
+    await client.query(
+      "INSERT INTO public.mission_legs (id, mission_id, assigned_runner_id) VALUES ($1, $2, $3)",
+      ["40000000-0000-4000-8000-000000000001", missionId, runnerId],
+    );
+    await client.query(
+      "INSERT INTO realtime.messages (id, payload, event, topic, private, extension) VALUES ($1, $2::jsonb, $3, $4, true, 'broadcast')",
+      ["50000000-0000-4000-8000-000000000001", JSON.stringify({ missionId }), "mission.updated", `runner:aggregate:${missionId}`],
+    );
+
+    const visibleAs = async (userId, runnerRole) => {
+      await client.query("RESET ROLE");
+      await client.query("SET LOCAL ROLE authenticated");
+      await client.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [userId]);
+      await client.query(
+        "SELECT set_config('request.jwt.claims', $1, true)",
+        [JSON.stringify({ sub: userId, role: "authenticated", app_metadata: { runner_role: runnerRole } })],
+      );
+      const result = await client.query(
+        "SELECT count(*)::integer AS count FROM realtime.messages WHERE topic = $1",
+        [`runner:aggregate:${missionId}`],
+      );
+      return result.rows[0].count;
+    };
+    assert.equal(await visibleAs(requesterId, "requester"), 1);
+    assert.equal(await visibleAs(runnerId, "runner"), 1);
+    assert.equal(await visibleAs("60000000-0000-4000-8000-000000000001", "requester"), 0);
+    assert.equal(await visibleAs("70000000-0000-4000-8000-000000000001", "dispatcher"), 1);
+    assert.equal(await visibleAs("80000000-0000-4000-8000-000000000001", "trust_operator"), 1);
+    await client.query("RESET ROLE");
 
     const definition = await client.query(`
       SELECT prosecdef, proconfig
