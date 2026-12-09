@@ -1,3 +1,4 @@
+---
 name: Android signed release
 
 on:
@@ -21,7 +22,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # public client key
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
     steps:
       - name: Check out tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -33,7 +34,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: npm
+          package-manager-cache: false
 
       - name: Validate tag and app versions
         shell: bash
@@ -77,7 +78,8 @@ jobs:
       - name: Compile standalone APK and AAB
         working-directory: android
         run: |
-          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease :app:bundleRelease \
+            --no-daemon --stacktrace
 
       - name: Sign and verify with persistent release identity
         id: signing
@@ -95,7 +97,9 @@ jobs:
           keystore="$work/runner-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           test -s "$keystore"
-          keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          keytool -list -keystore "$keystore" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
 
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           apk_in="android/app/build/outputs/apk/release/app-release.apk"
@@ -128,10 +132,12 @@ jobs:
       - name: Publish signed Android release
         env:
           GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.signing.outputs.APK }}
+          AAB_PATH: ${{ steps.signing.outputs.AAB }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "${{ steps.signing.outputs.APK }}#Runner Android APK" \
-            "${{ steps.signing.outputs.AAB }}#Runner Android App Bundle" \
+            "$APK_PATH#Runner Android APK" \
+            "$AAB_PATH#Runner Android App Bundle" \
             release-assets/SHA256SUMS.txt#SHA-256-checksums \
             --title "Runner ${GITHUB_REF_NAME#android-v}" \
             --generate-notes
