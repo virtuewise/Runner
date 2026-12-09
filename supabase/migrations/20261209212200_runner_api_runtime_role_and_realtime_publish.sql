@@ -1,0 +1,90 @@
+-- Dedicated API login: no password is embedded in migrations or source control.
+-- Set its password through the trusted Supabase SQL editor before configuring Hyperdrive.
+DO $role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'runner_api') THEN
+    CREATE ROLE runner_api LOGIN BYPASSRLS NOINHERIT;
+  ELSE
+    ALTER ROLE runner_api WITH LOGIN BYPASSRLS NOINHERIT;
+  END IF;
+END
+$role$;
+
+COMMENT ON ROLE runner_api IS
+  'Runner API-only database login. Password is intentionally unset by migrations; set it privately before runtime deployment.';
+
+GRANT CONNECT ON DATABASE postgres TO runner_api;
+GRANT USAGE ON SCHEMA public TO runner_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO runner_api;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO runner_api;
+
+-- Future operational tables and identity/profile tables are owned by postgres migrations.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO runner_api;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO runner_api;
+
+-- Keep the publisher outside PostgREST-exposed schemas. The API login receives
+-- execute-only access; it cannot read or write the Realtime messages table itself.
+CREATE SCHEMA IF NOT EXISTS runner_internal AUTHORIZATION postgres;
+REVOKE ALL ON SCHEMA runner_internal FROM PUBLIC;
+REVOKE ALL ON SCHEMA runner_internal FROM anon, authenticated, service_role;
+GRANT USAGE ON SCHEMA runner_internal TO runner_api;
+
+CREATE OR REPLACE FUNCTION runner_internal.publish_realtime(
+  p_payload jsonb,
+  p_event text,
+  p_topic text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, realtime, runner_internal
+AS $function$
+DECLARE
+  generated_id uuid := gen_random_uuid();
+  final_payload jsonb;
+  persisted boolean;
+BEGIN
+  IF p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' THEN
+    RAISE EXCEPTION 'Realtime payload must be a JSON object'
+      USING ERRCODE = '22023';
+  END IF;
+  IF p_event IS NULL OR length(p_event) < 1 OR length(p_event) > 128 THEN
+    RAISE EXCEPTION 'Realtime event name is invalid'
+      USING ERRCODE = '22023';
+  END IF;
+  IF p_topic IS NULL OR length(p_topic) < 1 OR length(p_topic) > 255 THEN
+    RAISE EXCEPTION 'Realtime topic is invalid'
+      USING ERRCODE = '22023';
+  END IF;
+
+  final_payload := jsonb_set(p_payload, '{id}', to_jsonb(generated_id), true);
+  PERFORM realtime.send(final_payload, p_event, p_topic, true);
+
+  -- Supabase realtime.send currently catches internal insert exceptions and
+  -- emits a warning instead of propagating them. Verify persistence explicitly
+  -- so the transactional outbox can retry instead of falsely acknowledging loss.
+  SELECT EXISTS (
+    SELECT 1
+    FROM realtime.messages AS published
+    WHERE published.topic = p_topic
+      AND published.event = p_event
+      AND published.private IS TRUE
+      AND published.extension = 'broadcast'
+      AND published.payload ->> 'id' = generated_id::text
+      AND published.inserted_at >= timezone('utc', clock_timestamp()) - interval '30 seconds'
+  )
+  INTO persisted;
+
+  IF NOT persisted THEN
+    RAISE EXCEPTION 'Realtime broadcast persistence verification failed'
+      USING ERRCODE = '55000';
+  END IF;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text)
+  FROM anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) TO runner_api;
