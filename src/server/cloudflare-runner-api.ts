@@ -256,7 +256,7 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
           capability: "notifications",
           healthCheck: async () => {
             const result = await pool.query(
-              "select to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null as available",
+              "select to_regprocedure('runner_internal.publish_realtime(jsonb,text,text)') is not null and has_function_privilege(current_user, 'runner_internal.publish_realtime(jsonb,text,text)', 'EXECUTE') as available",
             );
             return result.rows[0]?.available === true ? "ready" : "unavailable";
           },
