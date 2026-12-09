@@ -66,8 +66,8 @@ jobs:
           path = Path("android/build.gradle")
           source = path.read_text()
           updated, count = re.subn(
-              r'(ndkVersion\\s*=\\s*)["\\'][^"\\']+["\\']',
-              r'\\g<1>"27.3.13750724"',
+              r'(ndkVersion\s*=\s*)["\'][^"\']+["\']',
+              r'\g<1>"27.3.13750724"',
               source,
           )
           if count != 1:
