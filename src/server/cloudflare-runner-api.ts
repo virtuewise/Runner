@@ -436,10 +436,13 @@ async function readBoundedRequest(request: Request): Promise<Request | Response>
       offset += chunk.byteLength;
     }
   }
+  const requestBody = body === undefined
+    ? undefined
+    : body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer;
   return new Request(request.url, {
     method,
     headers: sanitizeRequestHeaders(request.headers),
-    ...(body === undefined ? {} : { body }),
+    ...(requestBody === undefined ? {} : { body: requestBody }),
     redirect: "error",
     signal: request.signal,
   });
