@@ -1,17 +1,24 @@
 # Runner API host
 
-This repository now includes a containerized Node.js host for the existing PostgreSQL-backed Runner API. The host composes the existing authenticated mission, dispatch, custody, incident, tracking and outbox handlers; it does not create sample missions or weaken operational RLS.
+This repository includes two deployment adapters for the same PostgreSQL-backed Runner API:
+
+- A containerized Node.js 24 host for a conventional always-on runtime.
+- A Cloudflare Workers + Hyperdrive adapter designed for a strictly zero-cost pilot on the Workers Free plan.
+
+Both compose the same authenticated mission, dispatch, custody, incident, tracking and transactional outbox handlers. Neither creates sample missions or weakens mobile-client RLS.
+
+For the no-payment, zero-cost pilot path, follow [Cloudflare Free API runtime](./cloudflare-free-api.md). It documents the hard CPU/request/database quotas and the manual account configuration required before deployment.
 
 ## Runtime
 
-- Node.js 24
-- Supabase PostgreSQL over TLS
-- Supabase Auth JWT/JWKS verification
-- Supabase Realtime private Broadcast via `realtime.send(..., true)`
-- Explicit OSRM-compatible routing and manifest-screening providers
-- HTTPS termination at the hosting platform
+- Node.js 24 API and shared Fetch request handler.
+- Supabase PostgreSQL with a dedicated `runner_api` login.
+- Supabase Auth JWT/JWKS verification; the mobile app never receives a database password or service-role key.
+- Private Supabase Realtime Broadcast through `runner_internal.publish_realtime`, which verifies the broadcast row was persisted before the outbox is acknowledged.
+- Explicit OSRM-compatible routing and manifest-screening providers.
+- HTTPS termination at the hosting platform or trusted database proxy.
 
-Build locally:
+Build the container locally:
 
 ```sh
 docker build -t runner-api .
@@ -21,48 +28,38 @@ Run with the environment variables below. Do not put server secrets in the mobil
 
 ## Required environment
 
-- `DATABASE_URL`: Supabase PostgreSQL connection string; use the Supavisor pooler connection string. The host enforces TLS, so remove any `sslmode` query parameter from the URL.
+- `DATABASE_URL`: PostgreSQL connection string using the dedicated `runner_api` login. For a conventional Node host, use a TLS-enabled Supabase connection. For Cloudflare Workers, configure the direct Supabase connection in Hyperdrive and bind it as `RUNNER_DB`; do not put the raw database URL in Worker variables.
 - `SUPABASE_URL`: Supabase project HTTPS origin.
-- `RUNNER_API_PUBLIC_ORIGIN`: Canonical public HTTPS origin of this API, without a path.
+- `RUNNER_API_PUBLIC_ORIGIN`: Canonical public HTTPS origin of the Node API, without a path.
 - `RUNNER_ROUTING_BASE_URL`: HTTPS origin of an OSRM-compatible routing service.
 - `RUNNER_ROUTING_HEALTH_URL`: Provider health endpoint used by readiness checks.
-- `RUNNER_MANIFEST_SCREENING_URL`: HTTPS endpoint that accepts Runner manifest screening requests.
+- `RUNNER_MANIFEST_SCREENING_URL`: HTTPS endpoint that accepts Runner manifest-screening requests.
 - `RUNNER_MANIFEST_SCREENING_HEALTH_URL`: Authenticated provider health endpoint.
 - `RUNNER_MANIFEST_SCREENING_TOKEN`: Server-only bearer credential for manifest screening.
-- `RUNNER_PRICING_POLICIES_JSON`: Currency-keyed JSON pricing policies.
+- `RUNNER_PRICING_POLICIES_JSON`: Currency-keyed, owner-approved pricing policies. The combined base, distance and handling amount must be non-zero.
 - `RUNNER_PRICING_SERVICE_ACTOR_ID`: UUID for the trusted pricing service actor.
 
-Optional: `HOST` (defaults to `0.0.0.0`) and `PORT` (defaults to `8080`).
+Optional Node-host settings: `HOST` (defaults to `0.0.0.0`) and `PORT` (defaults to `8080`).
 
-Example pricing shape (replace values with an approved commercial policy):
+## Database role
 
-```json
-{
-  "ZAR": {
-    "version": "za-policy-1",
-    "currency": "ZAR",
-    "baseMinor": 0,
-    "perKilometreMinor": 0,
-    "handlingMinor": 0,
-    "platformFeeBasisPoints": 0,
-    "runnerShareBasisPoints": 0,
-    "quoteValidityMinutes": 15
-  }
-}
-```
+Migration `20261209212200_runner_api_runtime_role_and_realtime_publish.sql` creates `runner_api` with no password. It is a non-superuser server login with narrowly scoped public-schema DML and RLS bypass for server-enforced authorization. It has no grants to `auth`, `storage` or `vault`, and can execute only the private Realtime publishing wrapper outside the PostgREST-exposed schemas.
 
-The example is a schema illustration only, not a live price recommendation. Do not deploy zero-valued policies for real customer work.
+Set a unique password privately in Supabase before creating the runtime connection. Do not use the `postgres` login, a mobile credential or a Supabase service-role key as the Runner API database credential.
 
 ## Mobile connection
 
-Build the mobile app with `EXPO_PUBLIC_RUNNER_API_URL` set to the public HTTPS origin for the API. This is a public URL, not a secret. The mobile app continues to authenticate directly with Supabase and sends its short-lived access token to the Runner API.
+Build the mobile app with `EXPO_PUBLIC_RUNNER_API_URL` set to the public HTTPS origin for the API. This URL is public, not a secret. The mobile app continues to authenticate directly with Supabase and sends its short-lived access token to the Runner API.
+
+For the Cloudflare Free runtime, leave `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false`. Mobile uses durable event replay polling every 5 seconds and tracking snapshot refresh every 10 seconds; long-lived SSE is disabled to stay within the Free CPU budget.
 
 ## Fail-closed behavior
 
 - Readiness returns unavailable if PostgreSQL or any required provider is unhealthy.
 - Mission creation is denied unless manifest screening explicitly returns `approved: true`.
 - Mission distance is calculated by the configured routing provider; missing coordinates or provider failures do not fall back to straight-line estimates.
-- Runner roles are read only from signed Supabase `app_metadata`; the signup path provisions only the least-privileged `requester` role.
-- Realtime outbox events are sent to private channels and include the durable outbox message ID so consumers can deduplicate at-least-once delivery.
+- Runner roles are read only from signed Supabase `app_metadata`; signup provisions only the least-privileged `requester` role.
+- Realtime outbox events are sent to private channels through a verified database wrapper. If the broadcast row is not persisted, the publisher raises an error and the outbox retries.
+- The product remains payment-free. No card collection, payment processor or payout integration is enabled.
 
-This host is deployable, but it is not live until the required provider endpoints, pricing policy, database connection and hosting environment are configured and the public `/ready` endpoint passes verification.
+This API is not live until the database role, hosting environment, routing and manifest-screening providers, approved pricing policy and public API origin are configured and the public `/ready` endpoint passes verification. A successful container build or Worker deploy alone is not production readiness.
