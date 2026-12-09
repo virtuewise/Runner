@@ -26,6 +26,20 @@ function placeLabel(value: Readonly<Record<string, unknown>>): string {
   return "Location details restricted";
 }
 
+
+function coordinateOf(value: Readonly<Record<string, unknown>>): { latitude: number; longitude: number } | null {
+  const latitudeValue = value.latitude;
+  const longitudeValue = value.longitude;
+  if ((typeof latitudeValue !== "number" && typeof latitudeValue !== "string") ||
+      (typeof longitudeValue !== "number" && typeof longitudeValue !== "string") ||
+      String(latitudeValue).trim() === "" || String(longitudeValue).trim() === "") return null;
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+  return { latitude, longitude };
+}
+
 function timeLabel(value: string | null | undefined): string {
   if (!value) return "Not scheduled";
   const date = new Date(value);
@@ -233,6 +247,30 @@ export default function MissionTrackingScreen() {
                 </View>
                 <View style={s.routeDotEnd} />
               </View>
+              {(() => {
+                const pickup = coordinateOf(mission.pickup);
+                const destination = coordinateOf(mission.destination);
+                const runnerLocation = mission.legs.find(leg => leg.location)?.location ?? null;
+                if (!pickup && !destination && !runnerLocation) return null;
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push({
+                      pathname: "/map",
+                      params: {
+                        pickupLabel: placeLabel(mission.pickup),
+                        destinationLabel: placeLabel(mission.destination),
+                        ...(pickup ? { pickupLat: String(pickup.latitude), pickupLng: String(pickup.longitude) } : {}),
+                        ...(destination ? { destinationLat: String(destination.latitude), destinationLng: String(destination.longitude) } : {}),
+                        ...(runnerLocation ? { runnerLat: String(runnerLocation.latitude), runnerLng: String(runnerLocation.longitude) } : {}),
+                      },
+                    })}
+                    style={s.mapButton}
+                  >
+                    <Text style={s.mapButtonText}>OPEN INTERACTIVE MAP ↗</Text>
+                  </Pressable>
+                );
+              })()}
             </View>
 
             <Text style={s.sectionTitle}>RELAY EXECUTION</Text>
@@ -331,6 +369,8 @@ const s = StyleSheet.create({
   syncLive: { color: C.green },
   summary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 12 },
   status: { color: C.orange, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
+  mapButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: C.orange, paddingHorizontal: 14, paddingVertical: 12, marginTop: 8 },
+  mapButtonText: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   summaryMeta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
   route: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.border },
   routeDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: C.orange },
