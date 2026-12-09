@@ -154,10 +154,14 @@ test("Supabase API-role migration creates an isolated login and verified private
     assert.match(policy.rows[0].qual, /runner:aggregate/);
     const helperPrivileges = await client.query(`
       SELECT
+        has_schema_privilege('authenticated', 'runner_internal', 'USAGE') AS authenticated_can_use_schema,
+        has_schema_privilege('anon', 'runner_internal', 'USAGE') AS anon_can_use_schema,
         has_function_privilege('authenticated', 'runner_internal.can_receive_mission_broadcast(text)', 'EXECUTE') AS authenticated_can_check,
         has_function_privilege('anon', 'runner_internal.can_receive_mission_broadcast(text)', 'EXECUTE') AS anon_can_check
     `);
     assert.deepEqual(helperPrivileges.rows[0], {
+      authenticated_can_use_schema: true,
+      anon_can_use_schema: false,
       authenticated_can_check: true,
       anon_can_check: false,
     });
