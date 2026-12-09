@@ -464,7 +464,7 @@ export async function handleRunnerCloudflareFetch(
 
   // Long-lived SSE requests exceed the Workers Free 10ms CPU budget over
   // repeated polling cycles. Mobile uses durable event replay + 10s snapshots.
-  if (request.method === "GET" && /^\\/v1\\/missions\\/[^/]+\\/events\\/stream$/.test(url.pathname)) {
+  if (request.method === "GET" && /^\/v1\/missions\/[^/]+\/events\/stream$/.test(url.pathname)) {
     return new Response(JSON.stringify({ error: "EVENT_STREAMING_DISABLED_ON_FREE_RUNTIME" }), {
       status: 501,
       headers: {
