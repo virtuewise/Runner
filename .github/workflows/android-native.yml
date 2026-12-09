@@ -53,7 +53,7 @@ jobs:
         run: npm run doctor
       - name: Generate a clean Android native project
         run: npx expo prebuild --platform android --no-install --clean
-      - name: Pin generated Gradle project to the preinstalled Android NDK
+      - name: Pin React Native NDK to the installed Android toolchain
         shell: bash
         run: |
           set -euo pipefail
@@ -63,21 +63,22 @@ jobs:
           old_version = "27.1.12297006"
           new_version = "27.3.13750724"
           changed = []
-          for root in (Path("node_modules"), Path("android")):\n    for path in root.rglob("*"):
-              if not path.is_file() or path.suffix not in {".gradle", ".kts", ".toml", ".properties"}:
-                  continue
-              try:
-                  source = path.read_text()
-              except UnicodeDecodeError:
-                  continue
-              if old_version in source:
-                  path.write_text(source.replace(old_version, new_version))
-                  changed.append(str(path))
+          for root in (Path("node_modules"), Path("android")):
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix not in {".gradle", ".kts", ".toml", ".properties"}:
+                      continue
+                  try:
+                      source = path.read_text()
+                  except UnicodeDecodeError:
+                      continue
+                  if old_version in source:
+                      path.write_text(source.replace(old_version, new_version))
+                      changed.append(str(path))
           if not changed:
-              raise SystemExit("Expo-generated Android project did not contain the expected NDK version 27.1.12297006")
+              raise SystemExit("React Native/Expo project did not contain the expected NDK version 27.1.12297006")
           print("Pinned NDK version in: " + ", ".join(changed))
           PY
-          grep -Rni "ndkVersion\\|27.3.13750724" android --include='*.gradle' --include='*.kts' --include='*.toml' --include='*.properties'
+          grep -Rni "ndkVersion\\|27.3.13750724" node_modules/react-native/gradle android --include='*.gradle' --include='*.kts' --include='*.toml' --include='*.properties'
       - name: Compile standalone Android preview
         working-directory: android
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
