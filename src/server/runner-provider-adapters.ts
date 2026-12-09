@@ -116,7 +116,7 @@ export function createSupabaseRealtimeOutboxPublisher(
         payload: message.payload,
       };
       const result = await database.query(
-        "select realtime.send($1::jsonb, $2::text, $3::text, true)",
+        "select runner_internal.publish_realtime($1::jsonb, $2::text, $3::text)",
         [payload, message.eventType, topic],
       );
       if (result.rowCount !== 1) throw new Error("REALTIME_OUTBOX_PUBLISH_FAILED");
