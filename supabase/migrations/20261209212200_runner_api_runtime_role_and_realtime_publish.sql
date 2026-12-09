@@ -13,6 +13,11 @@ $role$;
 COMMENT ON ROLE runner_api IS
   'Runner API-only database login. Password is intentionally unset by migrations; set it privately before runtime deployment.';
 
+ALTER ROLE runner_api SET search_path TO pg_catalog, public;
+ALTER ROLE runner_api SET statement_timeout TO '15s';
+ALTER ROLE runner_api SET lock_timeout TO '5s';
+ALTER ROLE runner_api SET idle_in_transaction_session_timeout TO '30s';
+
 DO $database$
 BEGIN
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO runner_api', current_database());
