@@ -41,12 +41,12 @@ workflow logs or source files.
 ## Release
 
 1. Confirm the four signing secrets exist.
-2. Confirm `app.json`, `package.json` and `CHANGELOG.md` contain the same
-   release version.
-3. Merge the release commit to `main`.
-4. Create and push an annotated tag, for example `android-v0.1.0`.
-5. Inspect the workflow, APK signature certificate, AAB signature and SHA-256
-   checksums before distributing the release.
+2. Keep `app.json`, `package.json` and `CHANGELOG.md` on the same release version.
+3. Set `expo.android.versionCode` to `major × 1,000,000 + minor × 1,000 + patch`;
+   keep minor and patch at or below 999. For `0.1.0`, the code is `1000`.
+4. Merge the release commit to `main`.
+5. Create and push an annotated stable tag, for example `android-v0.1.0`.
+6. Inspect the APK and AAB signer fingerprints and SHA-256 checksums.
 
 The workflow fails closed when any required secret is missing, the tag is not
 on `main`, or the tag version does not match the app/package/changelog.
