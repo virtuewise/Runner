@@ -125,6 +125,7 @@ function parsePricingPolicies(raw: string): Map<string, PricingPolicy> {
         typeof policy.version !== "string" || !policy.version.trim() ||
         integerKeys.some(key => !Number.isSafeInteger(policy[key]) || Number(policy[key]) < 0) ||
         Number(policy.quoteValidityMinutes) < 1 ||
+        Number(policy.baseMinor) + Number(policy.perKilometreMinor) + Number(policy.handlingMinor) <= 0 ||
         Number(policy.platformFeeBasisPoints) + Number(policy.runnerShareBasisPoints) > 10_000) {
       throw new Error(`Invalid pricing policy for ${currency}`);
     }
