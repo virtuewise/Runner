@@ -99,11 +99,8 @@ REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text)
 GRANT EXECUTE ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) TO runner_api;
 
 -- Private Realtime channels are visible only to authenticated mission
--- participants and trusted operational roles. Anonymous clients receive no
--- access to the messages table.
-REVOKE SELECT ON realtime.messages FROM PUBLIC, anon;
-GRANT SELECT ON realtime.messages TO authenticated;
-
+-- participants and trusted operational roles. The existing table grants
+-- remain untouched; RLS denies anonymous rows and scopes authenticated reads.
 DROP POLICY IF EXISTS runner_mission_participants_receive_private_broadcasts
   ON realtime.messages;
 CREATE POLICY runner_mission_participants_receive_private_broadcasts
