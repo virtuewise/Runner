@@ -2,7 +2,7 @@ import { createRunnerPostgresPool } from "../src/server/postgres-pool.ts";
 import { startSupabaseRunnerPostgresProcess } from "../src/server/supabase-runner-postgres-process.ts";
 import {
   createManifestScreeningAdapter,
-  createOsrmDistanceEstimator,
+  createOpenRouteServiceDistanceEstimator,
   createSupabaseRealtimeOutboxPublisher,
 } from "../src/server/runner-provider-adapters.ts";
 
@@ -85,7 +85,7 @@ const processHandle = await startSupabaseRunnerPostgresProcess({
       if (!policy) throw new Error("PRICING_CURRENCY_NOT_CONFIGURED");
       return policy;
     },
-    estimateDistanceMetres: createOsrmDistanceEstimator({ baseUrl: routingBaseUrl }),
+    estimateDistanceMetres: createOpenRouteServiceDistanceEstimator({ baseUrl: routingBaseUrl, apiKey: routingApiKey }),
     screenManifest: createManifestScreeningAdapter({ url: screeningUrl, bearerToken: screeningToken }),
     pricingServiceActorId,
   },
