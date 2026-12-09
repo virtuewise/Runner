@@ -78,14 +78,14 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
 
 6. Add these GitHub Actions secrets:
 
-   - `CLOUDFLARE_API_TOKEN` — Worker Scripts: Edit and Account Settings: Read.
+   - `CLOUDFLARE_API_TOKEN` — Worker Scripts: Edit, Account Settings: Read and Hyperdrive: Read.
    - `RUNNER_MANIFEST_SCREENING_TOKEN`
    - `RUNNER_PRICING_POLICIES_JSON`
    - `RUNNER_PRICING_SERVICE_ACTOR_ID`
 
 7. Configure a real, approved HTTPS routing service with an OSRM-compatible API and a real manifest-screening service. The deployment workflow fails closed if either provider, the pricing policy, Supabase Auth or the database binding is missing or unhealthy. Do not point production at a public demo router or a placeholder screening endpoint.
 8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
-9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`.
+9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`. The Worker checks that its database session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres` will fail readiness.
 10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Build the native Android app again so the API origin is embedded in the app.
 11. Verify signup/sign-in, authenticated API readiness, mission draft, quote, publish, dispatch offer, runner acceptance, location consent, pickup custody and delivery custody on real devices before recording a genuine mission.
 
