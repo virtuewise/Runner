@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { RUNNER_LOCALE_LABELS, RUNNER_LOCALES, useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { useRouter } from "expo-router";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
+import { hasRunnerOperationsSession, subscribeRunnerOperationsSession } from "../src/api/operations-runtime.ts";
 import {
   ActivityIndicator,
   Pressable,
@@ -48,10 +49,20 @@ export default function HomeScreen() {
   const readinessUrl = getReadinessUrl();
 
   useEffect(() => {
-    // Returning users should land in the authenticated workspace, not the public gateway.
-    return runnerSupabaseAuth.subscribe(state => {
-      if (state.status === "signed_in") router.replace("/operations");
-    });
+    // Identity alone is not an operational session. Only enter the workspace
+    // after the authenticated API session has been installed successfully.
+    const redirectWhenOperational = () => {
+      if (runnerSupabaseAuth.getState().status === "signed_in" && hasRunnerOperationsSession()) {
+        router.replace("/operations");
+      }
+    };
+    redirectWhenOperational();
+    const authSubscription = runnerSupabaseAuth.subscribe(redirectWhenOperational);
+    const operationsSubscription = subscribeRunnerOperationsSession(redirectWhenOperational);
+    return () => {
+      authSubscription();
+      operationsSubscription();
+    };
   }, [router]);
 
   const checkBackend = useCallback(async () => {

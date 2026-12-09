@@ -23,6 +23,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      EXPO_PUBLIC_RUNNER_API_URL: ${{ vars.EXPO_PUBLIC_RUNNER_API_URL }}
       EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
     steps:
@@ -39,7 +40,10 @@ jobs:
         run: |
           java -version
           test -d "$ANDROID_HOME"
+          NDK_VERSION="27.3.13750724"
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
           echo "Android SDK root: $ANDROID_HOME"
+          echo "Verified NDK: $NDK_VERSION"
           find "$ANDROID_HOME" -maxdepth 2 -type d | sort | head -40
       - name: Install locked JavaScript dependencies
         run: npm ci --no-audit --no-fund
@@ -49,7 +53,32 @@ jobs:
         run: npm run doctor
       - name: Generate a clean Android native project
         run: npx expo prebuild --platform android --no-install --clean
-      # Release variant embeds the JavaScript bundle and runs without Metro.
+      - name: Pin React Native NDK to the installed Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          old_version = "27.1.12297006"
+          new_version = "27.3.13750724"
+          changed = []
+          for root in (Path("node_modules"), Path("android")):
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix not in {".gradle", ".kts", ".toml", ".properties"}:
+                      continue
+                  try:
+                      source = path.read_text()
+                  except UnicodeDecodeError:
+                      continue
+                  if old_version in source:
+                      path.write_text(source.replace(old_version, new_version))
+                      changed.append(str(path))
+          if not changed:
+              raise SystemExit("React Native/Expo project did not contain the expected NDK version 27.1.12297006")
+          print("Pinned NDK version in: " + ", ".join(changed))
+          PY
+          grep -Rni "ndkVersion\\|27.3.13750724" node_modules/react-native/gradle android --include='*.gradle' --include='*.kts' --include='*.toml' --include='*.properties'
       - name: Compile standalone Android preview
         working-directory: android
         run: ./gradlew :app:assembleRelease --no-daemon --stacktrace

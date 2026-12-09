@@ -36,6 +36,8 @@ function friendlyError(value: unknown): string {
   if (/email not confirmed/i.test(message)) return "Confirm your email before signing in.";
   if (/password/i.test(message) && /length|weak/i.test(message)) return "Choose a stronger password with at least 8 characters.";
   if (message === "SUPABASE_AUTH_NOT_CONFIGURED") return "Identity service is not configured on this build.";
+  if (message === "RUNNER_API_NOT_CONFIGURED") return "Your account is authenticated, but Runner's live operations API is not configured for this build. No mission operations were started.";
+  if (message.startsWith("RUNNER_API_URL_")) return "Runner's operations API address is invalid. Contact the release operator before using live services.";
   return message.replaceAll("_", " ").slice(0, 180);
 }
 
