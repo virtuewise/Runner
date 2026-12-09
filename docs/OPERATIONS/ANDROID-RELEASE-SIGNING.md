@@ -32,7 +32,7 @@ base64 -w 0 runner-release.jks
 On macOS, where `-w` is unavailable:
 
 ```sh
-base64 < runner-release.jks | tr -d '\\n'
+base64 < runner-release.jks | tr -d '\n'
 ```
 
 Never paste keystore passwords or base64 key material into chat, issues,
@@ -41,9 +41,9 @@ workflow logs or source files.
 ## Release
 
 1. Confirm the four signing secrets exist.
-2. Keep `app.json`, `package.json` and `CHANGELOG.md` on the same release version.
+2. Keep `app.json`, `package.json` and `CHANGELOG.md` on the same\n   release version.
 3. Set `expo.android.versionCode` to `major × 1,000,000 + minor × 1,000 + patch`;
-   keep minor and patch at or below 999. For `0.1.0`, the code is `1000`.
+   keep minor and patch at or below 999. For `0.1.0`, the code is\n   `1000`.
 4. Merge the release commit to `main`.
 5. Create and push an annotated stable tag, for example `android-v0.1.0`.
 6. Inspect the APK and AAB signer fingerprints and SHA-256 checksums.
