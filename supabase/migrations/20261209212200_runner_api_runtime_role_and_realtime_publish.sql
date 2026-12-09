@@ -143,6 +143,7 @@ $function$;
 
 REVOKE ALL ON FUNCTION runner_internal.can_receive_mission_broadcast(text)
   FROM PUBLIC, anon;
+GRANT USAGE ON SCHEMA runner_internal TO authenticated;
 GRANT EXECUTE ON FUNCTION runner_internal.can_receive_mission_broadcast(text)
   TO authenticated;
 
