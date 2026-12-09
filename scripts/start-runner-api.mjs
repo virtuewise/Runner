@@ -32,6 +32,7 @@ function parsePricingPolicies(raw) {
         ["baseMinor", "perKilometreMinor", "handlingMinor", "platformFeeBasisPoints", "runnerShareBasisPoints", "quoteValidityMinutes"]
           .some(key => !Number.isSafeInteger(policy[key]) || policy[key] < 0) ||
         policy.quoteValidityMinutes < 1 ||
+        policy.baseMinor + policy.perKilometreMinor + policy.handlingMinor <= 0 ||
         policy.platformFeeBasisPoints + policy.runnerShareBasisPoints > 10_000)
       throw new Error(`Invalid pricing policy for ${currency}`);
     policies.set(currency, Object.freeze({ ...policy }));
