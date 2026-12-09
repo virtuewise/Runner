@@ -15,6 +15,7 @@ import {
 import { useRouter } from "expo-router";
 import { formatRunnerDateTime } from "../src/i18n/format.ts";
 import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
+import type { RunnerLocale } from "../src/i18n/locale.ts";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import type { RunnerRole } from "../src/mobile/runner-role.ts";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
@@ -638,6 +639,7 @@ export default function OperationsScreen() {
         ) : (
           incidents.length ? incidents.map(incident => (
             <IncidentCard
+              locale={locale}
               key={incident.incidentId}
               incident={incident}
               busy={pendingIncidentId === incident.incidentId}
@@ -663,6 +665,7 @@ export default function OperationsScreen() {
 }
 
 function IncidentCard(props: {
+  locale: RunnerLocale;
   incident: IncidentQueueItem;
   busy: boolean;
   onLoadTimeline: (incidentId: string) => Promise<readonly IncidentTimelineEntry[]>;
@@ -709,7 +712,7 @@ function IncidentCard(props: {
         <Text style={s.meta}>{incident.status.toUpperCase()} · V{incident.version}</Text>
         <Text style={s.meta}>MISSION {incident.missionId.slice(0, 8).toUpperCase()}</Text>
       </View>
-      <Text style={s.smallMeta}>UPDATED {formatRunnerDateTime(incident.updatedAt, locale)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
+      <Text style={s.smallMeta}>UPDATED {formatRunnerDateTime(incident.updatedAt, props.locale)} · {incident.evidenceRefs.length} EVIDENCE REFERENCES</Text>
       <View style={s.actions}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: timeline !== null }} disabled={timelineBusy} onPress={() => void toggleTimeline()} style={s.secondaryButton}>
           <Text style={s.secondaryText}>{timelineBusy ? "LOADING HISTORY…" : timeline === null ? "VIEW AUDIT HISTORY" : "HIDE AUDIT HISTORY"}</Text>
@@ -722,7 +725,7 @@ function IncidentCard(props: {
           {timeline.length ? timeline.map(event => (
             <View key={`${event.sequence}`} style={s.timelineEvent}>
               <Text style={s.meta}>#{event.sequence} · {event.eventType.replaceAll(".", " ").toUpperCase()}</Text>
-              <Text style={s.smallMeta}>{event.actorRole.replaceAll("_", " ").toUpperCase()} · {event.actorId.slice(0, 8).toUpperCase()} · {formatRunnerDateTime(event.occurredAt, locale)}</Text>
+              <Text style={s.smallMeta}>{event.actorRole.replaceAll("_", " ").toUpperCase()} · {event.actorId.slice(0, 8).toUpperCase()} · {formatRunnerDateTime(event.occurredAt, props.locale)}</Text>
               {Object.keys(event.payload).length ? <Text style={s.body}>{JSON.stringify(event.payload)}</Text> : null}
             </View>
           )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
