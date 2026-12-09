@@ -75,6 +75,9 @@ export function createApiSession(options: ApiSessionOptions) {
       try {
         const payload = await response.json() as { error?: unknown };
         if (typeof payload.error === "string") code = payload.error;
+        else if (payload.error && typeof payload.error === "object" &&
+            typeof (payload.error as Record<string, unknown>).code === "string")
+          code = (payload.error as Record<string, unknown>).code as string;
       } catch { /* retain generic error code */ }
       throw new ApiSessionError(response.status, code);
     }
@@ -117,8 +120,8 @@ export function createApiSession(options: ApiSessionOptions) {
 
   return {
     get: <T>(path: string) => request<T>(path, { method: "GET" }),
-    post: <T>(path: string, body: unknown) => request<T>(path, {
-      method: "POST", body: JSON.stringify(body),
+    post: <T>(path: string, body: unknown, headers?: HeadersInit) => request<T>(path, {
+      method: "POST", body: JSON.stringify(body), ...(headers ? { headers } : {}),
     }),
     openEventStream,
   };

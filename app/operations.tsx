@@ -13,6 +13,8 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
+import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
+import type { RunnerRole } from "../src/mobile/runner-role.ts";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
 import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
@@ -74,6 +76,13 @@ function errorLabel(error: unknown): string {
 
 export default function OperationsScreen() {
   const router = useRouter();
+  const [accountRole, setAccountRole] = useState<RunnerRole | null>(() => {
+    const state = runnerSupabaseAuth.getState();
+    return state.status === "signed_in" ? state.user.runnerRole ?? null : null;
+  });
+  useEffect(() => runnerSupabaseAuth.subscribe(state => {
+    setAccountRole(state.status === "signed_in" ? state.user.runnerRole ?? null : null);
+  }), []);
   const [workspace, setWorkspace] = useState<Workspace>("runner");
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [offers, setOffers] = useState<readonly RunnerOfferInboxItem[]>([]);
@@ -458,6 +467,11 @@ export default function OperationsScreen() {
           {workspace === "trust" ? (
             <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
               <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
+            </Pressable>
+          ) : null}
+          {accountRole === "requester" && sessionReady ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/mission/new")} style={s.refresh}>
+              <Text style={s.refreshText}>NEW MISSION ↗</Text>
             </Pressable>
           ) : null}
         </View>
