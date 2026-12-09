@@ -9,7 +9,7 @@ import { createRunnerRequestHandler } from "./runner-node-runtime.ts";
 import { createProviderRegistry, type ProviderHealthReport } from "./provider-runtime.ts";
 import {
   createManifestScreeningAdapter,
-  createOsrmDistanceEstimator,
+  createOpenRouteServiceDistanceEstimator,
   createSupabaseRealtimeOutboxPublisher,
 } from "./runner-provider-adapters.ts";
 import { processOutboxBatch } from "../domain/mission/outbox-worker.ts";
