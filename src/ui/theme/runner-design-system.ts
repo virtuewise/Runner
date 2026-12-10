@@ -1,27 +1,28 @@
 import type { ViewStyle } from "react-native";
 
 /**
- * Runner's shared visual language.
- * Keep operational status colors semantic and motion restrained: clarity wins over spectacle.
+ * Runner's earth-and-olive identity.
+ * Brand surfaces use warm ivory; deep olive carries primary emphasis; sage is
+ * reserved for secondary emphasis and positive operational states.
  */
 export const RunnerTheme = {
   color: {
-    canvas: "#080D12",
-    surface: "#101820",
-    surfaceRaised: "#17232D",
-    surfaceElevated: "#1D2B36",
-    line: "#293946",
-    lineStrong: "#3A4C59",
-    text: "#F4F8FA",
-    textSecondary: "#A7B6C2",
-    textMuted: "#718391",
-    signal: "#FF7138",
-    signalSoft: "#3B241B",
-    live: "#65E6B1",
-    liveSoft: "#14372D",
-    warning: "#FFC46B",
-    danger: "#FF817D",
-    info: "#78C8FF",
+    canvas: "#FEFAE0",
+    surface: "#F5F0D8",
+    surfaceRaised: "#EAE5CA",
+    surfaceElevated: "#E5E8D4",
+    line: "#C8C9AD",
+    lineStrong: "#AEB594",
+    text: "#283618",
+    textSecondary: "#606C38",
+    textMuted: "#606C38",
+    signal: "#283618",
+    signalSoft: "#E5E8D4",
+    live: "#606C38",
+    liveSoft: "#E5E8D4",
+    warning: "#805B16",
+    danger: "#A33C32",
+    info: "#385B70",
   },
   radius: {
     control: 12,
@@ -48,9 +49,9 @@ export const RunnerTheme = {
 } as const;
 
 export const runnerElevation: ViewStyle = {
-  shadowColor: "#000000",
+  shadowColor: "#283618",
   shadowOffset: { width: 0, height: 10 },
-  shadowOpacity: 0.22,
+  shadowOpacity: 0.12,
   shadowRadius: 20,
-  elevation: 8,
+  elevation: 5,
 };

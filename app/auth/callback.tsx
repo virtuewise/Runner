@@ -3,7 +3,7 @@ import { ActivityIndicator, Linking, SafeAreaView, StyleSheet, Text, TextInput, 
 import { useRouter } from "expo-router";
 import { runnerSupabaseAuth } from "../../src/mobile/supabase-auth.ts";
 
-const C = { bg: "#080B10", surface: "#101720", border: "#263443", text: "#F4F7FA", muted: "#93A1AF", orange: "#FF7138", red: "#FF8878", green: "#78D6A5" };
+const C = { bg: "#FEFAE0", surface: "#F5F0D8", border: "#C8C9AD", text: "#283618", muted: "#606C38", orange: "#606C38", red: "#A33C32", green: "#606C38" };
 
 export default function PasswordRecoveryScreen() {
   const router = useRouter();

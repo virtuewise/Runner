@@ -16,11 +16,11 @@ export default function MissionMapWebFallback() {
   );
 }
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#080B10" },
+  safe: { flex: 1, backgroundColor: "#FEFAE0" },
   page: { flex: 1, padding: 24, justifyContent: "center", gap: 16 },
-  brand: { color: "#FF7138", fontWeight: "900", letterSpacing: 2 },
-  title: { color: "#F4F7FA", fontSize: 24, fontWeight: "900" },
-  body: { color: "#93A1AF", fontSize: 14, lineHeight: 22 },
-  button: { alignSelf: "flex-start", borderWidth: 1, borderColor: "#FF7138", padding: 14 },
-  buttonText: { color: "#FF7138", fontWeight: "900", fontSize: 10 },
+  brand: { color: "#606C38", fontWeight: "900", letterSpacing: 2 },
+  title: { color: "#283618", fontSize: 24, fontWeight: "900" },
+  body: { color: "#606C38", fontSize: 14, lineHeight: 22 },
+  button: { alignSelf: "flex-start", borderWidth: 1, borderColor: "#606C38", padding: 14 },
+  buttonText: { color: "#606C38", fontWeight: "900", fontSize: 10 },
 });

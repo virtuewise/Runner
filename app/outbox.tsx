@@ -14,9 +14,9 @@ import { getRunnerOperationsClient, hasRunnerOperationsSession, subscribeRunnerO
 import type { OutboxDeadLetter, OutboxOperationalMetrics } from "../src/domain/mission/outbox-operations.ts";
 
 const C = {
-  bg: "#090B0E", surface: "#11151A", raised: "#171D24", border: "#252D36",
-  text: "#F4F6F8", muted: "#929DA8", orange: "#FF6A2A", orangeSoft: "#3A2118",
-  green: "#8DD7B0", red: "#FF827A",
+  bg: "#FEFAE0", surface: "#F5F0D8", raised: "#171D24", border: "#C8C9AD",
+  text: "#283618", muted: "#606C38", orange: "#606C38", orangeSoft: "#E5E8D4",
+  green: "#606C38", red: "#A33C32",
 };
 
 const EMPTY_METRICS: OutboxOperationalMetrics = {

@@ -37,15 +37,15 @@ type VehicleClass = NonNullable<MissionTerms["requiredVehicleClass"]>;
 
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const C = {
-  bg: "#080B10",
-  panel: "#111923",
-  raised: "#17212C",
-  border: "#293746",
-  text: "#F3F6F9",
-  muted: "#98A7B5",
-  orange: "#FF7138",
+  bg: "#FEFAE0",
+  panel: "#F5F0D8",
+  raised: "#EAE5CA",
+  border: "#C8C9AD",
+  text: "#283618",
+  muted: "#606C38",
+  orange: "#606C38",
   green: "#64D6A2",
-  red: "#FF8878",
+  red: "#A33C32",
 };
 
 function currencyDigits(currency: string): number {
@@ -449,7 +449,7 @@ const s = StyleSheet.create({
   flex: { flex: 1, gap: 7 },
   choiceRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, alignItems: "center" },
   choice: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 9 },
-  choiceActive: { borderColor: C.orange, backgroundColor: "#392116" },
+  choiceActive: { borderColor: C.orange, backgroundColor: "#E5E8D4" },
   choiceText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.7 },
   choiceTextActive: { color: C.orange },
   vehicleRow: { flexDirection: "row", flexWrap: "wrap", gap: 5 },

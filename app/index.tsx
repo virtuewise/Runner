@@ -14,15 +14,15 @@ import {
 } from "react-native";
 
 const C = {
-  bg: "#080B10",
-  surface: "#101720",
-  raised: "#151F2A",
-  border: "#263443",
-  text: "#F4F7FA",
-  muted: "#93A1AF",
-  orange: "#FF7138",
-  green: "#78D6A5",
-  red: "#FF8878",
+  bg: "#FEFAE0",
+  surface: "#F5F0D8",
+  raised: "#EAE5CA",
+  border: "#C8C9AD",
+  text: "#283618",
+  muted: "#606C38",
+  orange: "#606C38",
+  green: "#606C38",
+  red: "#A33C32",
 };
 
 type Readiness = "checking" | "ready" | "unavailable" | "unconfigured";
@@ -234,7 +234,7 @@ const s = StyleSheet.create({
   languageLabel: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.5 },
   languageOptions: { flexDirection: "row", gap: 8, paddingBottom: 4 },
   languageOption: { borderWidth: 1, borderColor: C.border, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 8 },
-  languageOptionActive: { borderColor: C.orange, backgroundColor: "#2A1B16" },
+  languageOptionActive: { borderColor: C.orange, backgroundColor: "#E5E8D4" },
   languageOptionText: { color: C.muted, fontSize: 10, fontWeight: "700" },
   languageOptionTextActive: { color: C.orange },
   hero: { paddingTop: 34, paddingBottom: 30, gap: 14 },

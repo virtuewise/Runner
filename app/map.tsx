@@ -121,7 +121,7 @@ export default function MissionMapScreen() {
   );
 }
 
-const C = { bg: "#080B10", surface: "#101720", border: "#263443", text: "#F4F7FA", muted: "#93A1AF", orange: "#FF7138" };
+const C = { bg: "#FEFAE0", surface: "#F5F0D8", border: "#C8C9AD", text: "#283618", muted: "#606C38", orange: "#606C38" };
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
   topbar: { minHeight: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: C.border },
@@ -133,18 +133,18 @@ const s = StyleSheet.create({
   locateText: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   mapWrap: { flex: 1, minHeight: 320 },
   map: { flex: 1 },
-  mapStatus: { position: "absolute", top: 16, left: 16, right: 16, alignItems: "center", gap: 8, padding: 14, backgroundColor: "#080B10E8", borderWidth: 1, borderColor: C.border },
+  mapStatus: { position: "absolute", top: 16, left: 16, right: 16, alignItems: "center", gap: 8, padding: 14, backgroundColor: "#FEFAE0E8", borderWidth: 1, borderColor: C.border },
   mapStatusText: { color: C.muted, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
   marker: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
-  pickupMarker: { backgroundColor: "#FF7138" },
+  pickupMarker: { backgroundColor: "#606C38" },
   destinationMarker: { backgroundColor: "#4B83D1" },
   runnerMarker: { backgroundColor: "#278D62" },
-  deviceMarker: { backgroundColor: "#F4F7FA" },
+  deviceMarker: { backgroundColor: "#283618" },
   markerText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
   legend: { paddingHorizontal: 20, paddingVertical: 18, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.surface, gap: 10 },
   eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.6 },
   legendRow: { gap: 7 },
   legendItem: { color: C.text, fontSize: 9, fontWeight: "800", letterSpacing: 0.4 },
   disclaimer: { color: C.muted, fontSize: 10, lineHeight: 16 },
-  errorText: { color: "#FF8878", fontSize: 10, lineHeight: 15 },
+  errorText: { color: "#A33C32", fontSize: 10, lineHeight: 15 },
 });
