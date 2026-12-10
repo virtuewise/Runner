@@ -5,7 +5,7 @@ import { RunnerLocationSync } from "../src/api/runner-location-sync.ts";
 function harness() {
   let onLocation; let onError; let stopped = 0; let nextSequence = 1;
   const records = []; const submitted = [];
-  let submit = async location => { submitted.push(location); return { status: "recorded" }; };
+  let submit = async location => { submitted.push(location); throw new Error("offline"); };
   const provider = { watch(location, error) { onLocation = location; onError = error; return () => { stopped += 1; }; } };
   const outbox = {
     async append(location) { const record = { ...location, sequence: nextSequence++ }; records.push(record); return record; },
@@ -19,6 +19,19 @@ function harness() {
 const fix = (seconds, accuracyMetres = 10) => ({
   latitude: -26.2, longitude: 28.0, accuracyMetres,
   capturedAt: new Date(Date.UTC(2026, 10, 30, 8, 0, seconds)).toISOString(),
+});
+
+
+test("uploads each accepted foreground fix without waiting for a connectivity callback", async () => {
+  const h = harness();
+  h.setSubmit(async location => { h.submitted.push(location); return { status: "recorded" }; });
+  await h.sync.start({ consentEnabled: true, sessionReady: true, minimumIntervalMs: 1 });
+  h.emit(fix(0));
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.submitted.length, 1);
+  assert.equal(h.records.length, 0);
+  await h.sync.pause();
 });
 
 test("captures consented fixes and filters inaccurate or too-frequent samples", async () => {
