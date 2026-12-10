@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dispatcherOpenStreetMapUrl, formatDispatcherLocation } from "../src/domain/mission/dispatcher-location-presentation.ts";
+import { dispatcherOpenStreetMapUrl, formatDispatcherLocation, formatDispatcherLocationFreshness } from "../src/domain/mission/dispatcher-location-presentation.ts";
 
 const now = Date.parse("2026-12-07T12:00:30.000Z");
 const location = {
@@ -46,4 +46,19 @@ test("creates an OpenStreetMap deep link only for a fresh validated consented fi
     assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus, runnerLocation: location }, now), null);
   }
   assert.equal(dispatcherOpenStreetMapUrl({ runnerLocationStatus: "fresh", runnerLocation: { ...location, latitude: 91 } }, now), null);
+});
+
+
+test("formats dispatcher freshness without coordinates and fails closed on invalid telemetry", () => {
+  const item = { runnerLocationStatus: "fresh", runnerLocation: location };
+  assert.equal(formatDispatcherLocationFreshness(item, now), "FIX 12s AGO · ±18m");
+  assert.equal(formatDispatcherLocationFreshness({ runnerLocationStatus: "stale", runnerLocation: location }, now),
+    "NO FRESH CONSENTED FIX");
+  assert.equal(formatDispatcherLocationFreshness({ runnerLocationStatus: "fresh", runnerLocation: null }, now),
+    "NO FRESH CONSENTED FIX");
+  assert.equal(formatDispatcherLocationFreshness({ runnerLocationStatus: "fresh",
+    runnerLocation: { ...location, capturedAt: "invalid" } }, now), "FIX TIME UNKNOWN");
+  assert.equal(formatDispatcherLocationFreshness({ runnerLocationStatus: "fresh",
+    runnerLocation: { ...location, accuracyMetres: Number.NaN } }, now), "FIX TIME UNKNOWN");
+  assert.equal(formatDispatcherLocationFreshness(item, Number.NaN), "FIX TIME UNKNOWN");
 });
