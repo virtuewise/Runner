@@ -51,11 +51,6 @@
       "shortName": "RUNNER",
       "favicon": "./assets/runner-icon.png"
     },
-    "icon": "./assets/runner-icon.png",
-    "splash": {
-      "image": "./assets/runner-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#283618"
-    }
+    "icon": "./assets/runner-icon.png"
   }
 }
