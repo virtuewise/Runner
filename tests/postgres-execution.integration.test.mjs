@@ -313,8 +313,22 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
         actorId:runnerTwo,token,now:stamp}),
     ]);
     assert.equal([releaseA,releaseB].filter(x=>x.ok).length,1,"concurrent same-party confirmation must be single-use");
-    const receive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+    await pool.query("update public.runner_location_snapshots set expires_at=$2 where runner_id=$1",[runnerTwo,stamp]);
+    const staleGpsReceive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
       challengeId:challenge.challenge.id,actorId:requester,token,now:stamp});
+    assert.deepEqual(staleGpsReceive,{ok:false,reason:"CONFLICT"},
+      "final handover cannot complete on an expired GPS fix");
+    const stillPending=await pool.query("select status,receive_confirmed_at from public.custody_handovers where challenge_id=$1",
+      [challenge.challenge.id]);
+    assert.equal(stillPending.rows[0].status,"initiated");
+    assert.equal(stillPending.rows[0].receive_confirmed_at,null,
+      "failed GPS proof rolls back the second-party confirmation atomically");
+    const gpsRefreshAt=new Date(Date.parse(stamp)+1000).toISOString();
+    const refreshedDestinationFix=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runnerTwo,
+      location:{latitude:-26.1076,longitude:28.0567,accuracyMetres:10,capturedAt:gpsRefreshAt,sequence:2},now:gpsRefreshAt});
+    assert.deepEqual(refreshedDestinationFix,{ok:true,value:{status:"recorded"}});
+    const receive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:challenge.challenge.id,actorId:requester,token,now:gpsRefreshAt});
     assert.equal(receive.ok,true);
     assert.equal(receive.challenge.status,"confirmed");
     const deliveredState=await pool.query("select m.status as mission_status,l.status as leg_status from public.missions m join public.mission_legs l on l.mission_id=m.id where m.id=$1 and l.id=$2",[mission,legTwo]);
