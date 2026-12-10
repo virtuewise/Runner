@@ -22,10 +22,6 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
-      - name: Diagnose Cloudflare deployment guide Prettier output
-        run: |
-          npx --yes prettier@3.9.8 --write docs/deployment/cloudflare-free-api.md
-          git diff -- docs/deployment/cloudflare-free-api.md
       - name: Validate Cloudflare Worker bundle without credentials
         run: npx --yes wrangler@4.172.1 deploy --dry-run --config wrangler.jsonc
       - name: Verify minimatch remediation
