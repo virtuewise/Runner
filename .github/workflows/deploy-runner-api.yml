@@ -245,6 +245,6 @@ jobs:
   build-android:
     name: Build Android with verified production API origin
     needs: deploy
-    uses: ./.github/workflows/android-native.yml
+    uses: $/.github/workflows/android-native.yml
     with:
       runner_api_url: ${{ needs.deploy.outputs.worker_url }}
