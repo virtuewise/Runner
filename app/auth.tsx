@@ -60,6 +60,7 @@ export default function AuthenticationScreen() {
 
   const submit = async () => {
     if (busy) return;
+    let identityAuthenticated = false;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -72,16 +73,18 @@ export default function AuthenticationScreen() {
           setPassword("");
           return;
         }
+        identityAuthenticated = true;
         await connectRunnerIdentity(session);
       } else {
         const session = await runnerSupabaseAuth.signIn(email, password);
+        identityAuthenticated = true;
         await connectRunnerIdentity(session);
       }
       router.replace("/operations");
     } catch (cause) {
-      if (cause instanceof Error && (cause.message === "RUNNER_API_NOT_CONFIGURED" || cause.message.startsWith("RUNNER_API_URL_"))) {
+      if (identityAuthenticated) {
         // Supabase has already persisted the authenticated identity. Keep the
-        // user signed in and let Operations show the API deployment boundary.
+        // user signed in and let Operations show any API/runtime boundary.
         setPassword("");
         router.replace("/operations");
       } else {
