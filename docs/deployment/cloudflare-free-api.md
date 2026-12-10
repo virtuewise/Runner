@@ -96,6 +96,7 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
    Actual mission route requests count against the free quota. The free plan is limited (currently 2,000 directions/day and 40/minute), has no production SLA, and must not be treated as unlimited capacity.
 
    Review the provider terms before commercial scale and preserve the required attribution. Also configure a real manifest-screening service; do not point production at a placeholder screening endpoint. The workflow fails closed if providers, pricing, Supabase Auth or the database binding are missing or unhealthy.
+
 8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
 9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`. The Worker checks that its database session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres` will fail readiness.
 10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Mission tracking uses bounded snapshot polling instead of a persistent SSE connection on this plan. Build the native Android app again so the API origin is embedded in the app.
