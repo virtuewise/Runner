@@ -427,8 +427,8 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     if(!previous)throw new Error("CUSTODY_MISSION_NOT_FOUND");
     if(previous===status)return;
     const allowed=status==="in_custody"
-      ?new Set(["assigned","runner_en_route","at_pickup","in_custody","en_route_to_destination"])
-      :new Set(["in_custody","en_route_to_destination","assigned","runner_en_route","at_pickup"]);
+      ?new Set(["open","matching","assigned","runner_en_route","at_pickup","in_custody","en_route_to_destination"])
+      :new Set(["open","matching","assigned","runner_en_route","at_pickup","in_custody","en_route_to_destination"]);
     if(!allowed.has(previous))throw new Error("CUSTODY_MISSION_STATUS_TRANSITION_CONFLICT");
     const updated=await this.client.query(
       "update public.missions set status=$2,version=version+1,updated_at=$3 where id=$1 and status=$4 returning id",
