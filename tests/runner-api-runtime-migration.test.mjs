@@ -173,6 +173,10 @@ test("Supabase API-role migration creates an isolated login and verified private
     const requesterId = "20000000-0000-4000-8000-000000000001";
     const runnerId = "30000000-0000-4000-8000-000000000001";
     await client.query(
+      "INSERT INTO public.runner_profiles (runner_id, identity_status, qualification_status, is_active) VALUES ($1, $2, $3, true)",
+      [runnerId, "verified", "qualified"],
+    );
+    await client.query(
       "INSERT INTO public.missions (id, requester_id, status, category, manifest, pickup, destination, declared_value_minor, currency) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)",
       [missionId, requesterId, "draft", "parcel", JSON.stringify({ description: "Test parcel" }), JSON.stringify({ address: "Pickup" }), JSON.stringify({ address: "Destination" }), 0, "ZAR"],
     );
