@@ -47,7 +47,7 @@ type LoadState = "idle" | "loading" | "ready" | "error";
 const C = {
   bg: "#FEFAE0",
   surface: "#F5F0D8",
-  raised: "#171D24",
+  raised: "#283618",
   border: "#C8C9AD",
   text: "#283618",
   muted: "#606C38",

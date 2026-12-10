@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
 import * as Crypto from "expo-crypto";
 import { useRouter } from "expo-router";
 import {
+  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -14,7 +16,7 @@ import { getRunnerOperationsClient, hasRunnerOperationsSession, subscribeRunnerO
 import type { OutboxDeadLetter, OutboxOperationalMetrics } from "../src/domain/mission/outbox-operations.ts";
 
 const C = {
-  bg: "#FEFAE0", surface: "#F5F0D8", raised: "#171D24", border: "#C8C9AD",
+  bg: "#FEFAE0", surface: "#F5F0D8", raised: "#283618", border: "#C8C9AD",
   text: "#283618", muted: "#606C38", orange: "#606C38", orangeSoft: "#E5E8D4",
   green: "#606C38", red: "#A33C32",
 };
@@ -105,6 +107,7 @@ export default function OutboxOperationsScreen() {
           <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
             <Text style={styles.backText}>← OPERATIONS</Text>
           </Pressable>
+          <Image source={runnerIcon} style={styles.brandIcon} resizeMode="contain" />
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.refresh}>
             <Text style={styles.refreshText}>↻ REFRESH</Text>
           </Pressable>
@@ -196,6 +199,7 @@ function Metric({ label, value, alert = false }: { label: string; value: number;
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
   page: { paddingHorizontal: 22, paddingBottom: 48, maxWidth: 1000, width: "100%", alignSelf: "center" },
+  brandIcon: { width: 34, height: 34 },
   topbar: { minHeight: 66, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.border },
   back: { paddingVertical: 10, paddingRight: 12 },
   backText: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
