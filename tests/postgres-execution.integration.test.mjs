@@ -206,6 +206,9 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.equal(accepted.ok,true);
     assert.equal(accepted.offer.status,"accepted");
     await pool.query("update public.runner_profiles set qualification_status='qualified',is_active=true where runner_id=$1",[runnerTwo]);
+    const secondRunnerAvailability=await updateRunnerAvailability({repository:network,authenticatedRunnerId:runnerTwo,
+      window:{availableFrom:start.toISOString(),availableUntil:end.toISOString(),status:"available"},now:stamp});
+    assert.deepEqual(secondRunnerAvailability,{ok:true});
     const secondLegOffer=await createDispatchOfferForLeg({...base,legId:legTwo,runnerId:runnerTwo,
       dispatcherRole:"dispatcher",offerId:randomUUID(),eventId:randomUUID(),
       idempotencyKey:"dispatch-second-leg-integration-001"});
