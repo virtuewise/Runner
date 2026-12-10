@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -77,7 +78,12 @@ export default function AuthenticationScreen() {
       }
       router.replace("/operations");
     } catch (cause) {
-      setError(friendlyError(cause, t));
+      if (cause instanceof Error && cause.message === "RUNNER_API_NOT_CONFIGURED") {
+        setPassword("");
+        setNotice(t("auth.errorApiNotConfigured"));
+      } else {
+        setError(friendlyError(cause, t));
+      }
     } finally {
       setBusy(false);
     }
@@ -91,7 +97,7 @@ export default function AuthenticationScreen() {
             <Text style={s.backText}>{t("auth.backHome")}</Text>
           </Pressable>
           <View style={s.brandRow}>
-            <View style={s.mark}><View style={s.markCore} /></View>
+            <Image source={require("../assets/runner-icon.png")} style={s.brandLogo} resizeMode="contain" />
             <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
           </View>
           <Text style={s.eyebrow}>{t("auth.secureEyebrow")}</Text>
@@ -178,9 +184,8 @@ const s = StyleSheet.create({
   page: { width: "100%", maxWidth: 620, alignSelf: "center", flex: 1, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 30, justifyContent: "center" },
   back: { alignSelf: "flex-start", paddingVertical: 12, marginBottom: 24 },
   backText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.3 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 36 },
-  mark: { width: 23, height: 23, borderWidth: 2, borderColor: C.orange, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" },
-  markCore: { width: 7, height: 7, backgroundColor: C.orange },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 30 },
+  brandLogo: { width: 48, height: 48 },
   brand: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
   orange: { color: C.orange },
   eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.8, marginBottom: 13 },
