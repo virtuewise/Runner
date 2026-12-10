@@ -29,14 +29,9 @@ Preview APKs are not production Play Store releases. Production Android distribu
 
 See [Deployment architecture and operational contract](DEPLOYMENT.md) for environment separation, deployment gates, migration safety and rollback requirements.
 
-Pushes and pull requests currently run validation and build workflows; they do not deploy Runner to production. No production deployment target, hosting account, runtime topology or deployment credentials are configured in this repository.
+Pushes and pull requests run validation and signed Android preview builds; they do not deploy Runner to production. A separate manual Cloudflare Worker deployment workflow exists, but it requires a configured production GitHub Environment, Cloudflare account and Hyperdrive binding, the dedicated Supabase `runner_api` role, real routing and manifest-screening providers, and owner-approved pricing policies. No live production deployment is claimed until that workflow completes and `/ready` returns HTTP 200.
 
-Do not create a pretend deployment or publish a successful deployment status
-without a real target. Before enabling automated deployments, establish separate
-staging and production GitHub Environments, restrict production approvals, use
-short-lived/OIDC credentials where supported, pin deployment actions, run
-database migrations as a separately controlled step, verify health after rollout,
-and document rollback and backup-restore procedures.
+The deployment workflow dispatches a fresh Android native preview build with the exact Worker origin only after production readiness passes. This does not turn the preview APK into a Play Store production release. Keep staging and production credentials isolated, restrict production approvals, pin deployment actions, run database migrations as a separately controlled step, verify health after rollout, and document rollback and backup-restore procedures.
 
 Production deployment must be gated on required CI, security/privacy review,
 migration compatibility, observability, support ownership and operational

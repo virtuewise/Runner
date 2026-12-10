@@ -2,7 +2,7 @@
 
 ## Current state
 
-Runner's repository has CI validation and Android preview builds. It does not currently contain a deployable, mounted production backend service or a configured hosting target. The mission API and provider adapters are foundations; they must not be represented as a live hosted service. No staging or production deployment is performed by this repository today.
+Runner includes a deployable Cloudflare Workers + Hyperdrive API adapter and a manually triggered production deployment workflow at `.github/workflows/deploy-runner-api.yml`. The workflow is not an automatic deployment and cannot succeed until the external Cloudflare account, Hyperdrive binding, dedicated database role, provider endpoints, approved pricing policy and protected GitHub Environment secrets/variables are configured. A repository workflow or successful container build is not evidence that a live API exists. The Android native workflow builds signed preview APKs; it does not create a Play Store production release.
 
 ## Environment model
 
@@ -29,14 +29,13 @@ A deployable service must provide, before automation is enabled:
 ## Deployment sequence
 
 1. Merge a reviewed commit after all required CI and security checks pass.
-2. Build an immutable artifact once; promote that exact artifact from staging to production rather than rebuilding different source.
-3. Deploy to staging and run health, migration-compatibility, smoke and critical mission-flow tests.
-4. Obtain production environment approval.
-5. Apply backward-compatible database migrations as a separately observable operation.
-6. Roll out the immutable artifact using the hosting provider's supported canary or rolling strategy.
-7. Verify readiness, error rate, latency, database connectivity and mission processing.
+2. Apply the reviewed Supabase migration that provisions the dedicated `runner_api` database role and private Realtime publisher; set its password privately and bind it through Cloudflare Hyperdrive.
+3. Configure every required GitHub `production` Environment secret and variable listed in [the Cloudflare Free API runbook](deployment/cloudflare-free-api.md). Use a real fail-closed manifest-screening provider and owner-approved non-zero pricing policies.
+4. Manually dispatch **Deploy Runner API to Cloudflare Workers** from the default branch. The workflow validates configuration, deploys the Worker, installs runtime secrets, and requires `/health` and `/ready` to pass.
+5. After readiness passes, the deployment workflow dispatches the Android native workflow with the exact verified Worker HTTPS origin. Download and verify that build artifact; it is still a preview-signed APK, not a Play Store production release.
+6. Run the critical identity, mission intake, quote, publish, dispatch, runner acceptance, consented GPS and custody journey on real devices before enabling real customer operations.
+7. Record the commit, Worker URL, artifact digest, environment, approver, migration version and outcome.
 8. Stop rollout and restore the previous application artifact if health gates fail; follow the migration recovery plan where schema changes are involved.
-9. Record the commit, artifact digest, environment, approver, migration version and outcome.
 
 ## Database safety
 
