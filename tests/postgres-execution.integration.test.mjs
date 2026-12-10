@@ -474,7 +474,7 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
 
     const rollbackId=randomUUID();
     await assert.rejects(execution.transaction(async tx=>{
-      await tx.createOffer({id:rollbackId,missionId:mission,legId:legTwo,runnerId:runner,status:"offered",
+      await tx.createOffer({id:rollbackId,missionId:expiryMission,legId:expiryLeg,runnerId:runner,status:"offered",
         expiresAt:new Date(Date.now()+60_000).toISOString(),createdAt:new Date().toISOString(),version:1,
         dispatcherId:dispatcher,idempotencyKey:"rollback-test"});
       throw new Error("force rollback");
