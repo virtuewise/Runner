@@ -39,12 +39,23 @@
     },
     "android": {
       "package": "com.virtuewise.runner",
-      "versionCode": 1000
+      "versionCode": 1000,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/runner-icon.png",
+        "backgroundColor": "#283618"
+      }
     },
     "web": {
       "bundler": "metro",
       "name": "RUNNER",
-      "shortName": "RUNNER"
+      "shortName": "RUNNER",
+      "favicon": "./assets/runner-icon.png"
+    },
+    "icon": "./assets/runner-icon.png",
+    "splash": {
+      "image": "./assets/runner-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#283618"
     }
   }
 }
