@@ -41,15 +41,15 @@ export interface RunnerNodeRuntimeDependencies {
 
 /**
  * Composes one verified bearer authenticator across mission, operations and custody
- * handlers, then mounts the router on the bounded Node HTTP adapter.
+ * handlers and returns a Fetch-compatible request handler for any trusted host.
  *
  * Database repositories, private custody storage, pricing/screening providers and
  * the cryptographic token verifier remain explicit host-supplied dependencies.
  */
-export function createRunnerNodeServer(
+export function createRunnerRequestHandler(
   dependencies: RunnerNodeRuntimeDependencies,
-  httpOptions: NodeHttpAdapterOptions,
-) {
+  onError?: (error: unknown) => void,
+): (request: Request) => Promise<Response> {
   const now = dependencies.now ?? (() => new Date().toISOString());
   const createId = dependencies.createId ?? (() => globalThis.crypto.randomUUID());
   const authenticate = createBearerAuthenticator(
@@ -109,7 +109,7 @@ export function createRunnerNodeServer(
           headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
         });
       } catch (error) {
-        try { httpOptions.onError?.(error); } catch { /* Logging must not affect diagnostics. */ }
+        try { onError?.(error); } catch { /* Logging must not affect diagnostics. */ }
         return new Response(JSON.stringify({ error: "PROVIDER_HEALTH_CHECK_FAILED" }), {
           status: 503,
           headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -123,7 +123,7 @@ export function createRunnerNodeServer(
       } catch (error) {
         ready = false;
         try {
-          httpOptions.onError?.(error);
+          onError?.(error);
         } catch {
           // A failing logger must not turn a readiness failure into a server failure.
         }
@@ -138,5 +138,17 @@ export function createRunnerNodeServer(
     }
     return router(request);
   };
-  return createNodeHttpServer(handler, httpOptions);
+  return handler;
+}
+
+
+/** Adapts the shared Fetch handler to the hardened Node HTTP/1 listener. */
+export function createRunnerNodeServer(
+  dependencies: RunnerNodeRuntimeDependencies,
+  httpOptions: NodeHttpAdapterOptions,
+) {
+  return createNodeHttpServer(
+    createRunnerRequestHandler(dependencies, httpOptions.onError),
+    httpOptions,
+  );
 }

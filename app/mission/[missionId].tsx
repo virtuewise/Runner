@@ -110,6 +110,8 @@ export default function MissionTrackingScreen() {
 
     const feed = createMissionTrackingFeed({
       missionId,
+      pollIntervalMs: 5_000,
+      snapshotRefreshIntervalMs: 10_000,
       read: async id => {
         const activeClient = getRunnerOperationsClient();
         if (!activeClient) throw new Error("SESSION_UNAVAILABLE");

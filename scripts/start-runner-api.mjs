@@ -2,7 +2,7 @@ import { createRunnerPostgresPool } from "../src/server/postgres-pool.ts";
 import { startSupabaseRunnerPostgresProcess } from "../src/server/supabase-runner-postgres-process.ts";
 import {
   createManifestScreeningAdapter,
-  createOsrmDistanceEstimator,
+  createOpenRouteServiceDistanceEstimator,
   createSupabaseRealtimeOutboxPublisher,
 } from "../src/server/runner-provider-adapters.ts";
 
@@ -32,6 +32,7 @@ function parsePricingPolicies(raw) {
         ["baseMinor", "perKilometreMinor", "handlingMinor", "platformFeeBasisPoints", "runnerShareBasisPoints", "quoteValidityMinutes"]
           .some(key => !Number.isSafeInteger(policy[key]) || policy[key] < 0) ||
         policy.quoteValidityMinutes < 1 ||
+        policy.baseMinor + policy.perKilometreMinor + policy.handlingMinor <= 0 ||
         policy.platformFeeBasisPoints + policy.runnerShareBasisPoints > 10_000)
       throw new Error(`Invalid pricing policy for ${currency}`);
     policies.set(currency, Object.freeze({ ...policy }));
@@ -56,8 +57,15 @@ const pricingServiceActorId = required("RUNNER_PRICING_SERVICE_ACTOR_ID");
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pricingServiceActorId))
   throw new Error("RUNNER_PRICING_SERVICE_ACTOR_ID must be a UUID");
 
+const databaseUrl = required("DATABASE_URL");
+if (process.env.NODE_ENV === "production") {
+  const databaseUsername = decodeURIComponent(new URL(databaseUrl).username).split(".")[0];
+  if (databaseUsername !== "runner_api") {
+    throw new Error("Production DATABASE_URL must use the dedicated runner_api database login");
+  }
+}
 const pool = createRunnerPostgresPool({
-  connectionString: required("DATABASE_URL"),
+  connectionString: databaseUrl,
   maxConnections: 5,
   applicationName: "runner-api",
   onError: error => console.error("Runner database pool error:", error.name),
@@ -77,7 +85,7 @@ const processHandle = await startSupabaseRunnerPostgresProcess({
       if (!policy) throw new Error("PRICING_CURRENCY_NOT_CONFIGURED");
       return policy;
     },
-    estimateDistanceMetres: createOsrmDistanceEstimator({ baseUrl: routingBaseUrl }),
+    estimateDistanceMetres: createOpenRouteServiceDistanceEstimator({ baseUrl: routingBaseUrl, apiKey: routingApiKey }),
     screenManifest: createManifestScreeningAdapter({ url: screeningUrl, bearerToken: screeningToken }),
     pricingServiceActorId,
   },
@@ -102,8 +110,21 @@ const processHandle = await startSupabaseRunnerPostgresProcess({
       id: "runner-routing",
       capability: "routing",
       healthCheck: async signal => {
-        const response = await timeoutFetch(routingHealthUrl, signal);
-        return response.ok ? "ready" : "unavailable";
+        const response = await fetch(routingHealthUrl, {
+          method: "OPTIONS",
+          headers: {
+            authorization: routingApiKey,
+            "access-control-request-method": "POST",
+            "access-control-request-headers": "authorization,content-type",
+          },
+          redirect: "error",
+          signal,
+        });
+        const remainingHeader = response.headers.get("x-ratelimit-remaining");
+        const remaining = remainingHeader === null ? null : Number(remainingHeader);
+        return response.ok && (remaining === null || (Number.isFinite(remaining) && remaining > 0))
+          ? "ready"
+          : "unavailable";
       },
     },
     {
@@ -123,7 +144,7 @@ const processHandle = await startSupabaseRunnerPostgresProcess({
       id: "supabase-realtime",
       capability: "notifications",
       healthCheck: async () => {
-        const result = await pool.query("select to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null as available");
+        const result = await pool.query("select to_regprocedure('runner_internal.publish_realtime(jsonb,text,text)') is not null and has_function_privilege(current_user, 'runner_internal.publish_realtime(jsonb,text,text)', 'EXECUTE') as available");
         return result.rows[0]?.available === true ? "ready" : "unavailable";
       },
     },

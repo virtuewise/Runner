@@ -4,6 +4,14 @@ export interface RunnerPostgresPoolOptions {
   readonly connectionString: string;
   /** Defaults to false for loopback and true for every remote host. */
   readonly ssl?: boolean;
+  /**
+   * Explicitly permits a plaintext client connection only when a trusted managed
+   * proxy (for example Cloudflare Hyperdrive) terminates TLS and re-establishes it
+   * to PostgreSQL. Never set this for a direct remote database connection.
+   */
+  readonly tlsTerminatedByTrustedProxy?: boolean;
+  /** Disable TCP keepalive where the managed proxy owns connection lifecycle. */
+  readonly keepAlive?: boolean;
   /** Optional trusted CA certificate in PEM format. */
   readonly caCertificate?: string;
   readonly maxConnections?: number;
@@ -59,9 +67,13 @@ function parseConnectionString(value: string): URL {
 export function createRunnerPostgresPool(options: RunnerPostgresPoolOptions): Pool {
   const url = parseConnectionString(options.connectionString);
   const loopback = isLoopback(url.hostname);
-  const ssl = options.ssl ?? !loopback;
-  if (!loopback && !ssl) {
-    throw new Error("Remote PostgreSQL connections require TLS");
+  const tlsTerminatedByTrustedProxy = options.tlsTerminatedByTrustedProxy ?? false;
+  if (tlsTerminatedByTrustedProxy && options.ssl === true) {
+    throw new Error("TLS must be terminated by the trusted proxy, not duplicated by the PostgreSQL client");
+  }
+  const ssl = options.ssl ?? (!loopback && !tlsTerminatedByTrustedProxy);
+  if (!loopback && !ssl && !tlsTerminatedByTrustedProxy) {
+    throw new Error("Remote PostgreSQL connections require TLS or an explicitly trusted TLS-terminating proxy");
   }
   if (options.caCertificate !== undefined && !ssl) {
     throw new Error("A PostgreSQL CA certificate requires TLS");
@@ -107,7 +119,7 @@ export function createRunnerPostgresPool(options: RunnerPostgresPoolOptions): Po
     query_timeout: queryTimeout,
     application_name: applicationName,
     allowExitOnIdle: false,
-    keepAlive: true,
+    keepAlive: options.keepAlive ?? true,
   };
   const pool = new Pool(config);
   pool.on("error", error => {

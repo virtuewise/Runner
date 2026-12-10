@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createRunnerNodeServer } from "../src/server/runner-node-runtime.ts";
+import { createRunnerNodeServer, createRunnerRequestHandler } from "../src/server/runner-node-runtime.ts";
 
 const ACCESS_TOKEN = "runner-test-token-12345678901234567890";
 
@@ -158,6 +158,15 @@ test("Node runtime exposes non-sensitive readiness status", async () => {
     assert.equal(unavailable.status, 503);
     assert.deepEqual(await unavailable.json(), { status: "not_ready" });
   });
+});
+
+test("shared Fetch handler can be mounted by non-Node serverless runtimes", async () => {
+  const handler = createRunnerRequestHandler(runtimeDependencies({
+    readinessCheck: async () => true,
+  }), () => {});
+  const response = await handler(new Request("https://runner-api.example/ready"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: "ready" });
 });
 
 

@@ -29,6 +29,29 @@ test("PostgreSQL pool enables verified TLS for remote connections by default", a
   await pool.end();
 });
 
+test("PostgreSQL pool permits proxy-terminated TLS only with explicit trusted-proxy opt-in", async () => {
+  const pool = createRunnerPostgresPool({
+    connectionString: "postgresql://runner:secret@hyperdrive.example:5432/runner",
+    ssl: false,
+    tlsTerminatedByTrustedProxy: true,
+    keepAlive: false,
+    onError,
+  });
+  await pool.end();
+
+  assert.throws(() => createRunnerPostgresPool({
+    connectionString: "postgresql://runner:secret@db.example:5432/runner",
+    ssl: false,
+    onError,
+  }), /require TLS/);
+  assert.throws(() => createRunnerPostgresPool({
+    connectionString: "postgresql://runner:secret@hyperdrive.example:5432/runner",
+    ssl: true,
+    tlsTerminatedByTrustedProxy: true,
+    onError,
+  }), /terminated by the trusted proxy/);
+});
+
 test("PostgreSQL pool rejects ambiguous TLS URL parameters and unsafe bounds", () => {
   assert.throws(() => createRunnerPostgresPool({
     connectionString: "postgresql://runner:secret@db.example/runner?sslmode=disable",
