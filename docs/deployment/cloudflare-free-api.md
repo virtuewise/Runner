@@ -52,7 +52,7 @@ ALTER ROLE runner_api WITH PASSWORD '<generate a unique random password in your 
 
 Never send the password, database URL or Cloudflare API token in chat, source code, issue comments or build logs.
 
-Create the Hyperdrive configuration using the **Direct connection** details from the Supabase dashboard, with username `runner_api`, the password you set privately, database `postgres`, and the project database host/port. Do not use the pooled Supavisor connection string: Hyperdrive supplies the pooling layer. Store the connection only in the Cloudflare Hyperdrive configuration.
+Create the Hyperdrive configuration using the **Direct connection** details from the Supabase dashboard, with username `runner_api`, the password you set privately, database `postgres`, and the project database host/port. Do not use the pooled Supavisor connection string: Hyperdrive supplies the pooling layer.
 
 ## Realtime delivery integrity
 
@@ -88,13 +88,7 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
 
    Set `RUNNER_ROUTING_BASE_URL=https://api.heigit.org` and `RUNNER_ROUTING_HEALTH_URL=https://api.heigit.org/openrouteservice/v2/directions/driving-car`. The runtime health probe uses an OPTIONS preflight only; the deployment workflow separately makes one authenticated Directions V2 route request to verify the key and actual routing response.
 
-   Actual mission route requests count against the free quota. The free plan is
-   limited (currently 2,000 directions/day and 40/minute), has no production SLA,
-   and must not be treated as unlimited capacity. Review the provider terms before
-   commercial scale and preserve the required attribution. Also configure a real
-   manifest-screening service; do not point production at a placeholder screening
-   endpoint. The workflow fails closed if providers, pricing, Supabase Auth or the
-   database binding are missing or unhealthy.
+   Actual mission route requests count against the free quota. The free plan is limited (currently 2,000 directions/day and 40/minute), has no production SLA, and must not be treated as unlimited capacity. Review the provider terms before commercial scale and preserve the required attribution. Also configure a real manifest-screening service; do not point production at a placeholder screening endpoint. The workflow fails closed if providers, pricing, Supabase Auth or the database binding are missing or unhealthy.
 8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
 9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`. The Worker checks that its database session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres` will fail readiness.
 10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Mission tracking uses bounded snapshot polling instead of a persistent SSE connection on this plan. Build the native Android app again so the API origin is embedded in the app.
@@ -121,5 +115,3 @@ OpenRouteService results require attribution in the app: `© openrouteservice.or
 - `GET /v1/missions/:id/events` — durable event replay used by mobile polling.
 - `GET /v1/missions/:id/tracking` — current mission/tracking snapshot.
 - `GET /v1/missions/:id/events/stream` — returns 501 on the Free Worker runtime to avoid a long-lived request exceeding the CPU budget.
-
-A real mission must not be created while `/ready` is failing. No demo rows are to be inserted to make readiness or dashboards appear healthy.
