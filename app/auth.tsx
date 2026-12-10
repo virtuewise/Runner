@@ -79,9 +79,11 @@ export default function AuthenticationScreen() {
       }
       router.replace("/operations");
     } catch (cause) {
-      if (cause instanceof Error && cause.message === "RUNNER_API_NOT_CONFIGURED") {
+      if (cause instanceof Error && (cause.message === "RUNNER_API_NOT_CONFIGURED" || cause.message.startsWith("RUNNER_API_URL_"))) {
+        // Supabase has already persisted the authenticated identity. Keep the
+        // user signed in and let Operations show the API deployment boundary.
         setPassword("");
-        setNotice(t("auth.errorApiNotConfigured"));
+        router.replace("/operations");
       } else {
         setError(friendlyError(cause, t));
       }
