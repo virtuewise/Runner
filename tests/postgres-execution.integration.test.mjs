@@ -205,7 +205,16 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const accepted=await acceptDispatchOffer({repository:execution,offerId:winning.id,authenticatedRunnerId:runner,now:stamp});
     assert.equal(accepted.ok,true);
     assert.equal(accepted.offer.status,"accepted");
-    await pool.query("update public.mission_legs set status='assigned',assigned_runner_id=$1 where id=$2",[runnerTwo,legTwo]);
+    await pool.query("update public.runner_profiles set qualification_status='qualified',is_active=true where runner_id=$1",[runnerTwo]);
+    const secondLegOffer=await createDispatchOfferForLeg({...base,legId:legTwo,runnerId:runnerTwo,
+      dispatcherRole:"dispatcher",offerId:randomUUID(),eventId:randomUUID(),
+      idempotencyKey:"dispatch-second-leg-integration-001"});
+    assert.equal(secondLegOffer.ok,true,"the second leg is dispatched through the same eligibility and offer pipeline");
+    const secondLegAcceptance=await acceptDispatchOffer({
+      repository:execution,offerId:secondLegOffer.offer.id,authenticatedRunnerId:runnerTwo,now:stamp,
+    });
+    assert.equal(secondLegAcceptance.ok,true);
+    assert.equal(secondLegAcceptance.offer.status,"accepted");
     const custodyAuthorization=createPostgresCustodyAuthorization(pool);
     const pickupAuthorization=await custodyAuthorization.authorizeIssue({
       principal:{actorId:requester,role:"requester"},missionId:mission,legId:winning.legId,purpose:"pickup",now:stamp,
@@ -287,8 +296,6 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const pickupState=await pool.query("select m.status as mission_status,l.status as leg_status from public.missions m join public.mission_legs l on l.mission_id=m.id where m.id=$1 and l.id=$2",[mission,winning.legId]);
     assert.equal(pickupState.rows[0].mission_status,"in_custody");
     assert.equal(pickupState.rows[0].leg_status,"in_custody");
-    await pool.query("update public.runner_profiles set qualification_status='qualified',is_active=true where runner_id=$1",[runnerTwo]);
-    await pool.query("update public.mission_legs set status='assigned',assigned_runner_id=$1 where id=$2",[runnerTwo,legTwo]);
     const relayChallenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
       challengeId:randomUUID(),missionId:mission,legId:legOne,receivingLegId:legTwo,releasingActorId:runner,
       receivingActorId:runnerTwo,purpose:"relay_handover",now:stamp,ttlSeconds:120});
