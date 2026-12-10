@@ -390,13 +390,16 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       s.longitude as location_longitude,s.accuracy_metres as location_accuracy_metres,
       s.captured_at as location_captured_at,s.expires_at as location_expires_at
       from public.mission_legs l
-      left join public.runner_location_sharing consent on consent.runner_id=$2 and consent.purpose='active_mission'
-      left join public.runner_location_snapshots s on s.runner_id=$2
-      where l.id=$1 and l.mission_id=$3`,[challenge.legId,runnerId,challenge.missionId]);
+      join public.runner_location_sharing consent on consent.runner_id=$2
+        and consent.purpose='active_mission' and consent.enabled=true
+      join public.runner_location_snapshots s on s.runner_id=$2
+      where l.id=$1 and l.mission_id=$3
+      for share of consent,s`,[challenge.legId,runnerId,challenge.missionId]);
     const row=q.rows[0];
     const capturedAt=row?.location_captured_at===null||row?.location_captured_at===undefined?null:iso(row.location_captured_at);
     const expiresAt=row?.location_expires_at===null||row?.location_expires_at===undefined?null:iso(row.location_expires_at);
-    if(!row||capturedAt===null||expiresAt===null||row.location_latitude===null||
+    if(!row||row.target_latitude===null||row.target_longitude===null||
+      capturedAt===null||expiresAt===null||row.location_latitude===null||
       row.location_longitude===null||row.location_accuracy_metres===null||
       !validateHandoverGeofence({
         targetLatitude:Number(row.target_latitude),targetLongitude:Number(row.target_longitude),
