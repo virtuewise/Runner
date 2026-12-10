@@ -36,7 +36,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 -- Keep the publisher outside PostgREST-exposed schemas. The API login receives
 -- execute-only access; it cannot read or write the Realtime messages table itself.
 CREATE SCHEMA IF NOT EXISTS runner_internal AUTHORIZATION postgres;
-REVOKE ALL ON SCHEMA runner_internal FROM PUBLIC;
+REVOKE ALL ON SCHEMA runner_internal FROM public;
 REVOKE ALL ON SCHEMA runner_internal FROM anon, authenticated;
 GRANT USAGE ON SCHEMA runner_internal TO runner_api;
 
@@ -93,7 +93,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) FROM public;
 REVOKE ALL ON FUNCTION runner_internal.publish_realtime(jsonb, text, text)
   FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION runner_internal.publish_realtime(jsonb, text, text) TO runner_api;
@@ -142,7 +142,7 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION runner_internal.can_receive_mission_broadcast(text)
-  FROM PUBLIC, anon;
+  FROM public, anon;
 GRANT USAGE ON SCHEMA runner_internal TO authenticated;
 GRANT EXECUTE ON FUNCTION runner_internal.can_receive_mission_broadcast(text)
   TO authenticated;
