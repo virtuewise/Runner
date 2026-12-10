@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: read
 
 concurrency:
@@ -228,6 +229,15 @@ jobs:
             exit 1
           fi
           echo "Runner API ready at $WORKER_URL"
+
+      - name: Build native app with the verified production API origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKER_URL: ${{ steps.initial-deploy.outputs.url }}
+        run: |
+          set -euo pipefail
+          gh workflow run android-native.yml --ref main --field runner_api_url="$WORKER_URL"
+          echo "Dispatched Android native build with the verified Runner API origin."
 
       - name: Remove ephemeral deployment configuration
         if: always()
