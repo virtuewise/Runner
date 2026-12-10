@@ -26,7 +26,7 @@ export interface CustodyTransaction {
   appendEvidence(evidence: CustodyEvidenceRecord): Promise<"created" | "replayed" | "not_found" | "forbidden" | "not_active" | "conflict">;
   loadChallengeForUpdate(challengeId: string): Promise<CustodyChallenge | null>;
   saveChallenge(challenge: CustodyChallenge, expectedVersion: number): Promise<boolean>;
-  completeHandover(challenge: CustodyChallenge, occurredAt: string): Promise<void>;
+  completeHandover(challenge: CustodyChallenge, occurredAt: string, actorId: string): Promise<void>;
   expireChallenges(now: string, limit: number): Promise<readonly CustodyChallenge[]>;
   appendCustodyEvent(input: { readonly challengeId: string; readonly missionId: string; readonly legId: string;
     readonly actorId: string; readonly type: "custody.challenge_issued" | "custody.evidence_attached" | "custody.release_confirmed" |
@@ -108,7 +108,7 @@ export async function confirmCustody(input: {
       actorId: input.actorId, type: complete ? "custody.handover_confirmed" :
         input.actorId === challenge.releasingActorId ? "custody.release_confirmed" : "custody.receive_confirmed",
       occurredAt: input.now });
-    if (complete) await tx.completeHandover(saved, input.now);
+    if (complete) await tx.completeHandover(saved, input.now, input.actorId);
     return { ok: true, challenge: { ...saved, tokenHash: "[redacted]" } };
     });
   } catch (error) {
