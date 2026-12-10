@@ -236,7 +236,7 @@ jobs:
             throw new Error("Worker deployment did not produce a clean HTTPS origin");
           }
           NODE
-          printf '%s\\n' "$WORKER_URL" > runner-api-origin.txt
+          printf '%s\n' "$WORKER_URL" > runner-api-origin.txt
 
       - name: Publish verified API origin for the native build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -66,7 +66,7 @@ jobs:
           mkdir -p .runner-api-origin
           gh run download "${DEPLOYMENT_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${artifact_name}" --dir .runner-api-origin
           test -s .runner-api-origin/runner-api-origin.txt
-          api_origin="$(tr -d '\\r\\n' < .runner-api-origin/runner-api-origin.txt)"
+          api_origin="$(tr -d '\r\n' < .runner-api-origin/runner-api-origin.txt)"
           node --input-type=module - "${api_origin}" <<'NODE'
           const raw = process.argv[2];
           const url = new URL(raw);
