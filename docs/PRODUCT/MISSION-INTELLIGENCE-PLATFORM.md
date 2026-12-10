@@ -102,6 +102,8 @@ Eligibility is evaluated from verified identity, qualification, active status, c
 8. Capture a fresh consented GPS fix inside the destination boundary; complete the final two-party custody challenge and evidence. Verify the final leg and mission transition to delivered only after all legs are delivered.
 9. Verify final state, audit events, evidence integrity metadata and location-retention cleanup in the database.
 
+The current native GPS adapter is foreground-only. Keep the Runner app active through pickup and delivery during the first controlled device pilot; background capture is not yet enabled and remains a separate engineering/release gate.
+
 Capture build SHA, app version, device/OS, API deployment version, mission ID (redacted in public logs), event sequence range and test outcome. Never publish tokens, raw addresses or private evidence.
 
 ## Release and deployment gates
