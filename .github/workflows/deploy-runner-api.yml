@@ -247,15 +247,6 @@ jobs:
           retention-days: 1
 
 
-      - name: Build native app with the verified production API origin
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WORKER_URL: ${{ steps.initial-deploy.outputs.url }}
-        run: |
-          set -euo pipefail
-          gh workflow run android-native.yml --ref main --field runner_api_url="$WORKER_URL"
-          echo "Dispatched Android native build with the verified Runner API origin."
-
       - name: Remove ephemeral deployment configuration
         if: always()
         run: rm -f .cloudflare-secrets.json wrangler.generated.jsonc initial-deploy.log /tmp/runner-ready.json

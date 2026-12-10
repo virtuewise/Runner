@@ -29,9 +29,21 @@ Preview APKs are not production Play Store releases. Production Android distribu
 
 See [Deployment architecture and operational contract](DEPLOYMENT.md) for environment separation, deployment gates, migration safety and rollback requirements.
 
-Pushes and pull requests run validation and signed Android preview builds; they do not deploy Runner to production. A separate manual Cloudflare Worker deployment workflow exists, but it requires a configured production GitHub Environment, Cloudflare account and Hyperdrive binding, the dedicated Supabase `runner_api` role, real routing and manifest-screening providers, and owner-approved pricing policies. No live production deployment is claimed until that workflow completes and `/ready` returns HTTP 200.
+Pushes and pull requests run validation and signed Android preview builds; they do not deploy Runner to production.
 
-The deployment workflow dispatches a fresh Android native preview build with the exact Worker origin only after production readiness passes. This does not turn the preview APK into a Play Store production release. Keep staging and production credentials isolated, restrict production approvals, pin deployment actions, run database migrations as a separately controlled step, verify health after rollout, and document rollback and backup-restore procedures.
+A separate manual Cloudflare Worker deployment workflow exists. It requires a configured
+production GitHub Environment, Cloudflare account and Hyperdrive binding, the dedicated
+Supabase `runner_api` role, real routing and manifest-screening providers, and owner-approved
+pricing policies. No live production deployment is claimed until the workflow completes
+and `/ready` returns HTTP 200.
+
+After readiness passes, the deployment workflow publishes its verified Worker origin as a
+short-lived artifact. The Android native workflow consumes that artifact and builds a preview
+with the deployed API URL. This does not turn the preview APK into a Play Store production release.
+
+Keep staging and production credentials isolated, restrict production approvals, pin deployment
+actions, run database migrations as a separately controlled step, verify health after rollout,
+and document rollback and backup-restore procedures.
 
 Production deployment must be gated on required CI, security/privacy review,
 migration compatibility, observability, support ownership and operational
