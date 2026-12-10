@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
 import { RUNNER_LOCALE_LABELS, RUNNER_LOCALES, useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { useRouter } from "expo-router";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
@@ -110,7 +111,7 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.topbar}>
           <View style={s.brandRow}>
-            <Image source={require("../assets/runner-icon.png")} style={s.brandLogo} resizeMode="contain" />
+            <Image source={runnerIcon} style={s.brandLogo} resizeMode="contain" />
             <View style={s.brandCopy}>
               <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
               <Text style={s.brandDescriptor}>GLOBAL DELIVERY NETWORK</Text>

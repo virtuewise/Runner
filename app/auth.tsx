@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
 import {
   ActivityIndicator,
   Image,
@@ -97,7 +98,7 @@ export default function AuthenticationScreen() {
             <Text style={s.backText}>{t("auth.backHome")}</Text>
           </Pressable>
           <View style={s.brandRow}>
-            <Image source={require("../assets/runner-icon.png")} style={s.brandLogo} resizeMode="contain" />
+            <Image source={runnerIcon} style={s.brandLogo} resizeMode="contain" />
             <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
           </View>
           <Text style={s.eyebrow}>{t("auth.secureEyebrow")}</Text>
