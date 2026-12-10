@@ -356,6 +356,13 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     return inserted.rows.length===1?"created":"conflict";
   }
   async loadChallengeForUpdate(id:string):Promise<CustodyChallenge|null>{
+    const refs=await this.client.query<{from_leg_id:string|null;to_leg_id:string|null}>(
+      "select from_leg_id,to_leg_id from public.custody_handovers where challenge_id=$1",[id]);
+    const reference=refs.rows[0];
+    if(!reference)return null;
+    const legIds=[reference.from_leg_id,reference.to_leg_id].filter((value):value is string=>value!==null).sort();
+    if(legIds.length)await this.client.query(
+      "select id from public.mission_legs where id=any($1::uuid[]) order by id for update",[legIds]);
     const q=await this.client.query<CustodyRow>(`select challenge_id,mission_id,from_leg_id,to_leg_id,releasing_actor_id,
       receiving_actor_id,encode(token_hash,'hex') as token_hash_hex,purpose,expires_at,status,release_confirmed_at,
       receive_confirmed_at,version,invalidated_at from public.custody_handovers where challenge_id=$1 for update`,[id]);
@@ -370,6 +377,75 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         challenge.releaseConfirmedAt??null,challenge.receiveConfirmedAt??null,challenge.version,
         challenge.status==="invalidated"?new Date().toISOString():null,challenge.id,expectedVersion]);
     return q.rowCount===1;
+  }
+  async completeHandover(challenge:CustodyChallenge,occurredAt:string):Promise<void>{
+    if(challenge.status!=="confirmed"||!Number.isFinite(Date.parse(occurredAt)))
+      throw new Error("CUSTODY_HANDOVER_NOT_CONFIRMED");
+    const legStatuses="'assigned','runner_en_route','at_pickup','in_custody','en_route_to_handover','handover_pending'";
+    if(challenge.purpose==="pickup"){
+      const updated=await this.client.query(`update public.mission_legs set status='in_custody',
+        sequence_version=sequence_version+1,updated_at=$3
+        where id=$1 and mission_id=$2 and assigned_runner_id=$4
+          and status in ('assigned','runner_en_route','at_pickup') returning id`,
+        [challenge.legId,challenge.missionId,occurredAt,challenge.receivingActorId]);
+      if(updated.rowCount!==1)throw new Error("CUSTODY_PICKUP_LEG_TRANSITION_CONFLICT");
+      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id);
+      return;
+    }
+    if(challenge.purpose==="relay_handover"){
+      if(!challenge.receivingLegId)throw new Error("CUSTODY_RELAY_RECEIVING_LEG_REQUIRED");
+      const released=await this.client.query(`update public.mission_legs set status='delivered',
+        sequence_version=sequence_version+1,updated_at=$3
+        where id=$1 and mission_id=$2 and assigned_runner_id=$4
+          and status in ('in_custody','en_route_to_handover','handover_pending') returning id`,
+        [challenge.legId,challenge.missionId,occurredAt,challenge.releasingActorId]);
+      if(released.rowCount!==1)throw new Error("CUSTODY_RELAY_RELEASE_LEG_TRANSITION_CONFLICT");
+      const received=await this.client.query(`update public.mission_legs set status='in_custody',
+        sequence_version=sequence_version+1,updated_at=$3
+        where id=$1 and mission_id=$2 and assigned_runner_id=$4
+          and status in ('assigned','runner_en_route','at_pickup') returning id`,
+        [challenge.receivingLegId,challenge.missionId,occurredAt,challenge.receivingActorId]);
+      if(received.rowCount!==1)throw new Error("CUSTODY_RELAY_RECEIVING_LEG_TRANSITION_CONFLICT");
+      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id);
+      return;
+    }
+    const delivered=await this.client.query(`update public.mission_legs set status='delivered',
+      sequence_version=sequence_version+1,updated_at=$3
+      where id=$1 and mission_id=$2 and assigned_runner_id=$4 and status in (${legStatuses}) returning id`,
+      [challenge.legId,challenge.missionId,occurredAt,challenge.releasingActorId]);
+    if(delivered.rowCount!==1)throw new Error("CUSTODY_FINAL_DELIVERY_LEG_TRANSITION_CONFLICT");
+    const remaining=await this.client.query<{pending:boolean}>(`select exists(
+      select 1 from public.mission_legs where mission_id=$1 and status<>'delivered'
+    ) as pending`,[challenge.missionId]);
+    if(remaining.rows[0]?.pending===false)
+      await this.transitionMissionStatus(challenge.missionId,"delivered",occurredAt,challenge.id);
+  }
+  private async transitionMissionStatus(missionId:string,status:string,occurredAt:string,challengeId:string):Promise<void>{
+    const current=await this.client.query<{status:string}>(
+      "select status from public.missions where id=$1 for update",[missionId]);
+    const previous=current.rows[0]?.status;
+    if(!previous)throw new Error("CUSTODY_MISSION_NOT_FOUND");
+    if(previous===status)return;
+    const allowed=status==="in_custody"
+      ?new Set(["assigned","runner_en_route","at_pickup","in_custody","en_route_to_destination"])
+      :new Set(["in_custody","en_route_to_destination","assigned","runner_en_route","at_pickup"]);
+    if(!allowed.has(previous))throw new Error("CUSTODY_MISSION_STATUS_TRANSITION_CONFLICT");
+    const updated=await this.client.query(
+      "update public.missions set status=$2,version=version+1,updated_at=$3 where id=$1 and status=$4 returning id",
+      [missionId,status,occurredAt,previous]);
+    if(updated.rowCount!==1)throw new Error("CUSTODY_MISSION_STATUS_VERSION_CONFLICT");
+    const payload=JSON.stringify({missionId,challengeId,fromStatus:previous,toStatus:status});
+    await this.client.query(`with inserted as (
+      insert into public.mission_events(event_id,mission_id,sequence,actor_id,actor_role,event_type,
+        idempotency_key,from_status,to_status,payload,occurred_at)
+      values(gen_random_uuid(),$1,(select coalesce(max(sequence),0)+1 from public.mission_events where mission_id=$1),
+        '00000000-0000-0000-0000-000000000000','system','mission.status_changed',$2,$3,$4,$5::jsonb,$6)
+      returning event_id
+    )
+    insert into public.transactional_outbox(id,aggregate_id,event_type,payload)
+    select gen_random_uuid(),event_id,'mission.status_changed',$5::jsonb from inserted
+    on conflict(aggregate_id,event_type) do nothing`,
+      [missionId,"custody.lifecycle:"+challengeId,previous,status,payload,occurredAt]);
   }
   async expireChallenges(now:string,limit:number):Promise<readonly CustodyChallenge[]>{
     const q=await this.client.query<CustodyRow>(`with expired as (
