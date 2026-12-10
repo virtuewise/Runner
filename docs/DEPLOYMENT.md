@@ -4,7 +4,7 @@
 
 Runner includes a deployable Cloudflare Workers + Hyperdrive API adapter and a manually triggered production deployment workflow at `.github/workflows/deploy-runner-api.yml`.
 
-The workflow is not an automatic deployment. It requires a Cloudflare account, Hyperdrive binding, dedicated database role, provider endpoints, approved pricing policy, and protected GitHub Environment secrets and variables. A workflow or successful container build is not evidence that a live API exists. The Android native workflow builds signed preview APKs, not Play Store production releases.
+The workflow is not an automatic deployment. It requires a Cloudflare account, Hyperdrive binding, dedicated database role, provider endpoints, approved pricing policy, and protected GitHub Environment secrets and variables. A workflow or successful container build is not evidence that a live API exists. The Android native workflow builds preview-signed APKs and AABs, not Play Store production releases.
 
 ## Environment model
 

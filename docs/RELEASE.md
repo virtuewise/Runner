@@ -15,7 +15,7 @@ Before creating a tag:
 
 The workflow checks that the tag, Expo app version and package version match. It installs from `package-lock.json`, validates Expo, creates a clean Android native project, builds the standalone Android preview APK, and creates a **draft prerelease** containing the APK, build provenance and SHA-256 checksums. A maintainer reviews the draft and its assets before publishing it.
 
-Preview APKs are not production Play Store releases. Production Android distribution requires a managed signing key, protected signing secrets, release signing configuration, Play Console ownership, privacy/legal review and a separately approved production workflow. Never commit signing keys or credentials.
+Preview APKs and AABs are not production Play Store releases. The preview packages use an ephemeral CI signing key; they are not suitable for Play Console production uploads or stable in-place updates. The APK installs directly; the AAB is a Play distribution container and must be converted into device-specific APKs for local installation. Production Android distribution requires a managed signing key, protected signing secrets, release signing configuration, Play Console ownership, privacy/legal review and a separately approved production workflow. Never commit signing keys or credentials.
 
 ## Package policy
 
