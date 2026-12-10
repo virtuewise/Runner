@@ -11,7 +11,7 @@ export interface AuthorizedCustodyIssue {
   readonly purpose: CustodyChallenge["purpose"];
 }
 
-/** Must re-check mission state, leg assignment and both parties against authoritative DB state. */
+/** Re-checks mission, participant, consent and GPS proximity against authoritative database state. */
 export interface CustodyAuthorization {
   authorizeIssue(input: {
     readonly principal: OperationsPrincipal;
@@ -19,6 +19,7 @@ export interface CustodyAuthorization {
     readonly legId: string;
     readonly receivingLegId?: string;
     readonly purpose: CustodyChallenge["purpose"];
+    readonly now: string;
   }): Promise<AuthorizedCustodyIssue | null>;
 }
 
@@ -54,11 +55,13 @@ export function createCustodyHandlers(deps: CustodyHandlerDependencies) {
           (input.receivingLegId !== undefined && (typeof input.receivingLegId !== "string" || input.receivingLegId.length > 128)) ||
           (input.ttlSeconds !== undefined && (typeof input.ttlSeconds !== "number" || !Number.isSafeInteger(input.ttlSeconds))))
         return invalid();
+      const now = deps.now();
+      if (!Number.isFinite(Date.parse(now))) return json({ error: "INVALID_SERVER_TIME" }, 503);
       const purpose = input.purpose as CustodyChallenge["purpose"];
       const authorized = await deps.authorization.authorizeIssue({
         principal, missionId: input.missionId, legId: input.legId,
         ...(typeof input.receivingLegId === "string" ? { receivingLegId: input.receivingLegId } : {}),
-        purpose,
+        purpose, now,
       });
       if (!authorized || authorized.releasingActorId !== principal.actorId) return json({ error: "FORBIDDEN" }, 403);
       const result = await issueCustodyChallenge({
@@ -66,7 +69,7 @@ export function createCustodyHandlers(deps: CustodyHandlerDependencies) {
         missionId: authorized.missionId, legId: authorized.legId,
         ...(authorized.receivingLegId ? { receivingLegId: authorized.receivingLegId } : {}),
         releasingActorId: authorized.releasingActorId, receivingActorId: authorized.receivingActorId,
-        purpose, now: deps.now(), ttlSeconds: typeof input.ttlSeconds === "number" ? input.ttlSeconds : 300,
+        purpose, now, ttlSeconds: typeof input.ttlSeconds === "number" ? input.ttlSeconds : 300,
       });
       if (!result.ok) return json({ error: result.reason }, 409);
       // Plaintext token is returned once only. Persisted state contains only its SHA-256 digest.

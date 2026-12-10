@@ -85,12 +85,19 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       declared_value_minor,currency,version) values($1,$2,'open','parcel',$3::jsonb,$4::jsonb,$5::jsonb,1000,'ZAR',0)`,
       [mission,requester,JSON.stringify({description:"sealed parcel",weightGrams:500,requiredCapabilities:["sealed_parcel"],
         requiredVehicleClass:"car",prohibitedItemScreeningPassed:true}),
-        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Origin"}),
-        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Destination"})]);
-    for(const [id,n] of [[legOne,1],[legTwo,2]]) await pool.query(`insert into public.mission_legs
-      (id,mission_id,leg_number,mode,status,origin,destination,jurisdiction_codes,service_window_start,service_window_end)
-      values($1,$2,$3,'car','open',$4::jsonb,$5::jsonb,array['ZA'],$6,$7)`,
-      [id,mission,n,JSON.stringify({countryCode:"ZA"}),JSON.stringify({countryCode:"ZA"}),start.toISOString(),end.toISOString()]);
+        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Origin",latitude:-26.2041,longitude:28.0473}),
+        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Destination",latitude:-26.1076,longitude:28.0567})]);
+    const pickupPoint={countryCode:"ZA",latitude:-26.2041,longitude:28.0473};
+    const relayPoint={countryCode:"ZA",latitude:-26.1550,longitude:28.0520};
+    const destinationPoint={countryCode:"ZA",latitude:-26.1076,longitude:28.0567};
+    for(const [id,n] of [[legOne,1],[legTwo,2]]){
+      const origin=n===1?pickupPoint:relayPoint;
+      const destination=n===1?relayPoint:destinationPoint;
+      await pool.query(`insert into public.mission_legs
+        (id,mission_id,leg_number,mode,status,origin,destination,jurisdiction_codes,service_window_start,service_window_end)
+        values($1,$2,$3,'car','open',$4::jsonb,$5::jsonb,array['ZA'],$6,$7)`,
+        [id,mission,n,JSON.stringify(origin),JSON.stringify(destination),start.toISOString(),end.toISOString()]);
+    }
 
 
     const network=createPostgresNetworkOperationsRepository(pool);
@@ -140,6 +147,16 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
       "location sharing withdrawal prevents location from influencing candidate ranking");
     assert.equal(candidatePreview.rankingBasis,"workload_only");
 
+    // Re-enable active-mission consent and capture fresh device fixes for physical custody gates.
+    await setRunnerLocationSharing({repository:network,authenticatedRunnerId:runner,enabled:true,now:stamp});
+    await setRunnerLocationSharing({repository:network,authenticatedRunnerId:runnerTwo,enabled:true,now:stamp});
+    const pickupFix=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runner,
+      location:{latitude:-26.2041,longitude:28.0473,accuracyMetres:12,capturedAt:stamp,sequence:3},now:stamp});
+    const destinationFix=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runnerTwo,
+      location:{latitude:-26.1076,longitude:28.0567,accuracyMetres:10,capturedAt:stamp,sequence:1},now:stamp});
+    assert.deepEqual(pickupFix,{ok:true,value:{status:"recorded"}});
+    assert.deepEqual(destinationFix,{ok:true,value:{status:"recorded"}});
+
     const execution=createPostgresExecutionRepository(pool);
     const dispatch=createPostgresDispatchRepository(pool);
     const custody=createPostgresCustodyRepository(pool);
@@ -188,30 +205,42 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const accepted=await acceptDispatchOffer({repository:execution,offerId:winning.id,authenticatedRunnerId:runner,now:stamp});
     assert.equal(accepted.ok,true);
     assert.equal(accepted.offer.status,"accepted");
-    await pool.query("update public.mission_legs set status='assigned',assigned_runner_id=$1 where id=$2",[runnerTwo,legTwo]);
+    await pool.query("update public.runner_profiles set qualification_status='qualified',is_active=true where runner_id=$1",[runnerTwo]);
+    const secondRunnerAvailability=await updateRunnerAvailability({repository:network,authenticatedRunnerId:runnerTwo,
+      window:{availableFrom:start.toISOString(),availableUntil:end.toISOString(),status:"available"},now:stamp});
+    assert.deepEqual(secondRunnerAvailability,{ok:true});
+    const secondLegOffer=await createDispatchOfferForLeg({...base,legId:legTwo,runnerId:runnerTwo,
+      dispatcherRole:"dispatcher",offerId:randomUUID(),eventId:randomUUID(),
+      idempotencyKey:"dispatch-second-leg-integration-001"});
+    assert.equal(secondLegOffer.ok,true,"the second leg is dispatched through the same eligibility and offer pipeline");
+    const secondLegAcceptance=await acceptDispatchOffer({
+      repository:execution,offerId:secondLegOffer.offer.id,authenticatedRunnerId:runnerTwo,now:stamp,
+    });
+    assert.equal(secondLegAcceptance.ok,true);
+    assert.equal(secondLegAcceptance.offer.status,"accepted");
     const custodyAuthorization=createPostgresCustodyAuthorization(pool);
     const pickupAuthorization=await custodyAuthorization.authorizeIssue({
-      principal:{actorId:requester,role:"requester"},missionId:mission,legId:winning.legId,purpose:"pickup",
+      principal:{actorId:requester,role:"requester"},missionId:mission,legId:winning.legId,purpose:"pickup",now:stamp,
     });
     assert.deepEqual(pickupAuthorization,{
       missionId:mission,legId:winning.legId,releasingActorId:requester,receivingActorId:runner,purpose:"pickup",
     });
     const finalDeliveryAuthorization=await custodyAuthorization.authorizeIssue({
-      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:legTwo,purpose:"final_delivery",
+      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:legTwo,purpose:"final_delivery",now:stamp,
     });
     assert.deepEqual(finalDeliveryAuthorization,{
       missionId:mission,legId:legTwo,releasingActorId:runnerTwo,receivingActorId:requester,purpose:"final_delivery",
     });
     const relayAuthorization=await custodyAuthorization.authorizeIssue({
       principal:{actorId:runner,role:"runner"},missionId:mission,legId:winning.legId,
-      receivingLegId:legTwo,purpose:"relay_handover",
+      receivingLegId:legTwo,purpose:"relay_handover",now:stamp,
     });
     assert.deepEqual(relayAuthorization,{
       missionId:mission,legId:winning.legId,receivingLegId:legTwo,
       releasingActorId:runner,receivingActorId:runnerTwo,purpose:"relay_handover",
     });
     assert.equal(await custodyAuthorization.authorizeIssue({
-      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:winning.legId,purpose:"final_delivery",
+      principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:winning.legId,purpose:"final_delivery",now:stamp,
     }),null,"a Runner not assigned to the releasing leg cannot issue custody");
     const acceptedReplay=await acceptDispatchOffer({repository:execution,offerId:winning.id,authenticatedRunnerId:runner,now:stamp});
     assert.equal(acceptedReplay.ok,true);
@@ -251,8 +280,25 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const stillAccepted=await pool.query("select status from public.dispatch_offers where id=$1",[duplicateOffer.id]);
     assert.equal(stillAccepted.rows[0].status,"accepted","replayed reassignment must not revoke later work");
 
-    await pool.query("update public.runner_profiles set qualification_status='qualified',is_active=true where runner_id=$1",[runnerTwo]);
-    await pool.query("update public.mission_legs set status='assigned',assigned_runner_id=$1 where id=$2",[runnerTwo,legTwo]);
+    const pickupAfterDispatch=await custodyAuthorization.authorizeIssue({
+      principal:{actorId:requester,role:"requester"},missionId:mission,legId:winning.legId,purpose:"pickup",now:stamp,
+    });
+    assert.deepEqual(pickupAfterDispatch,pickupAuthorization);
+    const pickupChallenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:randomUUID(),missionId:mission,legId:winning.legId,releasingActorId:requester,
+      receivingActorId:runner,purpose:"pickup",now:stamp,ttlSeconds:120});
+    assert.equal(pickupChallenge.ok,true);
+    const pickupRelease=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:pickupChallenge.challenge.id,actorId:requester,token:pickupChallenge.plaintextToken,now:stamp});
+    const pickupReceive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:pickupChallenge.challenge.id,actorId:runner,token:pickupChallenge.plaintextToken,now:stamp});
+    assert.equal(pickupRelease.ok,true);
+    assert.equal(pickupRelease.challenge.status,"pending");
+    assert.equal(pickupReceive.ok,true);
+    assert.equal(pickupReceive.challenge.status,"confirmed");
+    const pickupState=await pool.query("select m.status as mission_status,l.status as leg_status from public.missions m join public.mission_legs l on l.mission_id=m.id where m.id=$1 and l.id=$2",[mission,winning.legId]);
+    assert.equal(pickupState.rows[0].mission_status,"in_custody");
+    assert.equal(pickupState.rows[0].leg_status,"in_custody");
     const relayChallenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
       challengeId:randomUUID(),missionId:mission,legId:legOne,receivingLegId:legTwo,releasingActorId:runner,
       receivingActorId:runnerTwo,purpose:"relay_handover",now:stamp,ttlSeconds:120});
@@ -266,24 +312,42 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.equal(relayReceive.challenge.status,"confirmed");
 
     const challenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
-      challengeId:randomUUID(),missionId:mission,legId:winning.legId,releasingActorId:runner,
+      challengeId:randomUUID(),missionId:mission,legId:legTwo,releasingActorId:runnerTwo,
       receivingActorId:requester,purpose:"final_delivery",now:stamp,ttlSeconds:120});
     assert.equal(challenge.ok,true);
     const token=challenge.plaintextToken;
     const [releaseA,releaseB]=await Promise.all([
       confirmCustody({repository:custody,crypto:productionCustodyCrypto,challengeId:challenge.challenge.id,
-        actorId:runner,token,now:stamp}),
+        actorId:runnerTwo,token,now:stamp}),
       confirmCustody({repository:custody,crypto:productionCustodyCrypto,challengeId:challenge.challenge.id,
-        actorId:runner,token,now:stamp}),
+        actorId:runnerTwo,token,now:stamp}),
     ]);
     assert.equal([releaseA,releaseB].filter(x=>x.ok).length,1,"concurrent same-party confirmation must be single-use");
-    const receive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+    await pool.query("update public.runner_location_snapshots set captured_at=$2 where runner_id=$1",
+      [runnerTwo,new Date(Date.parse(stamp)-121_000).toISOString()]);
+    const staleGpsReceive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
       challengeId:challenge.challenge.id,actorId:requester,token,now:stamp});
+    assert.deepEqual(staleGpsReceive,{ok:false,reason:"CONFLICT"},
+      "final handover cannot complete on an expired GPS fix");
+    const stillPending=await pool.query("select status,receive_confirmed_at from public.custody_handovers where challenge_id=$1",
+      [challenge.challenge.id]);
+    assert.equal(stillPending.rows[0].status,"initiated");
+    assert.equal(stillPending.rows[0].receive_confirmed_at,null,
+      "failed GPS proof rolls back the second-party confirmation atomically");
+    const gpsRefreshAt=new Date(Date.parse(stamp)+1000).toISOString();
+    const refreshedDestinationFix=await ingestRunnerLocation({repository:network,authenticatedRunnerId:runnerTwo,
+      location:{latitude:-26.1076,longitude:28.0567,accuracyMetres:10,capturedAt:gpsRefreshAt,sequence:2},now:gpsRefreshAt});
+    assert.deepEqual(refreshedDestinationFix,{ok:true,value:{status:"recorded"}});
+    const receive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:challenge.challenge.id,actorId:requester,token,now:gpsRefreshAt});
     assert.equal(receive.ok,true);
     assert.equal(receive.challenge.status,"confirmed");
+    const deliveredState=await pool.query("select m.status as mission_status,l.status as leg_status from public.missions m join public.mission_legs l on l.mission_id=m.id where m.id=$1 and l.id=$2",[mission,legTwo]);
+    assert.equal(deliveredState.rows[0].mission_status,"delivered");
+    assert.equal(deliveredState.rows[0].leg_status,"delivered");
 
     const evidenceInput={repository:custody,evidenceId:randomUUID(),challengeId:challenge.challenge.id,
-      missionId:mission,legId:challenge.challenge.legId,actorId:runner,evidenceType:"handover_photo",
+      missionId:mission,legId:challenge.challenge.legId,actorId:runnerTwo,evidenceType:"handover_photo",
       storageRef:"custody/"+challenge.challenge.id+"/photo-001",contentSha256:"a".repeat(64),
       contentType:"image/jpeg",byteSize:2048,capturedAt:stamp,now:stamp,idempotencyKey:"evidence-photo-001"};
     const evidence=await recordCustodyEvidence(evidenceInput);
@@ -295,7 +359,7 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const evidenceConflict=await recordCustodyEvidence({...evidenceInput,contentSha256:"b".repeat(64)});
     assert.deepEqual(evidenceConflict,{ok:false,reason:"CONFLICT"});
     const forbiddenEvidence=await recordCustodyEvidence({...evidenceInput,evidenceId:randomUUID(),
-      actorId:runnerTwo,idempotencyKey:"evidence-forbidden"});
+      actorId:runner,idempotencyKey:"evidence-forbidden"});
     assert.deepEqual(forbiddenEvidence,{ok:false,reason:"FORBIDDEN"});
     const evidenceRow=await pool.query("select encode(content_sha256,'hex') as digest,storage_ref from public.custody_evidence_records where id=$1",
       [evidenceInput.evidenceId]);
@@ -306,13 +370,13 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.equal(evidenceEvent.rows.length,1);
     const evidenceReadModel=new PostgresCustodyEvidenceQueries(pool);
     const runnerEvidence=await evidenceReadModel.listEvidence({
-      principal:{actorId:runner,role:"runner"},challengeId:challenge.challenge.id,
+      principal:{actorId:runnerTwo,role:"runner"},challengeId:challenge.challenge.id,
     });
     assert.equal(runnerEvidence.length,1);
     assert.equal(runnerEvidence[0].evidenceId,evidenceInput.evidenceId);
     assert.equal("storageRef" in runnerEvidence[0],false,"read model never exposes private storage keys");
     const otherRunnerEvidence=await evidenceReadModel.listEvidence({
-      principal:{actorId:runnerTwo,role:"runner"},challengeId:challenge.challenge.id,
+      principal:{actorId:runner,role:"runner"},challengeId:challenge.challenge.id,
     });
     assert.equal(otherRunnerEvidence,null,"Runner without assignment to the evidence leg cannot read it");
     const requesterEvidence=await evidenceReadModel.listEvidence({
@@ -322,8 +386,19 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     await assert.rejects(pool.query("update public.custody_evidence_records set evidence_type='signature' where id=$1",
       [evidenceInput.evidenceId]),/append-only/);
 
+    const expiryMission=randomUUID(),expiryLeg=randomUUID();
+    await pool.query(`insert into public.missions(id,requester_id,status,category,manifest,pickup,destination,
+      declared_value_minor,currency,version) values($1,$2,'assigned','parcel',$3::jsonb,$4::jsonb,$5::jsonb,1000,'ZAR',0)`,
+      [expiryMission,requester,JSON.stringify({description:"expiry test",weightGrams:100,requiredCapabilities:[],
+        prohibitedItemScreeningPassed:true}),JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Expiry origin"}),
+        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Expiry destination"})]);
+    await pool.query(`insert into public.mission_legs(id,mission_id,leg_number,mode,status,origin,destination,
+      jurisdiction_codes,assigned_runner_id,service_window_start,service_window_end)
+      values($1,$2,1,'car','assigned',$3::jsonb,$4::jsonb,array['ZA'],$5,$6,$7)`,
+      [expiryLeg,expiryMission,JSON.stringify({countryCode:"ZA"}),JSON.stringify({countryCode:"ZA"}),runner,
+        start.toISOString(),end.toISOString()]);
     const expiring=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
-      challengeId:randomUUID(),missionId:mission,legId:winning.legId,releasingActorId:runner,
+      challengeId:randomUUID(),missionId:expiryMission,legId:expiryLeg,releasingActorId:runner,
       receivingActorId:requester,purpose:"final_delivery",now:stamp,ttlSeconds:30});
     assert.equal(expiring.ok,true);
     const expiredCount=await expireCustodyChallenges({repository:custody,
@@ -399,7 +474,7 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
 
     const rollbackId=randomUUID();
     await assert.rejects(execution.transaction(async tx=>{
-      await tx.createOffer({id:rollbackId,missionId:mission,legId:legTwo,runnerId:runner,status:"offered",
+      await tx.createOffer({id:rollbackId,missionId:expiryMission,legId:expiryLeg,runnerId:runner,status:"offered",
         expiresAt:new Date(Date.now()+60_000).toISOString(),createdAt:new Date().toISOString(),version:1,
         dispatcherId:dispatcher,idempotencyKey:"rollback-test"});
       throw new Error("force rollback");
@@ -430,17 +505,23 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.equal(resolved.incident.status,"resolved");
     const incidentEvents=await pool.query("select sequence,event_type from public.mission_incident_events where incident_id=$1 order by sequence",[incident.incident.id]);
     assert.deepEqual(incidentEvents.rows.map(row=>row.event_type),["incident.reported","incident.triaged","incident.resolved"]);
-    const safetyHold=await placeMissionSafetyHold({repository:incidents,missionId:mission,
+    const safetyMission=randomUUID();
+    await pool.query(`insert into public.missions(id,requester_id,status,category,manifest,pickup,destination,
+      declared_value_minor,currency,version) values($1,$2,'open','parcel',$3::jsonb,$4::jsonb,$5::jsonb,1000,'ZAR',0)`,
+      [safetyMission,requester,JSON.stringify({description:"safety hold integration",weightGrams:100,requiredCapabilities:[],
+        prohibitedItemScreeningPassed:true}),JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Safety origin"}),
+        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Safety destination"})]);
+    const safetyHold=await placeMissionSafetyHold({repository:incidents,missionId:safetyMission,
       actor:{actorId:dispatcher,role:"trust_operator"},reason:"Active safety review required",
       idempotencyKey:"safety-hold-integration-001",now:stamp});
     assert.deepEqual(safetyHold,{ok:true});
-    const safetyHoldReplay=await placeMissionSafetyHold({repository:incidents,missionId:mission,
+    const safetyHoldReplay=await placeMissionSafetyHold({repository:incidents,missionId:safetyMission,
       actor:{actorId:dispatcher,role:"trust_operator"},reason:"Active safety review required",
       idempotencyKey:"safety-hold-integration-001",now:stamp});
     assert.deepEqual(safetyHoldReplay,{ok:true,replayed:true});
-    const heldMission=await pool.query("select status,version from public.missions where id=$1",[mission]);
+    const heldMission=await pool.query("select status,version from public.missions where id=$1",[safetyMission]);
     assert.equal(heldMission.rows[0].status,"safety_hold");
-    const releaseInput={repository:incidents,missionId:mission,actor:{actorId:dispatcher,role:"trust_operator"},
+    const releaseInput={repository:incidents,missionId:safetyMission,actor:{actorId:dispatcher,role:"trust_operator"},
       expectedVersion:Number(heldMission.rows[0].version),
       justification:"Trust review verified the route and confirmed the reported hazard is mitigated.",
       idempotencyKey:"safety-release-integration-001",now:stamp};
@@ -451,10 +532,10 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.deepEqual(released,{ok:true});
     const releaseReplay=await releaseMissionSafetyHold(releaseInput);
     assert.deepEqual(releaseReplay,{ok:true,replayed:true});
-    const recoveredMission=await pool.query("select status,version from public.missions where id=$1",[mission]);
+    const recoveredMission=await pool.query("select status,version from public.missions where id=$1",[safetyMission]);
     assert.equal(recoveredMission.rows[0].status,"open","release restores the exact pre-hold operational state");
     assert.equal(Number(recoveredMission.rows[0].version),Number(heldMission.rows[0].version)+1);
-    const safetyAudit=await pool.query("select event_type,payload from public.mission_events where mission_id=$1 and event_type like 'mission.safety_hold_%' order by sequence",[mission]);
+    const safetyAudit=await pool.query("select event_type,payload from public.mission_events where mission_id=$1 and event_type like 'mission.safety_hold_%' order by sequence",[safetyMission]);
     assert.deepEqual(safetyAudit.rows.map(row=>row.event_type),["mission.safety_hold_placed","mission.safety_hold_released"]);
     assert.match(safetyAudit.rows[1].payload.justification,/Trust review verified/);
   } finally {

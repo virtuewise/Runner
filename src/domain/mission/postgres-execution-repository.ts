@@ -4,6 +4,7 @@ import type { ExecutionRepository, ExecutionTransaction } from "./execution-pers
 import type { DispatchRepository } from "./dispatch.ts";
 import type { CustodyRepository } from "./custody.ts";
 import type { OutboxStore } from "./outbox-worker.ts";
+import { validateHandoverGeofence } from "./handover-geofence.ts";
 
 interface QueryResult<Row> { readonly rows: readonly Row[]; readonly rowCount: number | null; }
 interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>; }
@@ -356,6 +357,13 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
     return inserted.rows.length===1?"created":"conflict";
   }
   async loadChallengeForUpdate(id:string):Promise<CustodyChallenge|null>{
+    const refs=await this.client.query<{from_leg_id:string|null;to_leg_id:string|null}>(
+      "select from_leg_id,to_leg_id from public.custody_handovers where challenge_id=$1",[id]);
+    const reference=refs.rows[0];
+    if(!reference)return null;
+    const legIds=[reference.from_leg_id,reference.to_leg_id].filter((value):value is string=>value!==null).sort();
+    if(legIds.length)await this.client.query(
+      "select id from public.mission_legs where id=any($1::uuid[]) order by id for update",[legIds]);
     const q=await this.client.query<CustodyRow>(`select challenge_id,mission_id,from_leg_id,to_leg_id,releasing_actor_id,
       receiving_actor_id,encode(token_hash,'hex') as token_hash_hex,purpose,expires_at,status,release_confirmed_at,
       receive_confirmed_at,version,invalidated_at from public.custody_handovers where challenge_id=$1 for update`,[id]);
@@ -370,6 +378,114 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         challenge.releaseConfirmedAt??null,challenge.receiveConfirmedAt??null,challenge.version,
         challenge.status==="invalidated"?new Date().toISOString():null,challenge.id,expectedVersion]);
     return q.rowCount===1;
+  }
+  private async assertHandoverGps(challenge:CustodyChallenge,runnerId:string,waypoint:"pickup"|"destination",now:string):Promise<void>{
+    const q=await this.client.query<{
+      target_latitude:string|null;target_longitude:string|null;location_sharing_enabled:boolean|null;
+      location_latitude:number|null;location_longitude:number|null;location_accuracy_metres:number|null;
+      location_captured_at:Date|string|null;location_expires_at:Date|string|null;
+    }>(`select l.${waypoint==="pickup"?"origin":"destination"}->>'latitude' as target_latitude,
+      l.${waypoint==="pickup"?"origin":"destination"}->>'longitude' as target_longitude,
+      consent.enabled as location_sharing_enabled,s.latitude as location_latitude,
+      s.longitude as location_longitude,s.accuracy_metres as location_accuracy_metres,
+      s.captured_at as location_captured_at,s.expires_at as location_expires_at
+      from public.mission_legs l
+      join public.runner_location_sharing consent on consent.runner_id=$2
+        and consent.purpose='active_mission' and consent.enabled=true
+      join public.runner_location_snapshots s on s.runner_id=$2
+      where l.id=$1 and l.mission_id=$3
+      for share of consent,s`,[challenge.legId,runnerId,challenge.missionId]);
+    const row=q.rows[0];
+    const capturedAt=row?.location_captured_at===null||row?.location_captured_at===undefined?null:iso(row.location_captured_at);
+    const expiresAt=row?.location_expires_at===null||row?.location_expires_at===undefined?null:iso(row.location_expires_at);
+    if(!row||row.target_latitude===null||row.target_longitude===null||
+      capturedAt===null||expiresAt===null||row.location_latitude===null||
+      row.location_longitude===null||row.location_accuracy_metres===null||
+      !validateHandoverGeofence({
+        targetLatitude:Number(row.target_latitude),targetLongitude:Number(row.target_longitude),
+        runnerLatitude:row.location_latitude,runnerLongitude:row.location_longitude,
+        accuracyMetres:row.location_accuracy_metres,capturedAt,expiresAt,now,
+        locationConsented:row.location_sharing_enabled===true,
+      }).ok)throw new Error("CUSTODY_GPS_PROOF_REQUIRED");
+  }
+  async completeHandover(challenge:CustodyChallenge,occurredAt:string,actorId:string):Promise<void>{
+    if(challenge.status!=="confirmed"||!Number.isFinite(Date.parse(occurredAt)))
+      throw new Error("CUSTODY_HANDOVER_NOT_CONFIRMED");
+    const actorRole=challenge.purpose==="pickup"
+      ?actorId===challenge.releasingActorId?"requester":"runner"
+      :challenge.purpose==="final_delivery"
+        ?actorId===challenge.releasingActorId?"runner":"requester"
+        :"runner";
+    if(actorId!==challenge.releasingActorId&&actorId!==challenge.receivingActorId)
+      throw new Error("CUSTODY_HANDOVER_ACTOR_MISMATCH");
+    const legStatuses="'assigned','runner_en_route','at_pickup','in_custody','en_route_to_handover','handover_pending'";
+    if(challenge.purpose==="pickup"){
+      await this.assertHandoverGps(challenge,challenge.receivingActorId,"pickup",occurredAt);
+      const updated=await this.client.query(`update public.mission_legs set status='in_custody',
+        sequence_version=sequence_version+1,updated_at=$3
+        where id=$1 and mission_id=$2 and assigned_runner_id=$4
+          and status in ('assigned','runner_en_route','at_pickup') returning id`,
+        [challenge.legId,challenge.missionId,occurredAt,challenge.receivingActorId]);
+      if(updated.rowCount!==1)throw new Error("CUSTODY_PICKUP_LEG_TRANSITION_CONFLICT");
+      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id,actorId,actorRole);
+      return;
+    }
+    if(challenge.purpose==="relay_handover"){
+      if(!challenge.receivingLegId)throw new Error("CUSTODY_RELAY_RECEIVING_LEG_REQUIRED");
+      const released=await this.client.query(`update public.mission_legs set status='delivered',
+        sequence_version=sequence_version+1,updated_at=$3
+        where id=$1 and mission_id=$2 and assigned_runner_id=$4
+          and status in ('in_custody','en_route_to_handover','handover_pending') returning id`,
+        [challenge.legId,challenge.missionId,occurredAt,challenge.releasingActorId]);
+      if(released.rowCount!==1)throw new Error("CUSTODY_RELAY_RELEASE_LEG_TRANSITION_CONFLICT");
+      const received=await this.client.query(`update public.mission_legs set status='in_custody',
+        sequence_version=sequence_version+1,updated_at=$3
+        where id=$1 and mission_id=$2 and assigned_runner_id=$4
+          and status in ('assigned','runner_en_route','at_pickup') returning id`,
+        [challenge.receivingLegId,challenge.missionId,occurredAt,challenge.receivingActorId]);
+      if(received.rowCount!==1)throw new Error("CUSTODY_RELAY_RECEIVING_LEG_TRANSITION_CONFLICT");
+      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id,actorId,actorRole);
+      return;
+    }
+    await this.assertHandoverGps(challenge,challenge.releasingActorId,"destination",occurredAt);
+    const delivered=await this.client.query(`update public.mission_legs set status='delivered',
+      sequence_version=sequence_version+1,updated_at=$3
+      where id=$1 and mission_id=$2 and assigned_runner_id=$4 and status in (${legStatuses}) returning id`,
+      [challenge.legId,challenge.missionId,occurredAt,challenge.releasingActorId]);
+    if(delivered.rowCount!==1)throw new Error("CUSTODY_FINAL_DELIVERY_LEG_TRANSITION_CONFLICT");
+    const remaining=await this.client.query<{pending:boolean}>(`select exists(
+      select 1 from public.mission_legs where mission_id=$1 and status<>'delivered'
+    ) as pending`,[challenge.missionId]);
+    if(remaining.rows[0]?.pending===false)
+      await this.transitionMissionStatus(challenge.missionId,"delivered",occurredAt,challenge.id,actorId,actorRole);
+  }
+  private async transitionMissionStatus(missionId:string,status:string,occurredAt:string,challengeId:string,
+    actorId:string,actorRole:"requester"|"runner"):Promise<void>{
+    const current=await this.client.query<{status:string}>(
+      "select status from public.missions where id=$1 for update",[missionId]);
+    const previous=current.rows[0]?.status;
+    if(!previous)throw new Error("CUSTODY_MISSION_NOT_FOUND");
+    if(previous===status)return;
+    const allowed=status==="in_custody"
+      ?new Set(["open","matching","assigned","runner_en_route","at_pickup","in_custody","en_route_to_destination"])
+      :new Set(["open","matching","assigned","runner_en_route","at_pickup","in_custody","en_route_to_destination"]);
+    if(!allowed.has(previous))throw new Error("CUSTODY_MISSION_STATUS_TRANSITION_CONFLICT");
+    const updated=await this.client.query(
+      "update public.missions set status=$2,version=version+1,updated_at=$3 where id=$1 and status=$4 returning id",
+      [missionId,status,occurredAt,previous]);
+    if(updated.rowCount!==1)throw new Error("CUSTODY_MISSION_STATUS_VERSION_CONFLICT");
+    const payload=JSON.stringify({missionId,challengeId,fromStatus:previous,toStatus:status});
+    await this.client.query(`with inserted as (
+      insert into public.mission_events(event_id,mission_id,sequence,actor_id,actor_role,event_type,
+        idempotency_key,from_status,to_status,payload,occurred_at)
+      values(gen_random_uuid(),$1,(select coalesce(max(sequence),0)+1 from public.mission_events where mission_id=$1),
+        $3,$4,'mission.status_changed',$2,$5,$6,$7::jsonb,$8)
+      returning event_id
+    )
+    insert into public.transactional_outbox(id,aggregate_id,event_type,payload)
+    select gen_random_uuid(),event_id,'mission.status_changed',$7::jsonb from inserted
+    on conflict(aggregate_id,event_type) do nothing`,
+      [missionId,"custody.lifecycle:"+challengeId,actorId,actorRole,previous,status,payload,occurredAt]);
   }
   async expireChallenges(now:string,limit:number):Promise<readonly CustodyChallenge[]>{
     const q=await this.client.query<CustodyRow>(`with expired as (

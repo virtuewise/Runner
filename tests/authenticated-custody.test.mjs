@@ -40,6 +40,7 @@ function custodyFixture() {
         if (!state.challenge || state.challenge.version !== expectedVersion) return false;
         state.challenge = challenge; return true;
       },
+      async completeHandover() {},
       async expireChallenges() { return []; },
       async appendCustodyEvent(event) { state.events.push(event); },
     });

@@ -26,7 +26,7 @@ This platform composes existing domain capabilities rather than creating a secon
 - Show location capture time, accuracy, consent status and freshness. Distinguish live, stale, unavailable, offline and provider-degraded states.
 - Fit all relevant stops and the consented runner marker; provide retry and graceful map fallback.
 - Use event replay for prompt changes and periodic snapshot refresh for location freshness.
-- Never infer arrival, custody or delivery from GPS proximity, route animation or map-provider output.
+- Use fresh, accurate, consented GPS proximity as a necessary physical proof at pickup and final-delivery handover. GPS never completes a mission by itself: both authenticated custody participants must confirm the challenge, and the server commits the resulting state transition atomically.
 
 **Primary implementation surfaces:** `app/mission/[missionId].tsx`, `src/api/mission-tracking-feed.ts`, `src/api/mission-event-stream-watcher.ts`, `src/domain/mission/network-operations-queries.ts`, `src/ui/operations/DispatcherCommandCentre.tsx`.
 
@@ -38,11 +38,12 @@ This platform composes existing domain capabilities rather than creating a secon
 
 - Require authenticated actor and role authorization scoped to mission and leg.
 - Use short-lived, single-use challenges with purpose binding (pickup, relay handover, final delivery), replay protection and idempotency.
-- Require the appropriate release/receive confirmation; disputes and incidents remain first-class states.
+- Require a fresh GPS fix with explicit active-mission consent, maximum 50 m reported accuracy, maximum 120 s age and a conservative 200 m waypoint boundary for pickup/final delivery. Revalidate and lock consent plus location rows during the final custody transaction.
+- Require the appropriate release/receive confirmation; only then atomically transition the leg and, after every leg is delivered, the mission. Disputes and incidents remain first-class states.
 - Store private evidence in governed object storage; persist opaque storage references, SHA-256 integrity metadata and content metadata only.
 - Present a chronological event/evidence timeline with clear pending, confirmed, expired and disputed states.
 
-**Primary implementation surfaces:** `src/api/custody-handlers.ts`, `src/domain/mission/custody.ts`, `src/domain/mission/production-custody-crypto.ts`, `src/domain/mission/postgres-custody-evidence-queries.ts`, `app/custody/`.
+**Primary implementation surfaces:** `src/api/custody-handlers.ts`, `src/api/postgres-custody-authorization.ts`, `src/domain/mission/custody.ts`, `src/domain/mission/handover-geofence.ts`, `src/domain/mission/postgres-execution-repository.ts`, `src/domain/mission/production-custody-crypto.ts`, `src/domain/mission/postgres-custody-evidence-queries.ts`, `app/custody/`.
 
 **Acceptance:** negative tests prove wrong-actor, wrong-leg, expired, replayed, duplicate and conflicting confirmations fail safely. A real pickup and final handover produce durable events and evidence metadata.
 
@@ -96,10 +97,12 @@ Eligibility is evaluated from verified identity, qualification, active status, c
 3. Register/qualify a real runner and verify all eligibility attributes.
 4. Create a dispatch offer, deliver it through the outbox and accept it from the runner session.
 5. Explicitly enable active-mission location sharing; verify OS permission and server consent before publishing a fix.
-6. Confirm pickup using the authenticated custody challenge and private evidence path.
+6. Capture a fresh consented GPS fix inside the pickup boundary; complete the authenticated two-party pickup challenge and private evidence path. Verify the first leg and mission transition to custody.
 7. Follow the mission on a second authorized device; verify event replay, location freshness and offline recovery.
-8. Confirm final delivery with the required custody participants/evidence.
+8. Capture a fresh consented GPS fix inside the destination boundary; complete the final two-party custody challenge and evidence. Verify the final leg and mission transition to delivered only after all legs are delivered.
 9. Verify final state, audit events, evidence integrity metadata and location-retention cleanup in the database.
+
+The current native GPS adapter is foreground-only. Keep the Runner app active through pickup and delivery during the first controlled device pilot; background capture is not yet enabled and remains a separate engineering/release gate.
 
 Capture build SHA, app version, device/OS, API deployment version, mission ID (redacted in public logs), event sequence range and test outcome. Never publish tokens, raw addresses or private evidence.
 
