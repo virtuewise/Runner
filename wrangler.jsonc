@@ -5,15 +5,15 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "limits": {
-    "cpu_ms": 10
+    "cpu_ms": 10,
   },
   "triggers": {
-    "crons": ["* * * * *"]
+    "crons": ["* * * * *"],
   },
   "hyperdrive": [
     {
       "binding": "RUNNER_DB",
-      "id": "00000000000000000000000000000000"
-    }
-  ]
+      "id": "00000000000000000000000000000000",
+    },
+  ],
 }
