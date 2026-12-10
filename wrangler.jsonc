@@ -2,17 +2,13 @@
   "name": "runner-api",
   "main": "src/server/cloudflare-runner-api.ts",
   "compatibility_date": "2026-12-09",
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "limits": {
     "cpu_ms": 10
   },
   "triggers": {
-    "crons": [
-      "* * * * *"
-    ]
+    "crons": ["* * * * *"]
   },
   "hyperdrive": [
     {
