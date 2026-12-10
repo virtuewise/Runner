@@ -66,6 +66,7 @@ export default function MissionTrackingScreen() {
   const [mission, setMission] = useState<MissionTrackingView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState(false);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [sessionRevision, setSessionRevision] = useState(0);
   const [networkOnline, setNetworkOnline] = useState(false);
@@ -205,6 +206,19 @@ export default function MissionTrackingScreen() {
       : latest;
   }, null as MissionTrackingView["legs"][number]["location"] | null) ?? null;
   const mapCenter = runnerLocation ?? mapPickup ?? mapDestination ?? { latitude: 0, longitude: 0 };
+  const mapCoordinates = [
+    mapPickup,
+    mapDestination,
+    runnerLocation ? { latitude: runnerLocation.latitude, longitude: runnerLocation.longitude } : null,
+  ].filter((point): point is { latitude: number; longitude: number } => point !== null);
+  const mapBounds = mapCoordinates.length > 1
+    ? [
+        Math.min(...mapCoordinates.map(point => point.longitude)),
+        Math.min(...mapCoordinates.map(point => point.latitude)),
+        Math.max(...mapCoordinates.map(point => point.longitude)),
+        Math.max(...mapCoordinates.map(point => point.latitude)),
+      ] as [number, number, number, number]
+    : null;
   const hasMapPoints = Boolean(mapPickup || mapDestination || runnerLocation);
 
   const refresh = () => {
@@ -278,14 +292,20 @@ export default function MissionTrackingScreen() {
                       attribution
                       logo
                       compass
-                      onDidFailLoadingMap={() => setError("MAP_PROVIDER_UNAVAILABLE")}
+                      onDidFailLoadingMap={() => setMapError(true)}
+                      onDidFinishLoadingMap={() => setMapError(false)}
                     >
                       <Camera
                         key={`${mapCenter.longitude.toFixed(5)}:${mapCenter.latitude.toFixed(5)}`}
-                        initialViewState={{
-                          center: [mapCenter.longitude, mapCenter.latitude],
-                          zoom: runnerLocation ? 13 : 11,
-                        }}
+                        initialViewState={mapBounds && mapBounds[0] !== mapBounds[2] && mapBounds[1] !== mapBounds[3]
+                          ? {
+                              bounds: mapBounds,
+                              padding: { top: 36, right: 36, bottom: 36, left: 36 },
+                            }
+                          : {
+                              center: [mapCenter.longitude, mapCenter.latitude],
+                              zoom: runnerLocation ? 13 : 11,
+                            }}
                       />
                       {mapPickup ? (
                         <Marker id="tracking-pickup" lngLat={[mapPickup.longitude, mapPickup.latitude]}>
@@ -309,6 +329,9 @@ export default function MissionTrackingScreen() {
                     {mapDestination ? <Text style={s.mapLegendText}>D · {t("ops.destination")}</Text> : null}
                     {runnerLocation ? <Text style={s.mapLegendText}>R · {t("ops.runnerLocation")}</Text> : <Text style={s.mapLegendText}>{t("ops.locationPending")}</Text>}
                   </View>
+                  {mapError ? (
+                    <Text style={s.mapWarning}>{t("ops.mapUnavailable")}. {t("ops.mapRetry")}</Text>
+                  ) : null}
                   <Text style={s.mapDisclaimer}>Runner position appears only while active-mission consent is enabled and the server confirms a fresh location.</Text>
                 </View>
               ) : null}
@@ -447,6 +470,7 @@ const s = StyleSheet.create({
   mapLegend: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   mapLegendText: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.6 },
   mapDisclaimer: { color: C.muted, fontSize: 8, lineHeight: 13 },
+  mapWarning: { color: C.red, fontSize: 9, lineHeight: 14 },
   mapButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: C.orange, paddingHorizontal: 14, paddingVertical: 12, marginTop: 8 },
   mapButtonText: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   summaryMeta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
