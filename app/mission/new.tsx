@@ -130,7 +130,7 @@ function Field({
 
 export default function NewMissionScreen() {
   const router = useRouter();
-  const { locale } = useRunnerLanguage();
+  const { locale, t } = useRunnerLanguage();
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [accountRole, setAccountRole] = useState<RunnerRole | null>(() => {
     const state = runnerSupabaseAuth.getState();
@@ -285,9 +285,9 @@ export default function NewMissionScreen() {
       <SafeAreaView style={s.safe}>
         <View style={s.center}>
           <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
-          <Text style={s.title}>REQUESTER ACCESS REQUIRED</Text>
-          <Text style={s.body}>Mission creation is available only to authenticated requester accounts with a connected Runner API session.</Text>
-          <Pressable onPress={() => router.back()} style={s.secondaryButton}><Text style={s.secondaryText}>BACK TO OPERATIONS</Text></Pressable>
+          <Text style={s.title}>{t("requester.accessRequired")}</Text>
+          <Text style={s.body}>{t("requester.accessMessage")}</Text>
+          <Pressable onPress={() => router.back()} style={s.secondaryButton}><Text style={s.secondaryText}>{t("requester.back")}</Text></Pressable>
         </View>
       </SafeAreaView>
     );
@@ -297,17 +297,17 @@ export default function NewMissionScreen() {
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
         <View style={s.header}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={s.back}>← OPERATIONS</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={s.back}>{t("requester.back")}</Text></Pressable>
           <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
-          <Text style={s.eyebrow}>REQUESTER WORKSPACE / MISSION INTAKE</Text>
-          <Text style={s.title}>CREATE A MISSION.</Text>
-          <Text style={s.body}>Submit real collection and delivery details. Screening, distance, pricing and publication are decided by the live service.</Text>
+          <Text style={s.eyebrow}>{t("requester.eyebrow")}</Text>
+          <Text style={s.title}>{t("requester.title")}</Text>
+          <Text style={s.body}>{t("requester.subtitle")}</Text>
         </View>
 
         {!mission ? (
           <>
             <View pointerEvents={createAttempted ? "none" : "auto"} style={s.panel}>
-              <Text style={s.section}>01 / ITEM DETAILS</Text>
+              <Text style={s.section}>{t("requester.itemDetails")}</Text>
               <View style={s.choiceRow}>
                 {(["document", "parcel", "retail_collection", "other"] as const).map(value => (
                   <Pressable key={value} onPress={() => setCategory(value)} style={[s.choice, category === value ? s.choiceActive : null]}>
@@ -323,7 +323,7 @@ export default function NewMissionScreen() {
               <View style={s.twoColumns}>
                 <View style={s.flex}><Field label="WEIGHT (GRAMS)" value={weightGrams} onChangeText={setWeightGrams} placeholder="e.g. 500" keyboardType="number-pad" /></View>
                 <View style={s.flex}>
-                  <Text style={s.label}>VEHICLE CLASS</Text>
+                  <Text style={s.label}>{t("requester.vehicleClass")}</Text>
                   <View style={s.vehicleRow}>
                     {([null, "foot", "bicycle", "motorcycle", "car", "van"] as const).map(value => (
                       <Pressable key={value ?? "any"} onPress={() => setVehicleClass(value)} style={[s.vehicleChoice, vehicleClass === value ? s.choiceActive : null]}>
@@ -337,14 +337,14 @@ export default function NewMissionScreen() {
             </View>
 
             <View pointerEvents={createAttempted ? "none" : "auto"} style={s.panel}>
-              <Text style={s.section}>02 / COLLECTION AND DELIVERY</Text>
+              <Text style={s.section}>{t("requester.pickupDelivery")}</Text>
               <View style={s.twoColumns}>
                 <View style={s.flex}>
                   <Text style={s.label}>PICKUP COUNTRY</Text>
                   <TextInput value={pickup.countryCode} onChangeText={value => setPickup(current => ({ ...current, countryCode: value.toUpperCase().slice(0, 2) }))} placeholder="ZA" placeholderTextColor="#667584" autoCapitalize="characters" style={s.input} />
                   <Text style={s.label}>PICKUP LOCALITY</Text>
                   <TextInput value={pickup.locality} onChangeText={value => setPickup(current => ({ ...current, locality: value }))} placeholder="City or town" placeholderTextColor="#667584" style={s.input} />
-                  <Text style={s.label}>PICKUP ADDRESS</Text>
+                  <Text style={s.label}>{t("requester.pickupAddress")}</Text>
                   <TextInput value={pickup.addressLine} onChangeText={value => setPickup(current => ({ ...current, addressLine: value }))} placeholder="Street address" placeholderTextColor="#667584" style={s.input} />
                 </View>
                 <View style={s.flex}>
@@ -352,16 +352,16 @@ export default function NewMissionScreen() {
                   <TextInput value={destination.countryCode} onChangeText={value => setDestination(current => ({ ...current, countryCode: value.toUpperCase().slice(0, 2) }))} placeholder="ZA" placeholderTextColor="#667584" autoCapitalize="characters" style={s.input} />
                   <Text style={s.label}>DESTINATION LOCALITY</Text>
                   <TextInput value={destination.locality} onChangeText={value => setDestination(current => ({ ...current, locality: value }))} placeholder="City or town" placeholderTextColor="#667584" style={s.input} />
-                  <Text style={s.label}>DESTINATION ADDRESS</Text>
+                  <Text style={s.label}>{t("requester.destinationAddress")}</Text>
                   <TextInput value={destination.addressLine} onChangeText={value => setDestination(current => ({ ...current, addressLine: value }))} placeholder="Street address" placeholderTextColor="#667584" style={s.input} />
                 </View>
               </View>
-              <Text style={s.label}>SELECT WHICH LOCATION TO PIN</Text>
+              <Text style={s.label}>{t("requester.selectPin")}</Text>
               <View style={s.choiceRow}>
-                <Pressable onPress={() => setPinTarget("pickup")} style={[s.choice, pinTarget === "pickup" ? s.choiceActive : null]}><Text style={[s.choiceText, pinTarget === "pickup" ? s.choiceTextActive : null]}>PICKUP PIN</Text></Pressable>
-                <Pressable onPress={() => setPinTarget("destination")} style={[s.choice, pinTarget === "destination" ? s.choiceActive : null]}><Text style={[s.choiceText, pinTarget === "destination" ? s.choiceTextActive : null]}>DESTINATION PIN</Text></Pressable>
+                <Pressable onPress={() => setPinTarget("pickup")} style={[s.choice, pinTarget === "pickup" ? s.choiceActive : null]}><Text style={[s.choiceText, pinTarget === "pickup" ? s.choiceTextActive : null]}>{t("requester.pickupPin")}</Text></Pressable>
+                <Pressable onPress={() => setPinTarget("destination")} style={[s.choice, pinTarget === "destination" ? s.choiceActive : null]}><Text style={[s.choiceText, pinTarget === "destination" ? s.choiceTextActive : null]}>{t("requester.destinationPin")}</Text></Pressable>
                 <Pressable onPress={() => void locateForSelectedPin()} disabled={locating} style={s.locateButton}>
-                  {locating ? <ActivityIndicator color={C.orange} /> : <Text style={s.locateText}>USE MY LOCATION</Text>}
+                  {locating ? <ActivityIndicator color={C.orange} /> : <Text style={s.locateText}>{t("requester.useLocation")}</Text>}
                 </Pressable>
               </View>
               <View style={s.mapWrap}>
@@ -380,7 +380,7 @@ export default function NewMissionScreen() {
                   {destination.pin ? <Marker id="destination-pin" lngLat={[destination.pin.longitude, destination.pin.latitude]}><View style={[s.marker, s.destinationMarker]}><Text style={s.markerText}>D</Text></View></Marker> : null}
                 </Map>
               </View>
-              <Text style={s.helper}>Tap the map to place the selected pin. The map does not invent an address; enter the street address above and verify the pin before submitting.</Text>
+              <Text style={s.helper}>{t("requester.mapInstructions")}</Text>
               <View style={s.pinStatus}>
                 <Text style={s.pinText}>PICKUP: {pickup.pin ? pickup.pin.latitude.toFixed(5) + ", " + pickup.pin.longitude.toFixed(5) : "NOT PINNED"}</Text>
                 <Text style={s.pinText}>DESTINATION: {destination.pin ? destination.pin.latitude.toFixed(5) + ", " + destination.pin.longitude.toFixed(5) : "NOT PINNED"}</Text>
@@ -395,25 +395,25 @@ export default function NewMissionScreen() {
           </>
         ) : (
           <View style={s.panel}>
-            <Text style={s.section}>03 / MISSION WORKFLOW</Text>
-            <Text style={s.successTitle}>DRAFT CREATED</Text>
+            <Text style={s.section}>{t("requester.workflow")}</Text>
+            <Text style={s.successTitle}>{t("requester.draftCreated")}</Text>
             <Text style={s.body}>Mission ID: {mission.id}</Text>
             <Text style={s.pinText}>VERSION {mission.version} · {mission.status.toUpperCase()}</Text>
             {mission.quote ? (
               <View style={s.quotePanel}>
-                <Text style={s.label}>SERVER-GENERATED REQUESTER TOTAL</Text>
+                <Text style={s.label}>{t("requester.total")}</Text>
                 <Text style={s.quoteValue}>{formatRunnerMoney(mission.quote.requesterTotal.amountMinor, mission.quote.requesterTotal.currency, locale)}</Text>
                 <Text style={s.helper}>Quote expires {formatRunnerDateTime(mission.quote.expiresAt, locale)} · {mission.quote.pricingVersion}</Text>
               </View>
             ) : null}
             {mission.status === "draft" ? (
               <Pressable accessibilityRole="button" disabled={busy} onPress={() => void requestQuote()} style={[s.primaryButton, busy ? s.disabled : null]}>
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.primaryText}>REQUEST SERVER QUOTE ↗</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.primaryText}>{t("requester.requestQuote")}</Text>}
               </Pressable>
             ) : null}
             {mission.status === "quoted" ? (
               <Pressable accessibilityRole="button" disabled={busy} onPress={() => void publishMission()} style={[s.primaryButton, busy ? s.disabled : null]}>
-                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.primaryText}>PUBLISH MISSION TO DISPATCH ↗</Text>}
+                {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.primaryText}>{t("requester.publish")}</Text>}
               </Pressable>
             ) : null}
             {error ? <Text style={s.error}>{error}</Text> : null}
