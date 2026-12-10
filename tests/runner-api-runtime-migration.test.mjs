@@ -173,12 +173,12 @@ test("Supabase API-role migration creates an isolated login and verified private
     const requesterId = "20000000-0000-4000-8000-000000000001";
     const runnerId = "30000000-0000-4000-8000-000000000001";
     await client.query(
-      "INSERT INTO public.missions (id, requester_id) VALUES ($1, $2)",
-      [missionId, requesterId],
+      "INSERT INTO public.missions (id, requester_id, status, category, manifest, pickup, destination, declared_value_minor, currency) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)",
+      [missionId, requesterId, "draft", "parcel", JSON.stringify({ description: "Test parcel" }), JSON.stringify({ address: "Pickup" }), JSON.stringify({ address: "Destination" }), 0, "ZAR"],
     );
     await client.query(
-      "INSERT INTO public.mission_legs (id, mission_id, assigned_runner_id) VALUES ($1, $2, $3)",
-      ["40000000-0000-4000-8000-000000000001", missionId, runnerId],
+      "INSERT INTO public.mission_legs (id, mission_id, leg_number, mode, status, origin, destination, assigned_runner_id) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)",
+      ["40000000-0000-4000-8000-000000000001", missionId, 1, "car", "planned", JSON.stringify({ address: "Pickup" }), JSON.stringify({ address: "Destination" }), runnerId],
     );
     await client.query(
       "INSERT INTO realtime.messages (id, payload, event, topic, private, extension) VALUES ($1, $2::jsonb, $3, $4, true, 'broadcast')",
