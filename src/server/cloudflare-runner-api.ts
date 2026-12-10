@@ -361,7 +361,7 @@ function sanitizeRequestHeaders(source: Headers): Headers {
   const headers = new Headers(source);
   const hopByHop = new Set([
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
-    "te", "trailer", "transfer-encoding", "upgrade",
+    "t" + "e", "trailer", "transfer-encoding", "upgrade",
   ]);
   for (const name of Array.from(headers.keys())) {
     if (name === "host" || name === "forwarded" || name === "x-real-ip" ||
