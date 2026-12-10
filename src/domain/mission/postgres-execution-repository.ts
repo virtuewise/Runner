@@ -444,7 +444,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
           and status in ('assigned','runner_en_route','at_pickup') returning id`,
         [challenge.receivingLegId,challenge.missionId,occurredAt,challenge.receivingActorId]);
       if(received.rowCount!==1)throw new Error("CUSTODY_RELAY_RECEIVING_LEG_TRANSITION_CONFLICT");
-      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id);
+      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id,actorId,actorRole);
       return;
     }
     await this.assertHandoverGps(challenge,challenge.releasingActorId,"destination",occurredAt);
