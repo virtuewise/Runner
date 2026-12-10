@@ -13,6 +13,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy and verify free-tier Runner API
+    outputs:
+      worker_url: ${{ steps.initial-deploy.outputs.url }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
@@ -236,17 +238,13 @@ jobs:
             throw new Error("Worker deployment did not produce a clean HTTPS origin");
           }
           NODE
-          printf '%s\n' "$WORKER_URL" > runner-api-origin.txt
-
-      - name: Publish verified API origin for the native build
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: runner-api-origin-${{ github.run_id }}
-          path: runner-api-origin.txt
-          if-no-files-found: error
-          retention-days: 1
-
-
       - name: Remove ephemeral deployment configuration
         if: always()
         run: rm -f .cloudflare-secrets.json wrangler.generated.jsonc initial-deploy.log /tmp/runner-ready.json
+
+  build-android:
+    name: Build Android with verified production API origin
+    needs: deploy
+    uses: ./.github/workflows/android-native.yml
+    with:
+      runner_api_url: ${{ needs.deploy.outputs.worker_url }}

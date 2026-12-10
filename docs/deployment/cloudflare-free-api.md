@@ -98,8 +98,7 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
    Review the provider terms before commercial scale and preserve the required attribution. Also configure a real manifest-screening service; do not point production at a placeholder screening endpoint. The workflow fails closed if providers, pricing, Supabase Auth or the database binding are missing or unhealthy.
 
 8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, installs protected runtime secrets, and checks `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
-9. After `/ready` returns HTTP 200, the deployment workflow publishes the verified HTTPS origin as a short-lived artifact.
-   The Android native workflow consumes it only after the successful deployment event.
+9. After `/ready` returns HTTP 200, the deployment workflow calls the reusable Android native workflow with the exact verified HTTPS origin.
    For later push/PR preview builds, also set the repository variable
    `EXPO_PUBLIC_RUNNER_API_URL` to the same origin. The Worker checks that its database
    session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres`

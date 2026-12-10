@@ -37,9 +37,9 @@ Supabase `runner_api` role, real routing and manifest-screening providers, and o
 pricing policies. No live production deployment is claimed until the workflow completes
 and `/ready` returns HTTP 200.
 
-After readiness passes, the deployment workflow publishes its verified Worker origin as a
-short-lived artifact. The Android native workflow consumes that artifact and builds a preview
-with the deployed API URL. This does not turn the preview APK into a Play Store production release.
+After readiness passes, the deployment workflow calls the reusable Android native workflow
+with the exact verified Worker origin. The build embeds that origin in the preview app. This
+does not turn the preview APK into a Play Store production release.
 
 Keep staging and production credentials isolated, restrict production approvals, pin deployment
 actions, run database migrations as a separately controlled step, verify health after rollout,

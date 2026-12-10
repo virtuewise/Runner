@@ -5,13 +5,14 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
-  workflow_run:
-    workflows: ["Deploy Runner API to Cloudflare Workers"]
-    types: [completed]
-    branches: ["main"]
+  workflow_call:
+    inputs:
+      runner_api_url:
+        description: "Verified HTTPS origin emitted by the production Runner API deployment"
+        required: false
+        type: string
 
 permissions:
-  actions: read
   contents: read
 
 # Keep the newest PR commit eligible for a native build and artifact upload.
@@ -22,14 +23,13 @@ concurrency:
 
 jobs:
   native-preview-build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Build and verify installable Android preview
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      EXPO_PUBLIC_RUNNER_API_URL: ${{ vars.EXPO_PUBLIC_RUNNER_API_URL }}
+      EXPO_PUBLIC_RUNNER_API_URL: ${{ inputs.runner_api_url || vars.EXPO_PUBLIC_RUNNER_API_URL }}
       EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS: ${{ vars.EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS || 'false' }}
       EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
@@ -54,28 +54,6 @@ jobs:
           find "$ANDROID_HOME" -maxdepth 2 -type d | sort | head -40
       - name: Install locked JavaScript dependencies
         run: npm ci --no-audit --no-fund
-      - name: Resolve API origin from successful Cloudflare deployment
-        if: github.event_name == 'workflow_run'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOYMENT_RUN_ID: ${{ github.event.workflow_run.id }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          artifact_name="runner-api-origin-${DEPLOYMENT_RUN_ID}"
-          mkdir -p .runner-api-origin
-          gh run download "${DEPLOYMENT_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "${artifact_name}" --dir .runner-api-origin
-          test -s .runner-api-origin/runner-api-origin.txt
-          api_origin="$(tr -d '\r\n' < .runner-api-origin/runner-api-origin.txt)"
-          node --input-type=module - "${api_origin}" <<'NODE'
-          const raw = process.argv[2];
-          const url = new URL(raw);
-          if (url.protocol !== "https:" || url.origin !== raw || url.username || url.password ||
-              url.pathname !== "/" || url.search || url.hash) {
-            throw new Error("Deployment artifact did not contain a clean HTTPS Runner API origin");
-          }
-          NODE
-          echo "EXPO_PUBLIC_RUNNER_API_URL=${api_origin}" >> "${GITHUB_ENV}"
       - name: Verify Supabase public build configuration
         run: test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
       - name: Validate Expo configuration
