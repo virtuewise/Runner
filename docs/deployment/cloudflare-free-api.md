@@ -97,9 +97,9 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
 
    Review the provider terms before commercial scale and preserve the required attribution. Also configure a real manifest-screening service; do not point production at a placeholder screening endpoint. The workflow fails closed if providers, pricing, Supabase Auth or the database binding are missing or unhealthy.
 
-8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
-9. Copy the deployed `workers.dev` origin into the GitHub repository variable `EXPO_PUBLIC_RUNNER_API_URL`. The Worker checks that its database session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres` will fail readiness.
-10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Mission tracking uses bounded snapshot polling instead of a persistent SSE connection on this plan. Build the native Android app again so the API origin is embedded in the app.
+8. Run the manual GitHub Actions workflow **Deploy Runner API to Cloudflare Workers**. It builds and deploys the Worker, installs its protected runtime secrets, then checks both `/health` and `/ready`. A successful deploy with a failing `/ready` check is not production-ready.
+9. After `/ready` returns HTTP 200, the workflow automatically dispatches **Android native build** with the exact verified `workers.dev` HTTPS origin. This avoids a native build silently omitting the API URL on the initial deployment. For subsequent push/PR preview builds, also set the repository variable `EXPO_PUBLIC_RUNNER_API_URL` to that same origin. The Worker checks that its database session is authenticated as `runner_api`; a Hyperdrive configuration using `postgres` will fail readiness.
+10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Mission tracking uses bounded snapshot polling instead of a persistent SSE connection on this plan. Download the post-deployment Android artifact and verify that its API origin is the verified Worker URL.
 11. Verify signup/sign-in, authenticated API readiness, mission draft, quote, publish, dispatch offer, runner acceptance, location consent, pickup custody and delivery custody on real devices before recording a genuine mission.
 
 ## Required runtime configuration
