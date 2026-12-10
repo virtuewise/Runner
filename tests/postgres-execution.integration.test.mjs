@@ -494,17 +494,23 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.equal(resolved.incident.status,"resolved");
     const incidentEvents=await pool.query("select sequence,event_type from public.mission_incident_events where incident_id=$1 order by sequence",[incident.incident.id]);
     assert.deepEqual(incidentEvents.rows.map(row=>row.event_type),["incident.reported","incident.triaged","incident.resolved"]);
-    const safetyHold=await placeMissionSafetyHold({repository:incidents,missionId:mission,
+    const safetyMission=randomUUID();
+    await pool.query(`insert into public.missions(id,requester_id,status,category,manifest,pickup,destination,
+      declared_value_minor,currency,version) values($1,$2,'open','parcel',$3::jsonb,$4::jsonb,$5::jsonb,1000,'ZAR',0)`,
+      [safetyMission,requester,JSON.stringify({description:"safety hold integration",weightGrams:100,requiredCapabilities:[],
+        prohibitedItemScreeningPassed:true}),JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Safety origin"}),
+        JSON.stringify({countryCode:"ZA",locality:"Johannesburg",addressLine:"Safety destination"})]);
+    const safetyHold=await placeMissionSafetyHold({repository:incidents,missionId:safetyMission,
       actor:{actorId:dispatcher,role:"trust_operator"},reason:"Active safety review required",
       idempotencyKey:"safety-hold-integration-001",now:stamp});
     assert.deepEqual(safetyHold,{ok:true});
-    const safetyHoldReplay=await placeMissionSafetyHold({repository:incidents,missionId:mission,
+    const safetyHoldReplay=await placeMissionSafetyHold({repository:incidents,missionId:safetyMission,
       actor:{actorId:dispatcher,role:"trust_operator"},reason:"Active safety review required",
       idempotencyKey:"safety-hold-integration-001",now:stamp});
     assert.deepEqual(safetyHoldReplay,{ok:true,replayed:true});
-    const heldMission=await pool.query("select status,version from public.missions where id=$1",[mission]);
+    const heldMission=await pool.query("select status,version from public.missions where id=$1",[safetyMission]);
     assert.equal(heldMission.rows[0].status,"safety_hold");
-    const releaseInput={repository:incidents,missionId:mission,actor:{actorId:dispatcher,role:"trust_operator"},
+    const releaseInput={repository:incidents,missionId:safetyMission,actor:{actorId:dispatcher,role:"trust_operator"},
       expectedVersion:Number(heldMission.rows[0].version),
       justification:"Trust review verified the route and confirmed the reported hazard is mitigated.",
       idempotencyKey:"safety-release-integration-001",now:stamp};
@@ -515,10 +521,10 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.deepEqual(released,{ok:true});
     const releaseReplay=await releaseMissionSafetyHold(releaseInput);
     assert.deepEqual(releaseReplay,{ok:true,replayed:true});
-    const recoveredMission=await pool.query("select status,version from public.missions where id=$1",[mission]);
+    const recoveredMission=await pool.query("select status,version from public.missions where id=$1",[safetyMission]);
     assert.equal(recoveredMission.rows[0].status,"open","release restores the exact pre-hold operational state");
     assert.equal(Number(recoveredMission.rows[0].version),Number(heldMission.rows[0].version)+1);
-    const safetyAudit=await pool.query("select event_type,payload from public.mission_events where mission_id=$1 and event_type like 'mission.safety_hold_%' order by sequence",[mission]);
+    const safetyAudit=await pool.query("select event_type,payload from public.mission_events where mission_id=$1 and event_type like 'mission.safety_hold_%' order by sequence",[safetyMission]);
     assert.deepEqual(safetyAudit.rows.map(row=>row.event_type),["mission.safety_hold_placed","mission.safety_hold_released"]);
     assert.match(safetyAudit.rows[1].payload.justification,/Trust review verified/);
   } finally {
