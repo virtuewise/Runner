@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
 import {
   AppState,
   Alert,
+  Image,
   Linking,
   Pressable,
   SafeAreaView,
@@ -45,7 +47,7 @@ type LoadState = "idle" | "loading" | "ready" | "error";
 const C = {
   bg: "#FEFAE0",
   surface: "#F5F0D8",
-  raised: "#171D24",
+  raised: "#283618",
   border: "#C8C9AD",
   text: "#283618",
   muted: "#606C38",
@@ -76,7 +78,11 @@ export default function OperationsScreen() {
     const state = runnerSupabaseAuth.getState();
     return state.status === "signed_in" ? state.user.runnerRole ?? null : null;
   });
+  const [identityAuthenticated, setIdentityAuthenticated] = useState(
+    () => runnerSupabaseAuth.getState().status === "signed_in",
+  );
   useEffect(() => runnerSupabaseAuth.subscribe(state => {
+    setIdentityAuthenticated(state.status === "signed_in");
     setAccountRole(state.status === "signed_in" ? state.user.runnerRole ?? null : null);
   }), []);
   const [workspace, setWorkspace] = useState<Workspace>("runner");
@@ -429,12 +435,12 @@ export default function OperationsScreen() {
       <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.topbar}>
           <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
-            <View style={s.mark}><View style={s.markCut} /></View>
+            <Image source={runnerIcon} style={s.brandLogo} resizeMode="contain" />
             <Text style={s.logo}>RUNNER<Text style={s.orange}>.</Text></Text>
           </Pressable>
           <View style={s.sessionPill}>
             <View style={[s.dot, sessionReady ? s.dotLive : s.dotOff]} />
-            <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
+            <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : identityAuthenticated ? "IDENTITY VERIFIED · API OFFLINE" : "SIGNED OUT"}</Text>
           </View>
         </View>
 
@@ -472,13 +478,24 @@ export default function OperationsScreen() {
           ) : null}
         </View>
 
-        {!sessionReady ? (
+        {!sessionReady && identityAuthenticated ? (
+          <View style={s.notice}>
+            <Text style={s.noticeTitle}>IDENTITY VERIFIED · OPERATIONS OFFLINE</Text>
+            <Text style={s.body}>
+              Your Runner account is signed in and securely retained on this device. Live dispatch, mission, availability and location operations are unavailable until the Runner API is deployed and its HTTPS origin is configured in this build. No sample activity is displayed.
+            </Text>
+            <Text style={s.noticeFoot}>YOUR LOGIN SUCCEEDED. OPERATIONAL ACCESS REMAINS SERVER-AUTHORISED.</Text>
+          </View>
+        ) : !sessionReady ? (
           <View style={s.notice}>
             <Text style={s.noticeTitle}>{t("ops.authRequired")}</Text>
             <Text style={s.body}>
-              No identity-provider session has been connected to this screen. Once the app&apos;s approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
+              Sign in with your Runner account to connect an authenticated identity. No sample missions are shown as if they were live.
             </Text>
             <Text style={s.noticeFoot}>SECURITY: USER IDENTITY AND ROLE ARE VERIFIED BY THE SERVER.</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.replace("/auth")} style={s.refresh}>
+              <Text style={s.refreshText}>SIGN IN TO RUNNER ↗</Text>
+            </Pressable>
           </View>
         ) : loadState === "loading" ? (
           <View style={s.empty}><Text style={s.emptyTitle}>{t("ops.connecting")}</Text><Text style={s.body}>Retrieving the latest authorized operational records…</Text></View>
@@ -856,8 +873,7 @@ const s = StyleSheet.create({
   page: { paddingHorizontal: 22, paddingBottom: 44, maxWidth: 1000, width: "100%", alignSelf: "center" },
   topbar: { minHeight: 76, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.border },
   wordmark: { flexDirection: "row", alignItems: "center", gap: 11 },
-  mark: { width: 24, height: 24, borderWidth: 2, borderColor: C.orange, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" },
-  markCut: { width: 7, height: 7, backgroundColor: C.orange },
+  brandLogo: { width: 42, height: 42 },
   logo: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
   orange: { color: C.orange },
   sessionPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.border },

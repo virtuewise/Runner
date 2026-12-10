@@ -13,9 +13,15 @@ Before creating a tag:
 3. Merge the release candidate to `main` and confirm all required CI checks pass.
 4. Create and push the matching tag, for example `v0.1.0`.
 
-The workflow checks that the tag, Expo app version and package version match. It installs from `package-lock.json`, validates Expo, creates a clean Android native project, builds the standalone Android preview APK, and creates a **draft prerelease** containing the APK, build provenance and SHA-256 checksums. A maintainer reviews the draft and its assets before publishing it.
+The workflow checks that the tag, Expo app version and package version match. It installs from `package-lock.json`, validates Expo, and creates a clean Android native project. It builds the standalone preview APK and AAB, then creates a **draft prerelease** containing both packages and their SHA-256 checksums. A maintainer reviews the draft and its assets before publishing it.
 
-Preview APKs are not production Play Store releases. Production Android distribution requires a managed signing key, protected signing secrets, release signing configuration, Play Console ownership, privacy/legal review and a separately approved production workflow. Never commit signing keys or credentials.
+Preview APKs and AABs are not production Play Store releases.
+The preview packages use an ephemeral CI signing key; they are not suitable for Play Console
+production uploads or stable in-place updates. The APK installs directly; the AAB is a Play
+distribution container and must be converted into device-specific APKs for local installation.
+Production Android distribution requires a managed signing key, protected signing secrets,
+release signing configuration, Play Console ownership, privacy/legal review and a separately
+approved production workflow. Never commit signing keys or credentials.
 
 ## Package policy
 
@@ -29,13 +35,20 @@ Preview APKs are not production Play Store releases. Production Android distribu
 
 See [Deployment architecture and operational contract](DEPLOYMENT.md) for environment separation, deployment gates, migration safety and rollback requirements.
 
-Pushes and pull requests currently run validation and build workflows; they do not deploy Runner to production. No production deployment target, hosting account, runtime topology or deployment credentials are configured in this repository.
+Pushes and pull requests run validation and signed Android preview builds; they do not deploy Runner to production.
 
-Do not create a pretend deployment or publish a successful deployment status
-without a real target. Before enabling automated deployments, establish separate
-staging and production GitHub Environments, restrict production approvals, use
-short-lived/OIDC credentials where supported, pin deployment actions, run
-database migrations as a separately controlled step, verify health after rollout,
+A separate manual Cloudflare Worker deployment workflow exists. It requires a configured
+production GitHub Environment, Cloudflare account and Hyperdrive binding, the dedicated
+Supabase `runner_api` role, real routing and manifest-screening providers, and owner-approved
+pricing policies. No live production deployment is claimed until the workflow completes
+and `/ready` returns HTTP 200.
+
+After readiness passes, the deployment workflow calls the reusable Android native workflow
+with the exact verified Worker origin. The build embeds that origin in the preview app. This
+does not turn the preview APK into a Play Store production release.
+
+Keep staging and production credentials isolated, restrict production approvals, pin deployment
+actions, run database migrations as a separately controlled step, verify health after rollout,
 and document rollback and backup-restore procedures.
 
 Production deployment must be gated on required CI, security/privacy review,

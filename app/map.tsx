@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
+import runnerIcon from "../assets/runner-icon.png";
+import { ActivityIndicator, Image, Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
@@ -72,7 +73,7 @@ export default function MissionMapScreen() {
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.back}>
           <Text style={s.backText}>← {t("ops.map")}</Text>
         </Pressable>
-        <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
+        <View style={s.brandRow}><Image source={runnerIcon} style={s.brandIcon} resizeMode="contain" /><Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text></View>
         <Pressable accessibilityRole="button" onPress={() => void locateDevice()} disabled={locating} style={s.locate}>
           {locating ? <ActivityIndicator color={C.orange} /> : <Text style={s.locateText}>{t("ops.myLocation")}</Text>}
         </Pressable>
@@ -127,6 +128,8 @@ const s = StyleSheet.create({
   topbar: { minHeight: 68, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: C.border },
   back: { paddingVertical: 10, paddingRight: 10 },
   backText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  brandIcon: { width: 32, height: 32 },
   brand: { color: C.text, fontSize: 16, fontWeight: "900", letterSpacing: 2 },
   orange: { color: C.orange },
   locate: { minWidth: 90, alignItems: "center", borderWidth: 1, borderColor: C.orange, paddingHorizontal: 10, paddingVertical: 9 },

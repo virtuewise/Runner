@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
 import { RUNNER_LOCALE_LABELS, RUNNER_LOCALES, useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { useRouter } from "expo-router";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { hasRunnerOperationsSession, subscribeRunnerOperationsSession } from "../src/api/operations-runtime.ts";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -109,10 +111,13 @@ export default function HomeScreen() {
       <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.topbar}>
           <View style={s.brandRow}>
-            <View style={s.mark}><View style={s.markCore} /></View>
-            <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
+            <Image source={runnerIcon} style={s.brandLogo} resizeMode="contain" />
+            <View style={s.brandCopy}>
+              <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
+              <Text style={s.brandDescriptor}>GLOBAL DELIVERY NETWORK</Text>
+            </View>
           </View>
-          <View style={s.buildPill}><Text style={s.buildText}>MOBILE FOUNDATION</Text></View>
+          <View style={s.buildPill}><Text style={s.buildText}>FIELD OPERATIONS</Text></View>
         </View>
 
         <View style={s.languageSection}>
@@ -224,9 +229,10 @@ const s = StyleSheet.create({
   page: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 22, paddingBottom: 40 },
   topbar: { minHeight: 72, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.border },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  mark: { width: 23, height: 23, borderWidth: 2, borderColor: C.orange, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" },
-  markCore: { width: 7, height: 7, backgroundColor: C.orange },
+  brandLogo: { width: 48, height: 48 },
+  brandCopy: { gap: 3 },
   brand: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
+  brandDescriptor: { color: C.muted, fontSize: 7, fontWeight: "900", letterSpacing: 1.4 },
   orange: { color: C.orange },
   buildPill: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 9, paddingVertical: 7 },
   buildText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
