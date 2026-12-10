@@ -80,7 +80,8 @@ export async function confirmCustody(input: {
   if (!Number.isFinite(now) || !input.challengeId || !input.actorId || !input.token || input.token.length > 512)
     throw new Error("Invalid custody confirmation");
   const suppliedHash = await input.crypto.hashToken(input.token);
-  return input.repository.transaction(async (tx) => {
+  try {
+    return await input.repository.transaction(async (tx) => {
     const challenge = await tx.loadChallengeForUpdate(input.challengeId);
     if (!challenge) return { ok: false, reason: "NOT_FOUND" };
     if (input.actorId !== challenge.releasingActorId && input.actorId !== challenge.receivingActorId)
@@ -109,7 +110,12 @@ export async function confirmCustody(input: {
       occurredAt: input.now });
     if (complete) await tx.completeHandover(saved, input.now);
     return { ok: true, challenge: { ...saved, tokenHash: "[redacted]" } };
-  });
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "CUSTODY_GPS_PROOF_REQUIRED")
+      return { ok: false, reason: "CONFLICT" };
+    throw error;
+  }
 }
 
 
