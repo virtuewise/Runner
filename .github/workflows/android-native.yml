@@ -126,7 +126,7 @@ jobs:
             --key-pass "pass:$STORE_PASS" \
             --out "$SIGNED" "$ALIGNED"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED"
-          jarsigner -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$STORE_PASS" \\
+          jarsigner -keystore "$KEYSTORE" -storepass "$STORE_PASS" -keypass "$STORE_PASS" \
             -signedjar "$SIGNED_AAB" "$AAB" runner-preview
           jarsigner -verify -verbose -certs "$SIGNED_AAB"
           sha256sum "$SIGNED" | tee "$SIGNED.sha256"
