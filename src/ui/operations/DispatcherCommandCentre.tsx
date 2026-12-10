@@ -28,7 +28,7 @@ export function DispatcherCommandCentre(props:DispatcherCommandCentreProps){
       <View style={styles.summaryDivider}/>
       <View><Text style={styles.summaryValue}>{props.items.filter(x=>urgency(x.missionStatus)).length}</Text><Text style={styles.summaryLabel}>NEEDS ATTENTION</Text></View>
       <View style={styles.summaryDivider}/>
-      <View><Text style={styles.summaryValue}>{props.items.filter(x=>x.runnerLocation!==null).length}</Text><Text style={styles.summaryLabel}>FRESH FIXES</Text></View>
+      <View><Text style={styles.summaryValue}>{props.items.filter(x=>x.runnerLocationStatus==="fresh"&&x.runnerLocation!==null).length}</Text><Text style={styles.summaryLabel}>FRESH FIXES</Text></View>
     </View>
     {props.loading?<View style={styles.empty}><ActivityIndicator color={C.orange}/><Text style={styles.muted}>Loading operational queue…</Text></View>:null}
     {props.error?<View style={styles.error}><Text style={styles.errorText}>{props.error}</Text></View>:null}
@@ -44,7 +44,7 @@ export function DispatcherCommandCentre(props:DispatcherCommandCentreProps){
         <View style={styles.metaBlock}><Text style={styles.metaLabel}>RUNNER</Text><Text style={styles.metaValue}>{item.assignedRunnerId?item.assignedRunnerId.slice(0,8):"UNASSIGNED"}</Text></View>
         <View style={styles.metaBlock}><Text style={styles.metaLabel}>OFFER</Text><Text style={styles.metaValue}>{item.activeOfferStatus?.toUpperCase()??"NONE"}</Text></View>
       </View>
-      <View style={styles.locationStatus}><View style={[styles.dot,item.runnerLocation?styles.liveDot:styles.noDot]}/><Text style={styles.locationStatusText}>{freshness(item)}</Text></View>
+      <View style={styles.locationStatus}><View style={[styles.dot,item.runnerLocationStatus==="fresh"&&item.runnerLocation?styles.liveDot:styles.noDot]}/><Text style={styles.locationStatusText}>{freshness(item)}</Text></View>
     </Pressable>)}
   </ScrollView>;
 }
