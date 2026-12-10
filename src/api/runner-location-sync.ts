@@ -85,6 +85,9 @@ export class RunnerLocationSync {
           await this.outbox.append(location);
           this.lastCapturedAt = capturedAt;
           await this.publishState();
+          // Every accepted foreground fix is uploaded immediately; connectivity-restored
+          // flushes remain a retry path for fixes queued during transient failures.
+          void this.flush();
         }).catch(error => { this.lastError = error; void this.publishState(); });
       },
       error => { this.lastError = error; void this.publishState(); },
