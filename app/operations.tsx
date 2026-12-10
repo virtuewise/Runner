@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { formatRunnerDateTime } from "../src/i18n/format.ts";
-import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
+import { useRunnerLanguage, type RunnerTranslationKey } from "../src/i18n/runner-language.tsx";
 import type { RunnerLocale } from "../src/i18n/locale.ts";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import type { RunnerRole } from "../src/mobile/runner-role.ts";
@@ -71,7 +71,7 @@ function errorLabel(error: unknown): string {
 
 export default function OperationsScreen() {
   const router = useRouter();
-  const { locale } = useRunnerLanguage();
+  const { locale, t } = useRunnerLanguage();
   const [accountRole, setAccountRole] = useState<RunnerRole | null>(() => {
     const state = runnerSupabaseAuth.getState();
     return state.status === "signed_in" ? state.user.runnerRole ?? null : null;
@@ -439,26 +439,26 @@ export default function OperationsScreen() {
         </View>
 
         <View style={s.heading}>
-          <Text style={s.eyebrow}>NETWORK OPERATIONS / FIELD CONSOLE</Text>
-          <Text style={s.title}>MOVE WITH INTENT.</Text>
+          <Text style={s.eyebrow}>{t("ops.eyebrow")}</Text>
+          <Text style={s.title}>{t("ops.title")}</Text>
           <Text style={s.subtitle}>
-            Operational views are backed by authenticated API requests. Your account permissions determine which queues you can access.
+            {t("ops.subtitle")}
           </Text>
         </View>
 
         <View style={s.tabs} accessibilityRole="tablist">
-          <Tab label="RUNNER" active={workspace === "runner"} onPress={() => setWorkspace("runner")} />
-          <Tab label="DISPATCH" active={workspace === "dispatch"} onPress={() => setWorkspace("dispatch")} />
-          <Tab label="TRUST" active={workspace === "trust"} onPress={() => setWorkspace("trust")} />
+          <Tab label={t("ops.runner")} active={workspace === "runner"} onPress={() => setWorkspace("runner")} />
+          <Tab label={t("ops.dispatch")} active={workspace === "dispatch"} onPress={() => setWorkspace("dispatch")} />
+          <Tab label={t("ops.trust")} active={workspace === "trust"} onPress={() => setWorkspace("trust")} />
         </View>
 
         <View style={s.sectionHead}>
           <View>
             <Text style={s.sectionTitle}>{title}</Text>
-            <Text style={s.sectionSub}>SERVER-AUTHORITATIVE · NO DEMO RECORDS</Text>
+            <Text style={s.sectionSub}>{t("ops.authoritative")}</Text>
           </View>
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
-            <Text style={s.refreshText}>↻ REFRESH</Text>
+            <Text style={s.refreshText}>{t("ops.refresh")}</Text>
           </Pressable>
           {workspace === "trust" ? (
             <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
@@ -474,31 +474,31 @@ export default function OperationsScreen() {
 
         {!sessionReady ? (
           <View style={s.notice}>
-            <Text style={s.noticeTitle}>AUTHENTICATED SESSION REQUIRED</Text>
+            <Text style={s.noticeTitle}>{t("ops.authRequired")}</Text>
             <Text style={s.body}>
               No identity-provider session has been connected to this screen. Once the app&apos;s approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
             </Text>
             <Text style={s.noticeFoot}>SECURITY: USER IDENTITY AND ROLE ARE VERIFIED BY THE SERVER.</Text>
           </View>
         ) : loadState === "loading" ? (
-          <View style={s.empty}><Text style={s.emptyTitle}>CONNECTING TO THE NETWORK</Text><Text style={s.body}>Retrieving the latest authorized operational records…</Text></View>
+          <View style={s.empty}><Text style={s.emptyTitle}>{t("ops.connecting")}</Text><Text style={s.body}>Retrieving the latest authorized operational records…</Text></View>
         ) : loadState === "error" ? (
           <View style={s.errorBox}>
-            <Text style={s.errorTitle}>REQUEST NOT COMPLETED</Text>
+            <Text style={s.errorTitle}>{t("ops.requestFailed")}</Text>
             <Text style={s.body}>{error ?? "An unexpected error occurred."}</Text>
             <Text style={s.noticeFoot}>Access is controlled by your authenticated server-side role.</Text>
           </View>
         ) : workspace === "runner" ? (
           <>
           <View style={s.controlPanel}>
-            <Text style={s.controlTitle}>AVAILABILITY</Text>
+            <Text style={s.controlTitle}>{t("ops.availability")}</Text>
             <Text style={s.body}>Set an eight-hour availability window. The server records the window against your authenticated Runner account.</Text>
             <View style={s.actions}>
               <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("available")} style={s.primaryButton}>
-                <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : "AVAILABLE · 8 HOURS"}</Text>
+                <Text style={s.primaryText}>{availabilityBusy ? "SAVING…" : t("ops.available8h")}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={availabilityBusy} onPress={() => void setAvailabilityForNextEightHours("unavailable")} style={s.secondaryButton}>
-                <Text style={s.secondaryText}>UNAVAILABLE · 8 HOURS</Text>
+                <Text style={s.secondaryText}>{t("ops.unavailable8h")}</Text>
               </Pressable>
             </View>
             {availability.length ? availability.map(window => (
@@ -509,8 +509,8 @@ export default function OperationsScreen() {
             )) : <Text style={s.smallMeta}>NO UPCOMING AVAILABILITY WINDOWS</Text>}
             <View style={s.consentRow}>
               <View style={s.consentCopy}>
-                <Text style={s.controlTitle}>ACTIVE-MISSION LOCATION SHARING</Text>
-                <Text style={s.body}>Allow fresh location updates only for active missions. You can withdraw this consent at any time.</Text>
+                <Text style={s.controlTitle}>{t("ops.locationSharing")}</Text>
+                <Text style={s.body}>{t("ops.locationConsent")}</Text>
               </View>
               <Switch
                 accessibilityLabel="Active mission location sharing"
@@ -601,7 +601,7 @@ export default function OperationsScreen() {
                   <View style={s.candidatePanel}>
                     <View style={s.candidateHeader}>
                       <View style={{ flex: 1, gap: 4 }}>
-                        <Text style={s.controlTitle}>DISPATCH INTELLIGENCE</Text>
+                        <Text style={s.controlTitle}>{t("ops.dispatchIntelligence")}</Text>
                         <Text style={s.smallMeta}>ELIGIBILITY-FIRST · EXPLAINABLE · HUMAN-CONTROLLED</Text>
                       </View>
                       <Pressable accessibilityRole="button" accessibilityState={{ expanded: candidateLegId === item.legId }} disabled={candidateBusyLegId === item.legId} onPress={() => void toggleCandidateRecommendations(item.legId)} style={s.secondaryButton}>
@@ -624,7 +624,7 @@ export default function OperationsScreen() {
                               </Pressable>
                             </View>
                           </View>
-                        )) : <Text style={s.body}>No eligible candidates are available for this leg at the current service-window snapshot.</Text>}
+                        )) : <Text style={s.body}>{t("ops.noEligibleCandidates")}</Text>}
                         <Text style={s.smallMeta}>{candidateSet.distanceDisclaimer.toUpperCase()} · AS OF {formatRunnerDateTime(candidateSet.asOf, locale).toUpperCase()}</Text>
                         {dispatchOfferNotice ? <Text style={s.consent}>{dispatchOfferNotice}</Text> : null}
                         <Text style={s.candidateGuardrail}>OFFERS REQUIRE EXPLICIT DISPATCHER CONFIRMATION. RUNNER ACCEPTANCE IS REQUIRED BEFORE ASSIGNMENT.</Text>
@@ -640,6 +640,7 @@ export default function OperationsScreen() {
           incidents.length ? incidents.map(incident => (
             <IncidentCard
               locale={locale}
+              t={t}
               key={incident.incidentId}
               incident={incident}
               busy={pendingIncidentId === incident.incidentId}
@@ -666,6 +667,7 @@ export default function OperationsScreen() {
 
 function IncidentCard(props: {
   locale: RunnerLocale;
+  t: (key: RunnerTranslationKey) => string;
   incident: IncidentQueueItem;
   busy: boolean;
   onLoadTimeline: (incidentId: string) => Promise<readonly IncidentTimelineEntry[]>;
@@ -721,19 +723,19 @@ function IncidentCard(props: {
       {timelineError ? <Text accessibilityRole="alert" style={s.inlineError}>{timelineError}</Text> : null}
       {timeline !== null ? (
         <View style={s.resolutionPanel}>
-          <Text style={s.controlTitle}>APPEND-ONLY INCIDENT HISTORY</Text>
+          <Text style={s.controlTitle}>{props.t("ops.incidentHistory")}</Text>
           {timeline.length ? timeline.map(event => (
             <View key={`${event.sequence}`} style={s.timelineEvent}>
               <Text style={s.meta}>#{event.sequence} · {event.eventType.replaceAll(".", " ").toUpperCase()}</Text>
               <Text style={s.smallMeta}>{event.actorRole.replaceAll("_", " ").toUpperCase()} · {event.actorId.slice(0, 8).toUpperCase()} · {formatRunnerDateTime(event.occurredAt, props.locale)}</Text>
               {Object.keys(event.payload).length ? <Text style={s.body}>{JSON.stringify(event.payload)}</Text> : null}
             </View>
-          )) : <Text style={s.smallMeta}>NO AUDIT EVENTS RECORDED</Text>}
+          )) : <Text style={s.smallMeta}>{props.t("ops.noAuditEvents")}</Text>}
         </View>
       ) : null}
       {incident.missionStatus !== "safety_hold" && !safetyHoldPlaced ? (
         <View style={s.resolutionPanel}>
-          <Text style={s.controlTitle}>MISSION-LEVEL SAFETY CONTROL</Text>
+          <Text style={s.controlTitle}>{props.t("ops.safetyControl")}</Text>
           <Text style={s.body}>Pause this mission immediately while the safety concern is reviewed. This action is audited and cannot be automatically reversed when the incident is resolved.</Text>
           <TextInput
             accessibilityLabel="Mission safety hold reason"
@@ -756,7 +758,7 @@ function IncidentCard(props: {
       {incident.missionStatus === "safety_hold" ? (
         !safetyHoldReleased ? (
           <View style={s.resolutionPanel}>
-            <Text style={s.controlTitle}>SAFETY-HOLD RECOVERY</Text>
+            <Text style={s.controlTitle}>{props.t("ops.safetyRecovery")}</Text>
             <Text style={s.body}>A Trust Operator must verify that the hazard is mitigated before restoring the mission. Release checks the latest mission version and restores its pre-hold status; resolving this incident never releases the hold.</Text>
             <TextInput
               accessibilityLabel="Mission safety-hold release justification"
@@ -781,20 +783,20 @@ function IncidentCard(props: {
       {!props.busy && incident.status === "open" ? (
         <View style={s.actions}>
           <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "triaged")} style={s.primaryButton}>
-            <Text style={s.primaryText}>MARK TRIAGED</Text>
+            <Text style={s.primaryText}>{props.t("ops.triage")}</Text>
           </Pressable>
         </View>
       ) : null}
       {!props.busy && incident.status === "triaged" ? (
         <View style={s.actions}>
           <Pressable accessibilityRole="button" onPress={() => props.onTransition(incident, "investigating")} style={s.primaryButton}>
-            <Text style={s.primaryText}>START INVESTIGATION</Text>
+            <Text style={s.primaryText}>{props.t("ops.investigation")}</Text>
           </Pressable>
         </View>
       ) : null}
       {!props.busy && canResolve ? (
         <View style={s.resolutionPanel}>
-          <Text style={s.controlTitle}>RESOLUTION RECORD</Text>
+          <Text style={s.controlTitle}>{props.t("ops.resolutionRecord")}</Text>
           <TextInput
             accessibilityLabel="Incident resolution code"
             value={resolutionCode}
@@ -820,7 +822,7 @@ function IncidentCard(props: {
               <Text style={s.secondaryText}>DISMISS</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={!terminalReady} onPress={() => props.onTransition(incident, "resolved", resolutionCode, resolutionNote)} style={[s.primaryButton, !terminalReady && s.disabledButton]}>
-              <Text style={s.primaryText}>RESOLVE INCIDENT</Text>
+              <Text style={s.primaryText}>{props.t("ops.resolveIncident")}</Text>
             </Pressable>
           </View>
         </View>

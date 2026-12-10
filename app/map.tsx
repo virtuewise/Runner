@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
+import { useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { Camera, Map, Marker } from "@maplibre/maplibre-react-native";
 
 type Coordinate = { latitude: number; longitude: number };
@@ -22,6 +23,7 @@ function coordinate(latitude: string | undefined, longitude: string | undefined)
 
 export default function MissionMapScreen() {
   const router = useRouter();
+  const { t } = useRunnerLanguage();
   const params = useLocalSearchParams<{
     pickupLat?: string; pickupLng?: string;
     destinationLat?: string; destinationLng?: string;
@@ -68,11 +70,11 @@ export default function MissionMapScreen() {
     <SafeAreaView style={s.safe}>
       <View style={s.topbar}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.back}>
-          <Text style={s.backText}>← MISSION</Text>
+          <Text style={s.backText}>← {t("ops.map")}</Text>
         </Pressable>
         <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
         <Pressable accessibilityRole="button" onPress={() => void locateDevice()} disabled={locating} style={s.locate}>
-          {locating ? <ActivityIndicator color={C.orange} /> : <Text style={s.locateText}>MY LOCATION</Text>}
+          {locating ? <ActivityIndicator color={C.orange} /> : <Text style={s.locateText}>{t("ops.myLocation")}</Text>}
         </Pressable>
       </View>
       <View style={s.mapWrap}>
@@ -100,19 +102,19 @@ export default function MissionMapScreen() {
             <View style={[s.marker, s.deviceMarker]}><Text style={s.markerText}>●</Text></View>
           </Marker> : null}
         </Map>
-        {!mapReady && !mapFailed ? <View pointerEvents="none" style={s.mapStatus}><ActivityIndicator color={C.orange} /><Text style={s.mapStatusText}>LOADING MAP TILES</Text></View> : null}
-        {mapFailed ? <View style={s.mapStatus}><Text style={s.errorText}>MAP PROVIDER UNAVAILABLE</Text><Text style={s.mapStatusText}>Check your connection and try again.</Text></View> : null}
+        {!mapReady && !mapFailed ? <View pointerEvents="none" style={s.mapStatus}><ActivityIndicator color={C.orange} /><Text style={s.mapStatusText}>{t("ops.loadingMap")}</Text></View> : null}
+        {mapFailed ? <View style={s.mapStatus}><Text style={s.errorText}>{t("ops.mapUnavailable")}</Text><Text style={s.mapStatusText}>{t("ops.mapRetry")}</Text></View> : null}
       </View>
       <View style={s.legend}>
-        <Text style={s.eyebrow}>MISSION GEOGRAPHY</Text>
+        <Text style={s.eyebrow}>{t("ops.missionGeography")}</Text>
         <View style={s.legendRow}>
           {pickup ? <Text style={s.legendItem}>PICKUP · {first(params.pickupLabel) || "Origin"}</Text> : null}
           {destination ? <Text style={s.legendItem}>DESTINATION · {first(params.destinationLabel) || "Destination"}</Text> : null}
-          {runner ? <Text style={s.legendItem}>RUNNER · FRESH CONSENTED FIX</Text> : null}
-          {deviceLocation ? <Text style={s.legendItem}>DEVICE · ONE-TIME FIX</Text> : null}
-          {!points.length ? <Text style={s.legendItem}>NO COORDINATES IN THIS MISSION YET</Text> : null}
+          {runner ? <Text style={s.legendItem}>{t("ops.runnerFreshFix")}</Text> : null}
+          {deviceLocation ? <Text style={s.legendItem}>{t("ops.deviceFix")}</Text> : null}
+          {!points.length ? <Text style={s.legendItem}>{t("ops.noCoordinates")}</Text> : null}
         </View>
-        <Text style={s.disclaimer}>Interactive map · pins use verified mission coordinates. This view does not claim a road route or ETA.</Text>
+        <Text style={s.disclaimer}>{t("ops.mapDisclaimer")}</Text>
         {error ? <Text accessibilityLiveRegion="polite" style={s.errorText}>{error}</Text> : null}
       </View>
     </SafeAreaView>

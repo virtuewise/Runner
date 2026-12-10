@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Network from "expo-network";
+import { Camera, Map, Marker } from "@maplibre/maplibre-react-native";
+import { useRunnerLanguage } from "../../src/i18n/runner-language.tsx";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { MissionTrackingView } from "../../src/domain/mission/network-operations-queries.ts";
 import { createMissionTrackingFeed } from "../../src/api/mission-tracking-feed.ts";
@@ -11,6 +13,8 @@ import {
   hasRunnerOperationsSession,
   subscribeRunnerOperationsSession,
 } from "../../src/api/operations-runtime.ts";
+
+const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 const C = {
   bg: "#090B0E", surface: "#11151A", border: "#252D36",
@@ -56,11 +60,13 @@ function errorLabel(error: unknown): string {
 
 export default function MissionTrackingScreen() {
   const router = useRouter();
+  const { t } = useRunnerLanguage();
   const params = useLocalSearchParams<{ missionId: string }>();
   const missionId = Array.isArray(params.missionId) ? params.missionId[0] : params.missionId;
   const [mission, setMission] = useState<MissionTrackingView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState(false);
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [sessionRevision, setSessionRevision] = useState(0);
   const [networkOnline, setNetworkOnline] = useState(false);
@@ -191,6 +197,30 @@ export default function MissionTrackingScreen() {
     };
   }, [missionId, sessionReady, sessionRevision]);
 
+  const mapPickup = mission ? coordinateOf(mission.pickup) : null;
+  const mapDestination = mission ? coordinateOf(mission.destination) : null;
+  const runnerLocation = mission?.legs.reduce((latest, leg) => {
+    if (!leg.location) return latest;
+    return !latest || Date.parse(leg.location.capturedAt) > Date.parse(latest.capturedAt)
+      ? leg.location
+      : latest;
+  }, null as MissionTrackingView["legs"][number]["location"] | null) ?? null;
+  const mapCenter = runnerLocation ?? mapPickup ?? mapDestination ?? { latitude: 0, longitude: 0 };
+  const mapCoordinates = [
+    mapPickup,
+    mapDestination,
+    runnerLocation ? { latitude: runnerLocation.latitude, longitude: runnerLocation.longitude } : null,
+  ].filter((point): point is { latitude: number; longitude: number } => point !== null);
+  const mapBounds = mapCoordinates.length > 1
+    ? [
+        Math.min(...mapCoordinates.map(point => point.longitude)),
+        Math.min(...mapCoordinates.map(point => point.latitude)),
+        Math.max(...mapCoordinates.map(point => point.longitude)),
+        Math.max(...mapCoordinates.map(point => point.latitude)),
+      ] as [number, number, number, number]
+    : null;
+  const hasMapPoints = Boolean(mapPickup || mapDestination || runnerLocation);
+
   const refresh = () => {
     if (!feedRef.current || !networkOnline) return;
     setError(null);
@@ -247,6 +277,64 @@ export default function MissionTrackingScreen() {
                 </View>
                 <View style={s.routeDotEnd} />
               </View>
+              {hasMapPoints ? (
+                <View style={s.liveMapPanel}>
+                  <View style={s.liveMapHeader}>
+                    <Text style={s.liveMapTitle}>{t("ops.liveMap")}</Text>
+                    <Text style={[s.syncStatus, feedStatus === "live" ? s.syncLive : null]}>
+                      {feedStatus === "live" ? "LIVE" : feedStatus === "offline" ? "OFFLINE" : "SYNCING"}
+                    </Text>
+                  </View>
+                  <View style={s.liveMap}>
+                    <Map
+                      style={s.liveMapCanvas}
+                      mapStyle={MAP_STYLE}
+                      attribution
+                      logo
+                      compass
+                      onDidFailLoadingMap={() => setMapError(true)}
+                      onDidFinishLoadingMap={() => setMapError(false)}
+                    >
+                      <Camera
+                        key={`${mapCenter.longitude.toFixed(5)}:${mapCenter.latitude.toFixed(5)}`}
+                        initialViewState={mapBounds && mapBounds[0] !== mapBounds[2] && mapBounds[1] !== mapBounds[3]
+                          ? {
+                              bounds: mapBounds,
+                              padding: { top: 36, right: 36, bottom: 36, left: 36 },
+                            }
+                          : {
+                              center: [mapCenter.longitude, mapCenter.latitude],
+                              zoom: runnerLocation ? 13 : 11,
+                            }}
+                      />
+                      {mapPickup ? (
+                        <Marker id="tracking-pickup" lngLat={[mapPickup.longitude, mapPickup.latitude]}>
+                          <View style={[s.mapMarker, s.mapPickup]}><Text style={s.mapMarkerText}>P</Text></View>
+                        </Marker>
+                      ) : null}
+                      {mapDestination ? (
+                        <Marker id="tracking-destination" lngLat={[mapDestination.longitude, mapDestination.latitude]}>
+                          <View style={[s.mapMarker, s.mapDestination]}><Text style={s.mapMarkerText}>D</Text></View>
+                        </Marker>
+                      ) : null}
+                      {runnerLocation ? (
+                        <Marker id="tracking-runner" lngLat={[runnerLocation.longitude, runnerLocation.latitude]}>
+                          <View style={[s.mapMarker, s.mapRunner]}><Text style={s.mapMarkerText}>R</Text></View>
+                        </Marker>
+                      ) : null}
+                    </Map>
+                  </View>
+                  <View style={s.mapLegend}>
+                    {mapPickup ? <Text style={s.mapLegendText}>P · {t("ops.pickup")}</Text> : null}
+                    {mapDestination ? <Text style={s.mapLegendText}>D · {t("ops.destination")}</Text> : null}
+                    {runnerLocation ? <Text style={s.mapLegendText}>R · {t("ops.runnerLocation")}</Text> : <Text style={s.mapLegendText}>{t("ops.locationPending")}</Text>}
+                  </View>
+                  {mapError ? (
+                    <Text style={s.mapWarning}>{t("ops.mapUnavailable")}. {t("ops.mapRetry")}</Text>
+                  ) : null}
+                  <Text style={s.mapDisclaimer}>Runner position appears only while active-mission consent is enabled and the server confirms a fresh location.</Text>
+                </View>
+              ) : null}
               {(() => {
                 const pickup = coordinateOf(mission.pickup);
                 const destination = coordinateOf(mission.destination);
@@ -369,6 +457,20 @@ const s = StyleSheet.create({
   syncLive: { color: C.green },
   summary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 12 },
   status: { color: C.orange, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
+  liveMapPanel: { marginTop: 12, gap: 10 },
+  liveMapHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  liveMapTitle: { color: C.text, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
+  liveMap: { height: 250, borderWidth: 1, borderColor: C.border, overflow: "hidden" },
+  liveMapCanvas: { flex: 1 },
+  mapMarker: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  mapPickup: { backgroundColor: C.orange },
+  mapDestination: { backgroundColor: "#263443" },
+  mapRunner: { backgroundColor: C.green },
+  mapMarkerText: { color: "#10151A", fontSize: 10, fontWeight: "900" },
+  mapLegend: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  mapLegendText: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.6 },
+  mapDisclaimer: { color: C.muted, fontSize: 8, lineHeight: 13 },
+  mapWarning: { color: C.red, fontSize: 9, lineHeight: 14 },
   mapButton: { alignSelf: "flex-start", borderWidth: 1, borderColor: C.orange, paddingHorizontal: 14, paddingVertical: 12, marginTop: 8 },
   mapButtonText: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   summaryMeta: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.7 },
