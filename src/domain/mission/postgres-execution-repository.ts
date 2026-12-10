@@ -408,9 +408,16 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         locationConsented:row.location_sharing_enabled===true,
       }).ok)throw new Error("CUSTODY_GPS_PROOF_REQUIRED");
   }
-  async completeHandover(challenge:CustodyChallenge,occurredAt:string):Promise<void>{
+  async completeHandover(challenge:CustodyChallenge,occurredAt:string,actorId:string):Promise<void>{
     if(challenge.status!=="confirmed"||!Number.isFinite(Date.parse(occurredAt)))
       throw new Error("CUSTODY_HANDOVER_NOT_CONFIRMED");
+    const actorRole=challenge.purpose==="pickup"
+      ?actorId===challenge.releasingActorId?"requester":"runner"
+      :challenge.purpose==="final_delivery"
+        ?actorId===challenge.releasingActorId?"runner":"requester"
+        :"runner";
+    if(actorId!==challenge.releasingActorId&&actorId!==challenge.receivingActorId)
+      throw new Error("CUSTODY_HANDOVER_ACTOR_MISMATCH");
     const legStatuses="'assigned','runner_en_route','at_pickup','in_custody','en_route_to_handover','handover_pending'";
     if(challenge.purpose==="pickup"){
       await this.assertHandoverGps(challenge,challenge.receivingActorId,"pickup",occurredAt);
@@ -420,7 +427,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
           and status in ('assigned','runner_en_route','at_pickup') returning id`,
         [challenge.legId,challenge.missionId,occurredAt,challenge.receivingActorId]);
       if(updated.rowCount!==1)throw new Error("CUSTODY_PICKUP_LEG_TRANSITION_CONFLICT");
-      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id);
+      await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id,actorId,actorRole);
       return;
     }
     if(challenge.purpose==="relay_handover"){
@@ -450,9 +457,10 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       select 1 from public.mission_legs where mission_id=$1 and status<>'delivered'
     ) as pending`,[challenge.missionId]);
     if(remaining.rows[0]?.pending===false)
-      await this.transitionMissionStatus(challenge.missionId,"delivered",occurredAt,challenge.id);
+      await this.transitionMissionStatus(challenge.missionId,"delivered",occurredAt,challenge.id,actorId,actorRole);
   }
-  private async transitionMissionStatus(missionId:string,status:string,occurredAt:string,challengeId:string):Promise<void>{
+  private async transitionMissionStatus(missionId:string,status:string,occurredAt:string,challengeId:string,
+    actorId:string,actorRole:"requester"|"runner"):Promise<void>{
     const current=await this.client.query<{status:string}>(
       "select status from public.missions where id=$1 for update",[missionId]);
     const previous=current.rows[0]?.status;
@@ -471,13 +479,13 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       insert into public.mission_events(event_id,mission_id,sequence,actor_id,actor_role,event_type,
         idempotency_key,from_status,to_status,payload,occurred_at)
       values(gen_random_uuid(),$1,(select coalesce(max(sequence),0)+1 from public.mission_events where mission_id=$1),
-        '00000000-0000-0000-0000-000000000000','system','mission.status_changed',$2,$3,$4,$5::jsonb,$6)
+        $3,$4,'mission.status_changed',$2,$5,$6,$7::jsonb,$8)
       returning event_id
     )
     insert into public.transactional_outbox(id,aggregate_id,event_type,payload)
-    select gen_random_uuid(),event_id,'mission.status_changed',$5::jsonb from inserted
+    select gen_random_uuid(),event_id,'mission.status_changed',$7::jsonb from inserted
     on conflict(aggregate_id,event_type) do nothing`,
-      [missionId,"custody.lifecycle:"+challengeId,previous,status,payload,occurredAt]);
+      [missionId,"custody.lifecycle:"+challengeId,actorId,actorRole,previous,status,payload,occurredAt]);
   }
   async expireChallenges(now:string,limit:number):Promise<readonly CustodyChallenge[]>{
     const q=await this.client.query<CustodyRow>(`with expired as (
