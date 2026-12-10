@@ -313,7 +313,8 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
         actorId:runnerTwo,token,now:stamp}),
     ]);
     assert.equal([releaseA,releaseB].filter(x=>x.ok).length,1,"concurrent same-party confirmation must be single-use");
-    await pool.query("update public.runner_location_snapshots set expires_at=$2 where runner_id=$1",[runnerTwo,stamp]);
+    await pool.query("update public.runner_location_snapshots set captured_at=$2 where runner_id=$1",
+      [runnerTwo,new Date(Date.parse(stamp)-121_000).toISOString()]);
     const staleGpsReceive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
       challengeId:challenge.challenge.id,actorId:requester,token,now:stamp});
     assert.deepEqual(staleGpsReceive,{ok:false,reason:"CONFLICT"},
