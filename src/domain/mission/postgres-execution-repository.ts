@@ -4,6 +4,7 @@ import type { ExecutionRepository, ExecutionTransaction } from "./execution-pers
 import type { DispatchRepository } from "./dispatch.ts";
 import type { CustodyRepository } from "./custody.ts";
 import type { OutboxStore } from "./outbox-worker.ts";
+import { validateHandoverGeofence } from "./handover-geofence.ts";
 
 interface QueryResult<Row> { readonly rows: readonly Row[]; readonly rowCount: number | null; }
 interface PgQueryable { query<Row = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<QueryResult<Row>>; }
@@ -378,11 +379,38 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
         challenge.status==="invalidated"?new Date().toISOString():null,challenge.id,expectedVersion]);
     return q.rowCount===1;
   }
+  private async assertHandoverGps(challenge:CustodyChallenge,runnerId:string,waypoint:"pickup"|"destination",now:string):Promise<void>{
+    const q=await this.client.query<{
+      target_latitude:string|null;target_longitude:string|null;location_sharing_enabled:boolean|null;
+      location_latitude:number|null;location_longitude:number|null;location_accuracy_metres:number|null;
+      location_captured_at:Date|string|null;location_expires_at:Date|string|null;
+    }>(`select l.${waypoint==="pickup"?"origin":"destination"}->>'latitude' as target_latitude,
+      l.${waypoint==="pickup"?"origin":"destination"}->>'longitude' as target_longitude,
+      consent.enabled as location_sharing_enabled,s.latitude as location_latitude,
+      s.longitude as location_longitude,s.accuracy_metres as location_accuracy_metres,
+      s.captured_at as location_captured_at,s.expires_at as location_expires_at
+      from public.mission_legs l
+      left join public.runner_location_sharing consent on consent.runner_id=$2 and consent.purpose='active_mission'
+      left join public.runner_location_snapshots s on s.runner_id=$2
+      where l.id=$1 and l.mission_id=$3`,[challenge.legId,runnerId,challenge.missionId]);
+    const row=q.rows[0];
+    const capturedAt=row?.location_captured_at===null||row?.location_captured_at===undefined?null:iso(row.location_captured_at);
+    const expiresAt=row?.location_expires_at===null||row?.location_expires_at===undefined?null:iso(row.location_expires_at);
+    if(!row||capturedAt===null||expiresAt===null||row.location_latitude===null||
+      row.location_longitude===null||row.location_accuracy_metres===null||
+      !validateHandoverGeofence({
+        targetLatitude:Number(row.target_latitude),targetLongitude:Number(row.target_longitude),
+        runnerLatitude:row.location_latitude,runnerLongitude:row.location_longitude,
+        accuracyMetres:row.location_accuracy_metres,capturedAt,expiresAt,now,
+        locationConsented:row.location_sharing_enabled===true,
+      }).ok)throw new Error("CUSTODY_GPS_PROOF_REQUIRED");
+  }
   async completeHandover(challenge:CustodyChallenge,occurredAt:string):Promise<void>{
     if(challenge.status!=="confirmed"||!Number.isFinite(Date.parse(occurredAt)))
       throw new Error("CUSTODY_HANDOVER_NOT_CONFIRMED");
     const legStatuses="'assigned','runner_en_route','at_pickup','in_custody','en_route_to_handover','handover_pending'";
     if(challenge.purpose==="pickup"){
+      await this.assertHandoverGps(challenge,challenge.receivingActorId,"pickup",occurredAt);
       const updated=await this.client.query(`update public.mission_legs set status='in_custody',
         sequence_version=sequence_version+1,updated_at=$3
         where id=$1 and mission_id=$2 and assigned_runner_id=$4
@@ -409,6 +437,7 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       await this.transitionMissionStatus(challenge.missionId,"in_custody",occurredAt,challenge.id);
       return;
     }
+    await this.assertHandoverGps(challenge,challenge.releasingActorId,"destination",occurredAt);
     const delivered=await this.client.query(`update public.mission_legs set status='delivered',
       sequence_version=sequence_version+1,updated_at=$3
       where id=$1 and mission_id=$2 and assigned_runner_id=$4 and status in (${legStatuses}) returning id`,
