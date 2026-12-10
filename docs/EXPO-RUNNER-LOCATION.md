@@ -26,7 +26,7 @@ This integration uses the Expo SDK 58-compatible packages `expo-location`, `expo
 3. Resolve the authenticated Runner identity and create the account-scoped outbox.
 4. Create the authenticated API submitter and `RunnerLocationSync`.
 5. Start capture only when both permission and server-backed consent are granted.
-6. Call `flush()` on connectivity restoration and after session refresh.
+6. Upload each accepted foreground fix immediately; call `flush()` on connectivity restoration and after session refresh to retry queued fixes.
 7. Call `pause()` for temporary lifecycle interruptions and `revoke()` immediately on consent withdrawal or account change.
 
 ## Platform and release caveats
