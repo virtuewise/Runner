@@ -2,11 +2,11 @@
 
 ## Core palette
 
-| Token      | Hex        | Role                                                                 |
-| ---------- | ---------- | -------------------------------------------------------------------- |
-| Warm Ivory | `#FEFAE0`  | Primary app canvas and light surfaces                                |
-| Deep Olive | `#283618`  | Primary text, high-emphasis actions and brand anchor                 |
-| Sage Olive | `#606C38`  | Secondary emphasis, active controls and positive operational states  |
+| Token      | Hex       | Role                                                                |
+| ---------- | --------- | ------------------------------------------------------------------- |
+| Warm Ivory | `#FEFAE0` | Primary app canvas and light surfaces                               |
+| Deep Olive | `#283618` | Primary text, high-emphasis actions and brand anchor                |
+| Sage Olive | `#606C38` | Secondary emphasis, active controls and positive operational states |
 
 ## Supporting UI values
 
