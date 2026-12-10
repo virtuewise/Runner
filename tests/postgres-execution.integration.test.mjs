@@ -213,21 +213,6 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     assert.deepEqual(pickupAuthorization,{
       missionId:mission,legId:winning.legId,releasingActorId:requester,receivingActorId:runner,purpose:"pickup",
     });
-    const pickupChallenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
-      challengeId:randomUUID(),missionId:mission,legId:winning.legId,releasingActorId:requester,
-      receivingActorId:runner,purpose:"pickup",now:stamp,ttlSeconds:120});
-    assert.equal(pickupChallenge.ok,true);
-    const pickupRelease=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
-      challengeId:pickupChallenge.challenge.id,actorId:requester,token:pickupChallenge.plaintextToken,now:stamp});
-    const pickupReceive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
-      challengeId:pickupChallenge.challenge.id,actorId:runner,token:pickupChallenge.plaintextToken,now:stamp});
-    assert.equal(pickupRelease.ok,true);
-    assert.equal(pickupRelease.challenge.status,"pending");
-    assert.equal(pickupReceive.ok,true);
-    assert.equal(pickupReceive.challenge.status,"confirmed");
-    const pickupState=await pool.query("select m.status as mission_status,l.status as leg_status from public.missions m join public.mission_legs l on l.mission_id=m.id where m.id=$1 and l.id=$2",[mission,winning.legId]);
-    assert.equal(pickupState.rows[0].mission_status,"in_custody");
-    assert.equal(pickupState.rows[0].leg_status,"in_custody");
     const finalDeliveryAuthorization=await custodyAuthorization.authorizeIssue({
       principal:{actorId:runnerTwo,role:"runner"},missionId:mission,legId:legTwo,purpose:"final_delivery",now:stamp,
     });
@@ -283,6 +268,25 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const stillAccepted=await pool.query("select status from public.dispatch_offers where id=$1",[duplicateOffer.id]);
     assert.equal(stillAccepted.rows[0].status,"accepted","replayed reassignment must not revoke later work");
 
+    const pickupAfterDispatch=await custodyAuthorization.authorizeIssue({
+      principal:{actorId:requester,role:"requester"},missionId:mission,legId:winning.legId,purpose:"pickup",now:stamp,
+    });
+    assert.deepEqual(pickupAfterDispatch,pickupAuthorization);
+    const pickupChallenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:randomUUID(),missionId:mission,legId:winning.legId,releasingActorId:requester,
+      receivingActorId:runner,purpose:"pickup",now:stamp,ttlSeconds:120});
+    assert.equal(pickupChallenge.ok,true);
+    const pickupRelease=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:pickupChallenge.challenge.id,actorId:requester,token:pickupChallenge.plaintextToken,now:stamp});
+    const pickupReceive=await confirmCustody({repository:custody,crypto:productionCustodyCrypto,
+      challengeId:pickupChallenge.challenge.id,actorId:runner,token:pickupChallenge.plaintextToken,now:stamp});
+    assert.equal(pickupRelease.ok,true);
+    assert.equal(pickupRelease.challenge.status,"pending");
+    assert.equal(pickupReceive.ok,true);
+    assert.equal(pickupReceive.challenge.status,"confirmed");
+    const pickupState=await pool.query("select m.status as mission_status,l.status as leg_status from public.missions m join public.mission_legs l on l.mission_id=m.id where m.id=$1 and l.id=$2",[mission,winning.legId]);
+    assert.equal(pickupState.rows[0].mission_status,"in_custody");
+    assert.equal(pickupState.rows[0].leg_status,"in_custody");
     await pool.query("update public.runner_profiles set qualification_status='qualified',is_active=true where runner_id=$1",[runnerTwo]);
     await pool.query("update public.mission_legs set status='assigned',assigned_runner_id=$1 where id=$2",[runnerTwo,legTwo]);
     const relayChallenge=await issueCustodyChallenge({repository:custody,crypto:productionCustodyCrypto,
