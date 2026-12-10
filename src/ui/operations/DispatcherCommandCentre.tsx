@@ -1,15 +1,14 @@
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { DispatcherQueueItem } from "../../domain/mission/network-operations-queries.ts";
+import { formatDispatcherLocationFreshness } from "../../domain/mission/dispatcher-location-presentation.ts";
 
 const C={bg:"#090B0E",surface:"#11151A",raised:"#171D24",border:"#252D36",text:"#F4F6F8",muted:"#929DA8",orange:"#FF6A2A",green:"#8DD7B0",red:"#FF806B"};
 function label(value:Readonly<Record<string,unknown>>):string{
   return [value.locality,value.addressLine,value.countryCode].filter(x=>typeof x==="string"&&x.length>0).join(" · ")||"Location pending";
 }
 function urgency(status:string):boolean{return ["safety_hold","customs_hold","disputed"].includes(status);}
-function freshness(location:DispatcherQueueItem["runnerLocation"]):string{
-  if(!location)return "NO FRESH CONSENTED FIX";
-  const age=Math.max(0,Math.round((Date.now()-new Date(location.capturedAt).getTime())/1000));
-  return `FIX ${age}s AGO · ±${Math.round(location.accuracyMetres)}m`;
+function freshness(item: DispatcherQueueItem): string {
+  return formatDispatcherLocationFreshness(item);
 }
 export interface DispatcherCommandCentreProps{
   readonly items:readonly DispatcherQueueItem[];
@@ -45,7 +44,7 @@ export function DispatcherCommandCentre(props:DispatcherCommandCentreProps){
         <View style={styles.metaBlock}><Text style={styles.metaLabel}>RUNNER</Text><Text style={styles.metaValue}>{item.assignedRunnerId?item.assignedRunnerId.slice(0,8):"UNASSIGNED"}</Text></View>
         <View style={styles.metaBlock}><Text style={styles.metaLabel}>OFFER</Text><Text style={styles.metaValue}>{item.activeOfferStatus?.toUpperCase()??"NONE"}</Text></View>
       </View>
-      <View style={styles.locationStatus}><View style={[styles.dot,item.runnerLocation?styles.liveDot:styles.noDot]}/><Text style={styles.locationStatusText}>{freshness(item.runnerLocation)}</Text></View>
+      <View style={styles.locationStatus}><View style={[styles.dot,item.runnerLocation?styles.liveDot:styles.noDot]}/><Text style={styles.locationStatusText}>{freshness(item)}</Text></View>
     </Pressable>)}
   </ScrollView>;
 }
