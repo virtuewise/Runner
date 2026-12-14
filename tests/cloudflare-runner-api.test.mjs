@@ -107,16 +107,65 @@ test("Cloudflare adapter strips untrusted forwarding headers and flushes outbox 
 });
 
 test("Cloudflare adapter returns a generic internal error if the API handler throws", async () => {
+  let disposed = 0;
   const response = await handleRunnerCloudflareFetch(
     new Request("https://runner-api.example/v1/missions", { method: "GET" }),
     async () => ({
       handler: async () => { throw new Error("private stack trace"); },
       flushOutbox: async () => {},
       runMaintenance: async () => {},
+      dispose: async () => { disposed += 1; },
     }),
     context(),
     () => {},
   );
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { error: "INTERNAL_ERROR" });
+  assert.equal(disposed, 1);
+});
+
+test("Cloudflare adapter disposes request-scoped runtime resources after GET and post-outbox writes", async () => {
+  let getDisposed = 0;
+  const getResponse = await handleRunnerCloudflareFetch(
+    new Request("https://runner-api.example/v1/missions", { method: "GET" }),
+    async () => ({
+      handler: async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      flushOutbox: async () => {},
+      runMaintenance: async () => {},
+      dispose: async () => { getDisposed += 1; },
+    }),
+    context(),
+  );
+  assert.equal(getResponse.status, 200);
+  assert.equal(getDisposed, 1);
+
+  const ctx = context();
+  const order = [];
+  let releaseFlush;
+  const flushGate = new Promise(resolve => { releaseFlush = resolve; });
+  const postResponse = await handleRunnerCloudflareFetch(
+    new Request("https://runner-api.example/v1/missions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ terms: {} }),
+    }),
+    async () => ({
+      handler: async () => {
+        order.push("handler");
+        return new Response(JSON.stringify({ accepted: true }), { status: 201 });
+      },
+      flushOutbox: async () => {
+        await flushGate;
+        order.push("flush");
+      },
+      runMaintenance: async () => {},
+      dispose: async () => { order.push("dispose"); },
+    }),
+    ctx,
+  );
+  assert.equal(postResponse.status, 201);
+  assert.deepEqual(order, ["handler"]);
+  releaseFlush();
+  await Promise.all(ctx.pending);
+  assert.deepEqual(order, ["handler", "flush", "dispose"]);
 });

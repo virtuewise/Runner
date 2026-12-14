@@ -53,9 +53,33 @@ interface RunnerCloudflareRuntime {
   readonly handler: (request: Request) => Promise<Response>;
   readonly flushOutbox: () => Promise<void>;
   readonly runMaintenance: () => Promise<void>;
+  readonly dispose?: () => Promise<void>;
 }
 
 type RuntimeFactory = () => Promise<RunnerCloudflareRuntime>;
+
+interface RunnerCloudflareConfig {
+  readonly connectionString: string;
+  readonly supabaseUrl: string;
+  readonly routingBaseUrl: string;
+  readonly routingHealthUrl: URL;
+  readonly routingApiKey: string;
+  readonly screeningUrl: string;
+  readonly screeningHealthUrl: URL;
+  readonly screeningToken: string;
+  readonly pricingPolicies: ReadonlyMap<string, PricingPolicy>;
+  readonly pricingServiceActorId: string;
+  readonly authentication: ReturnType<typeof createSupabaseAuthentication>;
+}
+
+let cachedConfigKey: string | undefined;
+let cachedConfig: RunnerCloudflareConfig | undefined;
+let cachedProviderHealth: {
+  readonly key: string;
+  readonly expiresAt: number;
+  readonly report: ProviderHealthReport;
+} | undefined;
+const verifiedApiRoleConnections = new Set<string>();
 
 function reportError(error: unknown): void {
   const name = error instanceof Error ? error.name : "unknown";
@@ -154,7 +178,7 @@ async function timeoutFetch(url: URL, signal: AbortSignal): Promise<Response> {
   });
 }
 
-async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflareRuntime> {
+function loadStaticConfig(env: RunnerCloudflareEnv): RunnerCloudflareConfig {
   const connectionString = required(env.RUNNER_DB?.connectionString, "RUNNER_DB Hyperdrive binding");
   const supabaseUrl = httpsOrigin(env.SUPABASE_URL, "SUPABASE_URL");
   const routingBaseUrl = httpsOrigin(env.RUNNER_ROUTING_BASE_URL, "RUNNER_ROUTING_BASE_URL");
@@ -166,9 +190,7 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
     "RUNNER_MANIFEST_SCREENING_HEALTH_URL",
   );
   const screeningToken = required(env.RUNNER_MANIFEST_SCREENING_TOKEN, "RUNNER_MANIFEST_SCREENING_TOKEN");
-  const pricingPolicies = parsePricingPolicies(
-    required(env.RUNNER_PRICING_POLICIES_JSON, "RUNNER_PRICING_POLICIES_JSON"),
-  );
+  const pricingPoliciesRaw = required(env.RUNNER_PRICING_POLICIES_JSON, "RUNNER_PRICING_POLICIES_JSON");
   const pricingServiceActorId = required(
     env.RUNNER_PRICING_SERVICE_ACTOR_ID,
     "RUNNER_PRICING_SERVICE_ACTOR_ID",
@@ -177,14 +199,58 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
     throw new Error("RUNNER_PRICING_SERVICE_ACTOR_ID must be a UUID");
   }
 
-  const pool = createRunnerPostgresPool({
+  const configKey = [
     connectionString,
+    supabaseUrl,
+    routingBaseUrl,
+    routingHealthUrl.toString(),
+    routingApiKey,
+    screeningUrl,
+    screeningHealthUrl.toString(),
+    screeningToken,
+    pricingPoliciesRaw,
+    pricingServiceActorId,
+  ].join("\0");
+
+  if (cachedConfig && cachedConfigKey === configKey) {
+    return cachedConfig;
+  }
+
+  const pricingPolicies = parsePricingPolicies(pricingPoliciesRaw);
+  const authentication = createSupabaseAuthentication({
+    supabaseUrl,
+    audience: "authenticated",
+  });
+
+  cachedConfig = {
+    connectionString,
+    supabaseUrl,
+    routingBaseUrl,
+    routingHealthUrl,
+    routingApiKey,
+    screeningUrl,
+    screeningHealthUrl,
+    screeningToken,
+    pricingPolicies,
+    pricingServiceActorId,
+    authentication,
+  };
+  cachedConfigKey = configKey;
+  return cachedConfig;
+}
+
+async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflareRuntime> {
+  const config = loadStaticConfig(env);
+  // Create a request-scoped pool so Hyperdrive sockets are never shared across
+  // separate Workers request I/O contexts.
+  const pool = createRunnerPostgresPool({
+    connectionString: config.connectionString,
     ssl: false,
     tlsTerminatedByTrustedProxy: true,
     keepAlive: false,
     maxConnections: 1,
     connectionTimeoutMs: 5_000,
-    idleTimeoutMs: 30_000,
+    idleTimeoutMs: 1_000,
     statementTimeoutMs: 15_000,
     queryTimeoutMs: 20_000,
     applicationName: "runner-api-edge",
@@ -192,27 +258,30 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
   });
 
   try {
-    const databaseIdentity = await pool.query("select current_user as database_role");
-    if (databaseIdentity.rows[0]?.database_role !== "runner_api") {
-      throw new Error("RUNNER_API_DATABASE_ROLE_REQUIRED");
+    if (!verifiedApiRoleConnections.has(config.connectionString)) {
+      const databaseIdentity = await pool.query("select current_user as database_role");
+      if (databaseIdentity.rows[0]?.database_role !== "runner_api") {
+        throw new Error("RUNNER_API_DATABASE_ROLE_REQUIRED");
+      }
+      verifiedApiRoleConnections.add(config.connectionString);
     }
-    const authentication = createSupabaseAuthentication({
-      supabaseUrl,
-      audience: "authenticated",
-    });
+
     const composition = createRunnerPostgresComposition(pool, {
       mission: {
         pricingPolicy: terms => {
-          const policy = pricingPolicies.get(terms.currency);
+          const policy = config.pricingPolicies.get(terms.currency);
           if (!policy) throw new Error("PRICING_CURRENCY_NOT_CONFIGURED");
           return policy;
         },
-        estimateDistanceMetres: createOpenRouteServiceDistanceEstimator({ baseUrl: routingBaseUrl, apiKey: routingApiKey }),
-        screenManifest: createManifestScreeningAdapter({
-          url: screeningUrl,
-          bearerToken: screeningToken,
+        estimateDistanceMetres: createOpenRouteServiceDistanceEstimator({
+          baseUrl: config.routingBaseUrl,
+          apiKey: config.routingApiKey,
         }),
-        pricingServiceActorId,
+        screenManifest: createManifestScreeningAdapter({
+          url: config.screeningUrl,
+          bearerToken: config.screeningToken,
+        }),
+        pricingServiceActorId: config.pricingServiceActorId,
       },
     });
     const outboxPublisher = createSupabaseRealtimeOutboxPublisher(pool);
@@ -223,7 +292,7 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
           capability: "identity",
           healthCheck: async signal => {
             const response = await timeoutFetch(
-              new URL("/auth/v1/.well-known/jwks.json", supabaseUrl),
+              new URL("/auth/v1/.well-known/jwks.json", config.supabaseUrl),
               signal,
             );
             return response.ok ? "ready" : "unavailable";
@@ -232,16 +301,16 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
         {
           id: "runner-pricing-policy",
           capability: "pricing",
-          healthCheck: async () => pricingPolicies.size > 0 ? "ready" : "unavailable",
+          healthCheck: async () => config.pricingPolicies.size > 0 ? "ready" : "unavailable",
         },
         {
           id: "runner-routing",
           capability: "routing",
           healthCheck: async signal => {
-            const response = await fetch(routingHealthUrl, {
+            const response = await fetch(config.routingHealthUrl, {
               method: "OPTIONS",
               headers: {
-                authorization: routingApiKey,
+                authorization: config.routingApiKey,
                 "access-control-request-method": "POST",
                 "access-control-request-headers": "authorization,content-type",
               },
@@ -259,10 +328,10 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
           id: "manifest-screening",
           capability: "manifest-screening",
           healthCheck: async signal => {
-            const response = await fetch(screeningHealthUrl, {
+            const response = await fetch(config.screeningHealthUrl, {
               method: "GET",
               headers: {
-                authorization: `Bearer ${screeningToken}`,
+                authorization: `Bearer ${config.screeningToken}`,
                 accept: "application/json",
               },
               redirect: "error",
@@ -292,31 +361,33 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
       probeTimeoutMs: 2_000,
     });
 
-    let cachedProviderHealth: {
-      readonly expiresAt: number;
-      readonly report: ProviderHealthReport;
-    } | undefined;
     const providerHealthCheck = async (): Promise<ProviderHealthReport> => {
-      if (cachedProviderHealth && cachedProviderHealth.expiresAt > Date.now()) {
+      const healthKey = cachedConfigKey ?? config.connectionString;
+      if (cachedProviderHealth && cachedProviderHealth.key === healthKey &&
+          cachedProviderHealth.expiresAt > Date.now()) {
         return cachedProviderHealth.report;
       }
       const report = await providerRegistry.checkHealth();
       cachedProviderHealth = {
+        key: healthKey,
         expiresAt: Date.now() + PROVIDER_HEALTH_CACHE_MS,
         report,
       };
       return report;
     };
     const readinessCheck = async (): Promise<boolean> => {
-      const [databaseReady, providers] = await Promise.all([
+      const [roleResult, databaseReady, providers] = await Promise.all([
+        pool.query<{ database_role: string }>("select current_user as database_role")
+          .then(result => result.rows[0]?.database_role === "runner_api")
+          .catch(() => false),
         createPostgresReadinessProbe(pool, reportError)(),
         providerHealthCheck(),
       ]);
-      return databaseReady && providers.status !== "unavailable";
+      return roleResult && databaseReady && providers.status !== "unavailable";
     };
     const handler = createRunnerRequestHandler({
-      accessTokenVerifier: authentication.accessTokenVerifier,
-      bearerAuthentication: authentication.bearerAuthentication,
+      accessTokenVerifier: config.authentication.accessTokenVerifier,
+      bearerAuthentication: config.authentication.bearerAuthentication,
       mission: composition.missionApi,
       operations: composition.operationsApi,
       custody: composition.custodyApi,
@@ -349,8 +420,11 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
         }),
       ]);
     };
+    const dispose = async () => {
+      await pool.end().catch(reportError);
+    };
 
-    return { handler, flushOutbox, runMaintenance };
+    return { handler, flushOutbox, runMaintenance, dispose };
   } catch (error) {
     await pool.end().catch(reportError);
     throw error;
@@ -507,12 +581,20 @@ export async function handleRunnerCloudflareFetch(
     });
   }
 
+  let disposeScheduled = false;
   try {
     const response = await runtime.handler(bounded);
     if (request.method !== "GET" && request.method !== "HEAD") {
-      context.waitUntil(runtime.flushOutbox().catch(error => {
-        try { onError(error); } catch { /* Logging must not affect delivery. */ }
-      }));
+      disposeScheduled = true;
+      context.waitUntil(
+        runtime.flushOutbox()
+          .catch(error => {
+            try { onError(error); } catch { /* Logging must not affect delivery. */ }
+          })
+          .finally(() => runtime.dispose?.().catch(error => {
+            try { onError(error); } catch { /* Disposal errors must not surface. */ }
+          })),
+      );
     }
     return response;
   } catch (error) {
@@ -521,20 +603,13 @@ export async function handleRunnerCloudflareFetch(
       status: 500,
       headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
     });
+  } finally {
+    if (!disposeScheduled) {
+      await runtime.dispose?.().catch(error => {
+        try { onError(error); } catch { /* Disposal errors must not surface. */ }
+      });
+    }
   }
-}
-
-let runtimePromise: Promise<RunnerCloudflareRuntime> | undefined;
-
-function getRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflareRuntime> {
-  if (!runtimePromise) {
-    const pending = createRuntime(env);
-    runtimePromise = pending;
-    void pending.catch(() => {
-      if (runtimePromise === pending) runtimePromise = undefined;
-    });
-  }
-  return runtimePromise;
 }
 
 export default {
@@ -543,7 +618,7 @@ export default {
     env: RunnerCloudflareEnv,
     context: RunnerCloudflareExecutionContext,
   ): Promise<Response> {
-    return handleRunnerCloudflareFetch(request, () => getRuntime(env), context);
+    return handleRunnerCloudflareFetch(request, () => createRuntime(env), context);
   },
 
   async scheduled(
@@ -551,10 +626,17 @@ export default {
     env: RunnerCloudflareEnv,
     context: RunnerCloudflareExecutionContext,
   ): Promise<void> {
+    let runtime: RunnerCloudflareRuntime | undefined;
     try {
-      const runtime = await getRuntime(env);
-      context.waitUntil(runtime.runMaintenance().catch(reportError));
+      runtime = await createRuntime(env);
+      const activeRuntime = runtime;
+      context.waitUntil(
+        activeRuntime.runMaintenance()
+          .catch(reportError)
+          .finally(() => activeRuntime.dispose?.().catch(reportError)),
+      );
     } catch (error) {
+      await runtime?.dispose?.().catch(reportError);
       reportError(error);
     }
   },

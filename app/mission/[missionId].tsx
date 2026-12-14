@@ -23,6 +23,11 @@ const C = {
 };
 
 function placeLabel(value: Readonly<Record<string, unknown>>): string {
+  const addressLine = typeof value.addressLine === "string" && value.addressLine.trim() ? value.addressLine.trim() : null;
+  const locality = typeof value.locality === "string" && value.locality.trim() ? value.locality.trim() : null;
+  if (addressLine && locality) return `${addressLine}, ${locality}`;
+  if (addressLine) return addressLine;
+  if (locality) return locality;
   for (const key of ["label", "name", "address", "formattedAddress", "city"]) {
     const candidate = value[key];
     if (typeof candidate === "string" && candidate.trim()) return candidate;
@@ -468,7 +473,7 @@ const s = StyleSheet.create({
   mapPickup: { backgroundColor: C.orange },
   mapDestination: { backgroundColor: "#263443" },
   mapRunner: { backgroundColor: C.green },
-  mapMarkerText: { color: "#10151A", fontSize: 10, fontWeight: "900" },
+  mapMarkerText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
   mapLegend: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   mapLegendText: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 0.6 },
   mapDisclaimer: { color: C.muted, fontSize: 8, lineHeight: 13 },
@@ -483,7 +488,7 @@ const s = StyleSheet.create({
   place: { color: C.text, fontSize: 11, fontWeight: "600" },
   legCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 16, marginBottom: 10, gap: 12 },
   custodyButton: { alignSelf: "flex-start", backgroundColor: C.orange, paddingHorizontal: 14, paddingVertical: 11, marginTop: 2 },
-  custodyButtonText: { color: "#111", fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  custodyButtonText: { color: C.bg, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
   legTitle: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
   legStatus: { color: C.green, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },

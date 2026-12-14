@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
 import * as Crypto from "expo-crypto";
 import { useRouter } from "expo-router";
 import {
+  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -14,7 +16,7 @@ import { getRunnerOperationsClient, hasRunnerOperationsSession, subscribeRunnerO
 import type { OutboxDeadLetter, OutboxOperationalMetrics } from "../src/domain/mission/outbox-operations.ts";
 
 const C = {
-  bg: "#FEFAE0", surface: "#F5F0D8", raised: "#171D24", border: "#C8C9AD",
+  bg: "#FEFAE0", surface: "#F5F0D8", raised: "#EAE5CA", border: "#C8C9AD",
   text: "#283618", muted: "#606C38", orange: "#606C38", orangeSoft: "#E5E8D4",
   green: "#606C38", red: "#A33C32",
 };
@@ -41,7 +43,7 @@ export default function OutboxOperationsScreen() {
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [items, setItems] = useState<readonly OutboxDeadLetter[]>([]);
   const [metrics, setMetrics] = useState<OutboxOperationalMetrics>(EMPTY_METRICS);
-  const [reason, setReason] = useState("");
+  const [reasonsById, setReasonsById] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [replayingId, setReplayingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export default function OutboxOperationsScreen() {
 
   const replay = async (messageId: string) => {
     const client = getRunnerOperationsClient();
-    const trimmedReason = reason.trim();
+    const trimmedReason = (reasonsById[messageId] ?? "").trim();
     if (!client || trimmedReason.length < 3 || replayingId) return;
     setReplayingId(messageId);
     setError(null);
@@ -89,7 +91,11 @@ export default function OutboxOperationsScreen() {
         idempotencyKey: Crypto.randomUUID(),
       });
       setNotice(result.alreadyReplayed ? "This replay request was already processed." : "Replay request accepted. Delivery remains asynchronous and at-least-once.");
-      setReason("");
+      setReasonsById(current => {
+        const next = { ...current };
+        delete next[messageId];
+        return next;
+      });
       await refresh();
     } catch {
       setError("Replay was not completed. The message may no longer be eligible or the idempotency request may conflict.");
@@ -105,6 +111,7 @@ export default function OutboxOperationsScreen() {
           <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.back}>
             <Text style={styles.backText}>← OPERATIONS</Text>
           </Pressable>
+          <Image source={runnerIcon} style={styles.brandIcon} resizeMode="contain" />
           <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.refresh}>
             <Text style={styles.refreshText}>↻ REFRESH</Text>
           </Pressable>
@@ -145,7 +152,9 @@ export default function OutboxOperationsScreen() {
                 <Text style={styles.copy}>The authorized recovery queue is currently clear.</Text>
               </View>
             ) : null}
-            {items.map(item => (
+            {items.map(item => {
+              const itemReason = reasonsById[item.id] ?? "";
+              return (
               <View key={item.id} style={styles.card}>
                 <View style={styles.cardTop}>
                   <Text style={styles.eventType}>{item.eventType}</Text>
@@ -158,8 +167,8 @@ export default function OutboxOperationsScreen() {
                 {item.lastErrorCode ? <Text style={styles.errorCode}>LAST ERROR · {item.lastErrorCode}</Text> : null}
                 <TextInput
                   accessibilityLabel="Operator replay reason"
-                  value={reason}
-                  onChangeText={setReason}
+                  value={itemReason}
+                  onChangeText={text => setReasonsById(current => ({ ...current, [item.id]: text }))}
                   placeholder="Explain why this message is safe to replay…"
                   placeholderTextColor={C.muted}
                   multiline
@@ -168,14 +177,15 @@ export default function OutboxOperationsScreen() {
                 />
                 <Pressable
                   accessibilityRole="button"
-                  disabled={reason.trim().length < 3 || replayingId !== null}
+                  disabled={itemReason.trim().length < 3 || replayingId !== null}
                   onPress={() => void replay(item.id)}
-                  style={[styles.replayButton, (reason.trim().length < 3 || replayingId !== null) && styles.disabled]}
+                  style={[styles.replayButton, (itemReason.trim().length < 3 || replayingId !== null) && styles.disabled]}
                 >
                   <Text style={styles.replayText}>{replayingId === item.id ? "SUBMITTING REPLAY…" : "REPLAY WITH AUDIT REASON"}</Text>
                 </Pressable>
               </View>
-            ))}
+              );
+            })}
             <Text style={styles.footnote}>EVENT PAYLOADS AND RECIPIENT DATA ARE NOT DISPLAYED. REPLAY IS ASYNCHRONOUS; CONSUMERS MUST DEDUPLICATE BY MESSAGE ID.</Text>
           </>
         )}
@@ -196,6 +206,7 @@ function Metric({ label, value, alert = false }: { label: string; value: number;
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
   page: { paddingHorizontal: 22, paddingBottom: 48, maxWidth: 1000, width: "100%", alignSelf: "center" },
+  brandIcon: { width: 34, height: 34 },
   topbar: { minHeight: 66, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.border },
   back: { paddingVertical: 10, paddingRight: 12 },
   backText: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
@@ -226,7 +237,7 @@ const styles = StyleSheet.create({
   errorCode: { color: C.red, fontSize: 9, fontWeight: "800" },
   reason: { minHeight: 72, borderWidth: 1, borderColor: C.border, backgroundColor: C.raised, color: C.text, padding: 11, fontSize: 12, textAlignVertical: "top" },
   replayButton: { alignItems: "center", padding: 13, backgroundColor: C.orange },
-  replayText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  replayText: { color: C.bg, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   disabled: { opacity: 0.4 },
   empty: { padding: 24, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, gap: 8, marginTop: 10 },
   emptyTitle: { color: C.text, fontSize: 12, fontWeight: "900", letterSpacing: 1 },

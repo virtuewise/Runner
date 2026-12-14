@@ -13,12 +13,21 @@ const validTerms = {
   destination: { countryCode: "ZA", locality: "Sandton", addressLine: "2 Market Street" },
   requiredCapabilities: [],
 };
-function fixture() {
+function fixture(options = {}) {
   const missions = new Map();
+  const legs = [];
   const receipts = new Map();
   const events = [];
+  let inTransaction = false;
+  let screenCalls = 0;
+  let distanceCalls = 0;
   const tx = {
     async insertMission(mission) { missions.set(mission.id, mission); },
+    async listMissionsByRequester(requesterId, limit) {
+      return Array.from(missions.values())
+        .filter(mission => mission.requesterId === requesterId)
+        .slice(0, limit);
+    },
     async loadMission(id) { return missions.get(id) ?? null; },
     async loadMissionForUpdate(id) { return missions.get(id) ?? null; },
     async loadRunnerEligibility() { return null; },
@@ -27,6 +36,9 @@ function fixture() {
       if (!current || current.version !== expected) return false;
       missions.set(mission.id, mission);
       return true;
+    },
+    async ensureInitialLeg(input) {
+      legs.push(input);
     },
     async appendEvents(items) { events.push(...items); },
     async claimIdempotency(input) {
@@ -45,23 +57,58 @@ function fixture() {
       receipt.body = input.responseBody;
     },
   };
-  const repository = { unitOfWork: { async run(work) { return work(tx); } } };
+  const repository = {
+    async findIdempotency(input) {
+      const key = [input.actorId, input.scope, input.key].join(":");
+      const existing = receipts.get(key);
+      if (!existing) return null;
+      if (existing.hash !== input.requestHash) return { kind: "conflict" };
+      return existing.body
+        ? { kind: "replay", responseStatus: existing.status, responseBody: existing.body }
+        : { kind: "conflict" };
+    },
+    unitOfWork: {
+      async run(work) {
+        const outer = inTransaction;
+        inTransaction = true;
+        try {
+          return await work(tx);
+        } finally {
+          inTransaction = outer;
+        }
+      },
+    },
+  };
   let id = 0;
   const api = createMissionApi({
     repository,
-    authenticate: async () => requester,
+    authenticate: options.authenticate ?? (async () => requester),
     pricingPolicy: () => ({
       version: "test-v1", currency: "ZAR", baseMinor: 2500, perKilometreMinor: 100,
       handlingMinor: 500, platformFeeBasisPoints: 1000, runnerShareBasisPoints: 7000,
       quoteValidityMinutes: 15,
     }),
-    estimateDistanceMetres: async () => 12000,
-    screenManifest: async () => true,
+    estimateDistanceMetres: async () => {
+      distanceCalls += 1;
+      if (options.onEstimateDistance) options.onEstimateDistance({ inTransaction });
+      return 12000;
+    },
+    screenManifest: async () => {
+      screenCalls += 1;
+      return true;
+    },
     pricingServiceActorId: "22222222-2222-4222-8222-222222222222",
     now: () => "2026-11-26T00:00:00.000Z",
     newId: () => `33333333-3333-4333-8333-${String(++id).padStart(12, "0")}`,
   });
-  return { api, missions, events };
+  return {
+    api,
+    missions,
+    legs,
+    events,
+    get screenCalls() { return screenCalls; },
+    get distanceCalls() { return distanceCalls; },
+  };
 }
 function post(url, body, key = "mission-create-key-0001", extra = {}) {
   return new Request(`https://runner.test${url}`, {
@@ -134,8 +181,12 @@ test("mission API refuses manifests rejected by server-side screening", async ()
   assert.equal(response.status, 422);
 });
 
-test("mission API prices and publishes with optimistic version checks", async () => {
-  const { api } = fixture();
+test("mission API prices and publishes with optimistic version checks and creates an initial dispatch leg", async () => {
+  let estimateInsideTx = null;
+  const store = fixture({
+    onEstimateDistance: ({ inTransaction }) => { estimateInsideTx = inTransaction; },
+  });
+  const { api, legs } = store;
   const created = await api(post("/v1/missions", { terms: validTerms }));
   const createdBody = await created.json();
   const missionId = createdBody.data.id;
@@ -146,17 +197,47 @@ test("mission API prices and publishes with optimistic version checks", async ()
   assert.equal(quote.status, 200);
   assert.equal(quoteBody.data.status, "quoted");
   assert.equal(quoteBody.data.quote.requesterTotal.currency, "ZAR");
+  assert.equal(estimateInsideTx, false);
   const published = await api(post(`/v1/missions/${missionId}/publish`, {}, "mission-publish-key-01", { "if-match": '"2"' }));
   const publishedBody = await published.json();
   assert.equal(published.status, 200);
   assert.equal(publishedBody.data.status, "open");
   assert.equal(publishedBody.data.version, 3);
+  assert.equal(legs.length, 1);
+  assert.equal(legs[0].mission.id, missionId);
 });
 
-test("mission API rejects stale mission versions", async () => {
-  const { api } = fixture();
-  const created = await api(post("/v1/missions", { terms: validTerms }));
+test("mission API replays idempotent create without re-running external screening", async () => {
+  const store = fixture();
+  const payload = { terms: validTerms };
+  const first = await store.api(post("/v1/missions", payload, "mission-create-replay-1"));
+  const second = await store.api(post("/v1/missions", payload, "mission-create-replay-1"));
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal(store.screenCalls, 1);
+});
+
+test("mission API lists authenticated requester missions and rejects non-requesters", async () => {
+  const store = fixture();
+  await store.api(post("/v1/missions", { terms: validTerms }, "mission-list-key-0001"));
+  const listResponse = await store.api(new Request("https://runner.test/v1/missions?limit=10"));
+  assert.equal(listResponse.status, 200);
+  const listBody = await listResponse.json();
+  assert.equal(listBody.data.length, 1);
+  assert.equal(listBody.data[0].requesterId, requester.actorId);
+
+  const runnerStore = fixture({
+    authenticate: async () => ({ actorId: "44444444-4444-4444-8444-444444444444", role: "runner" }),
+  });
+  const forbidden = await runnerStore.api(new Request("https://runner.test/v1/missions"));
+  assert.equal(forbidden.status, 403);
+});
+
+test("mission API rejects stale mission versions without calling external routing", async () => {
+  const store = fixture();
+  const created = await store.api(post("/v1/missions", { terms: validTerms }));
   const missionId = (await created.json()).data.id;
-  const quote = await api(post(`/v1/missions/${missionId}/quote`, {}, "mission-quote-key-0002", { "if-match": '"0"' }));
+  const quote = await store.api(post(`/v1/missions/${missionId}/quote`, {}, "mission-quote-key-0002", { "if-match": '"0"' }));
   assert.equal(quote.status, 409);
+  assert.equal(store.distanceCalls, 0);
 });

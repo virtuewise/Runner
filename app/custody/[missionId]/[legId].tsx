@@ -311,7 +311,7 @@ const s = StyleSheet.create({
   purposeText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.7 },
   purposeTextActive: { color: C.orange },
   primaryButton: { backgroundColor: C.orange, paddingHorizontal: 14, paddingVertical: 14, alignItems: "center", marginTop: 2 },
-  primaryText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  primaryText: { color: C.bg, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   disabled: { opacity: 0.4 },
   challengeBox: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 13, gap: 8 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },

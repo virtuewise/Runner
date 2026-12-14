@@ -86,6 +86,15 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
   return {
     supportsEventStreaming: typeof session.openEventStream === "function",
 
+    async listMissions(limit = 50): Promise<readonly Mission[]> {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Mission list limit must be between 1 and 100");
+      const result = await session.get<{ readonly data: readonly Mission[] }>(`/v1/missions?limit=${limit}`);
+      if (!result || !Array.isArray(result.data))
+        throw new Error("Invalid mission list acknowledgement");
+      return result.data;
+    },
+
     async createMission(terms: MissionTerms, key: string): Promise<Mission> {
       if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key))
         throw new Error("Mission idempotency key must contain 16 to 128 safe characters");

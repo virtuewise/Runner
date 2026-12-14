@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import runnerIcon from "../assets/runner-icon.png";
+import * as Crypto from "expo-crypto";
 import {
   AppState,
   Alert,
+  Image,
   Linking,
   Pressable,
   SafeAreaView,
@@ -13,11 +16,13 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import { formatRunnerDateTime } from "../src/i18n/format.ts";
+import { formatRunnerDateTime, formatRunnerMoney } from "../src/i18n/format.ts";
 import { useRunnerLanguage, type RunnerTranslationKey } from "../src/i18n/runner-language.tsx";
 import type { RunnerLocale } from "../src/i18n/locale.ts";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
+import { disconnectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import type { RunnerRole } from "../src/mobile/runner-role.ts";
+import type { Mission } from "../src/domain/mission/types.ts";
 import { isRunnerNetworkAvailable } from "../src/mobile/runner-network-state.ts";
 import * as Network from "expo-network";
 import type { IncidentStatus } from "../src/domain/mission/incident-management.ts";
@@ -39,13 +44,13 @@ import {
   getRunnerLocationRuntime,
 } from "../src/api/operations-runtime.ts";
 
-type Workspace = "runner" | "dispatch" | "trust";
+type Workspace = "requester" | "runner" | "dispatch" | "trust";
 type LoadState = "idle" | "loading" | "ready" | "error";
 
 const C = {
   bg: "#FEFAE0",
   surface: "#F5F0D8",
-  raised: "#171D24",
+  raised: "#EAE5CA",
   border: "#C8C9AD",
   text: "#283618",
   muted: "#606C38",
@@ -55,7 +60,19 @@ const C = {
   red: "#A33C32",
 };
 
+function defaultWorkspaceForRole(role: RunnerRole | null): Workspace {
+  if (role === "dispatcher") return "dispatch";
+  if (role === "trust_operator") return "trust";
+  if (role === "runner") return "runner";
+  return "requester";
+}
+
 function placeLabel(value: Readonly<Record<string, unknown>>): string {
+  const addressLine = typeof value.addressLine === "string" && value.addressLine.trim() ? value.addressLine.trim() : null;
+  const locality = typeof value.locality === "string" && value.locality.trim() ? value.locality.trim() : null;
+  if (addressLine && locality) return `${addressLine}, ${locality}`;
+  if (addressLine) return addressLine;
+  if (locality) return locality;
   for (const key of ["label", "name", "address", "formattedAddress", "city"]) {
     const candidate = value[key];
     if (typeof candidate === "string" && candidate.trim()) return candidate;
@@ -76,11 +93,27 @@ export default function OperationsScreen() {
     const state = runnerSupabaseAuth.getState();
     return state.status === "signed_in" ? state.user.runnerRole ?? null : null;
   });
+  const [identityAuthenticated, setIdentityAuthenticated] = useState(
+    () => runnerSupabaseAuth.getState().status === "signed_in",
+  );
+  const hasSelectedWorkspaceRef = useRef(false);
+  const [workspace, setWorkspace] = useState<Workspace>(() => defaultWorkspaceForRole(accountRole));
   useEffect(() => runnerSupabaseAuth.subscribe(state => {
-    setAccountRole(state.status === "signed_in" ? state.user.runnerRole ?? null : null);
+    setIdentityAuthenticated(state.status === "signed_in");
+    const nextRole = state.status === "signed_in" ? state.user.runnerRole ?? null : null;
+    setAccountRole(nextRole);
+    if (!hasSelectedWorkspaceRef.current && nextRole) {
+      setWorkspace(defaultWorkspaceForRole(nextRole));
+    }
   }), []);
-  const [workspace, setWorkspace] = useState<Workspace>("runner");
+  const selectWorkspace = (next: Workspace) => {
+    hasSelectedWorkspaceRef.current = true;
+    setWorkspace(next);
+  };
   const [loadState, setLoadState] = useState<LoadState>("idle");
+  const [missions, setMissions] = useState<readonly Mission[]>([]);
+  const [pendingMissionActionId, setPendingMissionActionId] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [offers, setOffers] = useState<readonly RunnerOfferInboxItem[]>([]);
   const [availability, setAvailability] = useState<readonly RunnerAvailabilityView[]>([]);
   const [locationSharing, setLocationSharing] = useState<boolean | null>(null);
@@ -111,6 +144,7 @@ export default function OperationsScreen() {
     if (!client) {
       setLoadState("idle");
       setError(null);
+      setMissions([]);
       setOffers([]);
       setAvailability([]);
       setLocationSharing(null);
@@ -123,7 +157,9 @@ export default function OperationsScreen() {
     setLoadState("loading");
     setError(null);
     try {
-      if (workspace === "runner") {
+      if (workspace === "requester") {
+        setMissions(await client.listMissions());
+      } else if (workspace === "runner") {
         const [nextOffers, nextAvailability, sharing] = await Promise.all([
           client.getOffers(), client.getAvailability(), client.getLocationSharing(),
         ]);
@@ -409,6 +445,49 @@ export default function OperationsScreen() {
     }
   };
 
+  const quoteMission = async (mission: Mission) => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setPendingMissionActionId(mission.id);
+    setError(null);
+    try {
+      await client.quoteMission(mission.id, mission.version, Crypto.randomUUID());
+      await refresh();
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setPendingMissionActionId(null);
+    }
+  };
+
+  const publishMission = async (mission: Mission) => {
+    const client = getRunnerOperationsClient();
+    if (!client) return;
+    setPendingMissionActionId(mission.id);
+    setError(null);
+    try {
+      await client.publishMission(mission.id, mission.version, Crypto.randomUUID());
+      await refresh();
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setPendingMissionActionId(null);
+    }
+  };
+
+  const signOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await disconnectRunnerIdentity();
+      router.replace("/");
+    } catch (cause) {
+      setError(errorLabel(cause));
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   const dispatchSummary = summarizeDispatcherQueue(dispatchQueue);
   const visibleDispatchQueue = filterDispatcherQueue(dispatchQueue, dispatchFilter);
   const dispatchFilters: readonly { id: DispatcherQueueFilter; label: string; count: number }[] = [
@@ -420,21 +499,30 @@ export default function OperationsScreen() {
     { id: "overdue", label: "OVERDUE", count: dispatchSummary.overdue },
   ];
 
-  const title = workspace === "runner"
-    ? "YOUR OFFER INBOX"
-    : workspace === "dispatch" ? "LIVE DISPATCH QUEUE" : "TRUST & INCIDENTS";
+  const title = workspace === "requester"
+    ? "YOUR MISSIONS"
+    : workspace === "runner"
+      ? "YOUR OFFER INBOX"
+      : workspace === "dispatch" ? "LIVE DISPATCH QUEUE" : "TRUST & INCIDENTS";
 
   return (
     <SafeAreaView style={s.safe}>
       <ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
         <View style={s.topbar}>
           <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.wordmark}>
-            <View style={s.mark}><View style={s.markCut} /></View>
+            <Image source={runnerIcon} style={s.brandLogo} resizeMode="contain" />
             <Text style={s.logo}>RUNNER<Text style={s.orange}>.</Text></Text>
           </Pressable>
-          <View style={s.sessionPill}>
-            <View style={[s.dot, sessionReady ? s.dotLive : s.dotOff]} />
-            <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : "AUTH NOT CONFIGURED"}</Text>
+          <View style={s.topbarActions}>
+            <View style={s.sessionPill}>
+              <View style={[s.dot, sessionReady ? s.dotLive : s.dotOff]} />
+              <Text style={s.sessionText}>{sessionReady ? "SESSION CONNECTED" : identityAuthenticated ? "IDENTITY VERIFIED · API OFFLINE" : "SIGNED OUT"}</Text>
+            </View>
+            {(sessionReady || identityAuthenticated) ? (
+              <Pressable accessibilityRole="button" disabled={signingOut} onPress={() => void signOut()} style={s.signOutButton}>
+                <Text style={s.signOutText}>{signingOut ? "SIGNING OUT…" : "SIGN OUT"}</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -447,9 +535,10 @@ export default function OperationsScreen() {
         </View>
 
         <View style={s.tabs} accessibilityRole="tablist">
-          <Tab label={t("ops.runner")} active={workspace === "runner"} onPress={() => setWorkspace("runner")} />
-          <Tab label={t("ops.dispatch")} active={workspace === "dispatch"} onPress={() => setWorkspace("dispatch")} />
-          <Tab label={t("ops.trust")} active={workspace === "trust"} onPress={() => setWorkspace("trust")} />
+          <Tab label="REQUESTER" active={workspace === "requester"} onPress={() => selectWorkspace("requester")} />
+          <Tab label={t("ops.runner")} active={workspace === "runner"} onPress={() => selectWorkspace("runner")} />
+          <Tab label={t("ops.dispatch")} active={workspace === "dispatch"} onPress={() => selectWorkspace("dispatch")} />
+          <Tab label={t("ops.trust")} active={workspace === "trust"} onPress={() => selectWorkspace("trust")} />
         </View>
 
         <View style={s.sectionHead}>
@@ -457,28 +546,41 @@ export default function OperationsScreen() {
             <Text style={s.sectionTitle}>{title}</Text>
             <Text style={s.sectionSub}>{t("ops.authoritative")}</Text>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
-            <Text style={s.refreshText}>{t("ops.refresh")}</Text>
-          </Pressable>
-          {workspace === "trust" ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
-              <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
+          <View style={s.sectionActions}>
+            <Pressable accessibilityRole="button" onPress={() => void refresh()} style={s.refresh}>
+              <Text style={s.refreshText}>{t("ops.refresh")}</Text>
             </Pressable>
-          ) : null}
-          {accountRole === "requester" && sessionReady ? (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/mission/new")} style={s.refresh}>
-              <Text style={s.refreshText}>NEW MISSION ↗</Text>
-            </Pressable>
-          ) : null}
+            {workspace === "trust" ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push("/outbox")} style={s.refresh}>
+                <Text style={s.refreshText}>OUTBOX CONTROL ↗</Text>
+              </Pressable>
+            ) : null}
+            {accountRole === "requester" && sessionReady ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push("/mission/new")} style={s.primaryButton}>
+                <Text style={s.primaryText}>NEW MISSION ↗</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
 
-        {!sessionReady ? (
+        {!sessionReady && identityAuthenticated ? (
+          <View style={s.notice}>
+            <Text style={s.noticeTitle}>IDENTITY VERIFIED · OPERATIONS OFFLINE</Text>
+            <Text style={s.body}>
+              Your Runner account is signed in and securely retained on this device. Live dispatch, mission, availability and location operations are unavailable until the Runner API is deployed and its HTTPS origin is configured in this build. No sample activity is displayed.
+            </Text>
+            <Text style={s.noticeFoot}>YOUR LOGIN SUCCEEDED. OPERATIONAL ACCESS REMAINS SERVER-AUTHORISED.</Text>
+          </View>
+        ) : !sessionReady ? (
           <View style={s.notice}>
             <Text style={s.noticeTitle}>{t("ops.authRequired")}</Text>
             <Text style={s.body}>
-              No identity-provider session has been connected to this screen. Once the app&apos;s approved sign-in provider is configured, its authenticated API session can be registered with the operations runtime. No sample missions are shown as if they were live.
+              Sign in with your Runner account to connect an authenticated identity. No sample missions are shown as if they were live.
             </Text>
             <Text style={s.noticeFoot}>SECURITY: USER IDENTITY AND ROLE ARE VERIFIED BY THE SERVER.</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.replace("/auth")} style={s.refresh}>
+              <Text style={s.refreshText}>SIGN IN TO RUNNER ↗</Text>
+            </Pressable>
           </View>
         ) : loadState === "loading" ? (
           <View style={s.empty}><Text style={s.emptyTitle}>{t("ops.connecting")}</Text><Text style={s.body}>Retrieving the latest authorized operational records…</Text></View>
@@ -488,6 +590,63 @@ export default function OperationsScreen() {
             <Text style={s.body}>{error ?? "An unexpected error occurred."}</Text>
             <Text style={s.noticeFoot}>Access is controlled by your authenticated server-side role.</Text>
           </View>
+        ) : workspace === "requester" ? (
+          missions.length ? missions.map(mission => (
+            <View key={mission.id} style={s.card}>
+              <View style={s.cardTop}>
+                <Text style={s.cardEyebrow}>MISSION · V{mission.version}</Text>
+                <Text style={[s.status, ["safety_hold", "disputed", "failed", "cancelled"].includes(mission.status) ? s.statusAlert : null]}>
+                  {mission.status.replaceAll("_", " ").toUpperCase()}
+                </Text>
+              </View>
+              <Text style={s.cardTitle}>{mission.terms.category.replaceAll("_", " ").toUpperCase()}</Text>
+              <Text style={s.body}>{mission.terms.description}</Text>
+              <View style={s.route}>
+                <View style={s.routeRail}><View style={s.routeDot} /><View style={s.routeStem} /><View style={[s.routeDot, s.routeDotEnd]} /></View>
+                <View style={s.routeLabels}>
+                  <Text style={s.place}>{placeLabel(mission.terms.pickup as unknown as Readonly<Record<string, unknown>>)}</Text>
+                  <Text style={s.place}>{placeLabel(mission.terms.destination as unknown as Readonly<Record<string, unknown>>)}</Text>
+                </View>
+              </View>
+              <View style={s.metaRow}>
+                <Text style={s.meta}>CREATED {formatRunnerDateTime(mission.createdAt, locale)}</Text>
+                <Text style={s.meta}>
+                  {mission.quote
+                    ? `QUOTE ${formatRunnerMoney(mission.quote.requesterTotal.amountMinor, mission.quote.requesterTotal.currency, locale)}`
+                    : "UNQUOTED DRAFT"}
+                </Text>
+              </View>
+              <View style={s.actions}>
+                {mission.status === "draft" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={pendingMissionActionId === mission.id}
+                    onPress={() => void quoteMission(mission)}
+                    style={[s.primaryButton, pendingMissionActionId === mission.id && s.disabledButton]}
+                  >
+                    <Text style={s.primaryText}>{pendingMissionActionId === mission.id ? "QUOTING…" : "REQUEST SERVER QUOTE ↗"}</Text>
+                  </Pressable>
+                ) : mission.status === "quoted" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={pendingMissionActionId === mission.id}
+                    onPress={() => void publishMission(mission)}
+                    style={[s.primaryButton, pendingMissionActionId === mission.id && s.disabledButton]}
+                  >
+                    <Text style={s.primaryText}>{pendingMissionActionId === mission.id ? "PUBLISHING…" : "PUBLISH TO DISPATCH ↗"}</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.push({ pathname: "/mission/[missionId]", params: { missionId: mission.id } })}
+                    style={s.primaryButton}
+                  >
+                    <Text style={s.primaryText}>TRACK & CUSTODY ↗</Text>
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          )) : <Empty title="NO MISSIONS YET" body="Create a mission to request manifest screening, server-verified pricing and dispatch publication." />
         ) : workspace === "runner" ? (
           <>
           <View style={s.controlPanel}>
@@ -856,11 +1015,13 @@ const s = StyleSheet.create({
   page: { paddingHorizontal: 22, paddingBottom: 44, maxWidth: 1000, width: "100%", alignSelf: "center" },
   topbar: { minHeight: 76, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: C.border },
   wordmark: { flexDirection: "row", alignItems: "center", gap: 11 },
-  mark: { width: 24, height: 24, borderWidth: 2, borderColor: C.orange, transform: [{ rotate: "45deg" }], alignItems: "center", justifyContent: "center" },
-  markCut: { width: 7, height: 7, backgroundColor: C.orange },
+  brandLogo: { width: 42, height: 42 },
   logo: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
   orange: { color: C.orange },
   sessionPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.border },
+  topbarActions: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  signOutButton: { paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.border },
+  signOutText: { color: C.text, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
   dot: { width: 6, height: 6, borderRadius: 4 },
   dotLive: { backgroundColor: C.green },
   dotOff: { backgroundColor: C.orange },
@@ -869,12 +1030,13 @@ const s = StyleSheet.create({
   eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 2 },
   title: { color: C.text, fontSize: 38, lineHeight: 42, fontWeight: "900", letterSpacing: -1.5 },
   subtitle: { color: C.muted, fontSize: 13, lineHeight: 21, maxWidth: 640 },
-  tabs: { flexDirection: "row", gap: 8, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 13 },
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 13 },
   tab: { paddingHorizontal: 13, paddingVertical: 11, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
   tabActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
   tabText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   tabTextActive: { color: C.orange },
-  sectionHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, paddingTop: 24, paddingBottom: 15 },
+  sectionHead: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 12, paddingTop: 24, paddingBottom: 15 },
+  sectionActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   sectionTitle: { color: C.text, fontSize: 17, fontWeight: "900", letterSpacing: 0.2 },
   sectionSub: { color: C.muted, fontSize: 8, fontWeight: "800", letterSpacing: 1, marginTop: 6 },
   refresh: { borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 10 },
@@ -938,7 +1100,7 @@ const s = StyleSheet.create({
   secondaryButton: { paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: C.border },
   secondaryText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   primaryButton: { paddingHorizontal: 14, paddingVertical: 12, backgroundColor: C.orange },
-  primaryText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  primaryText: { color: C.bg, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
   resolutionPanel: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 14, gap: 10 },
   timelineEvent: { borderLeftWidth: 2, borderLeftColor: C.orange, paddingLeft: 12, paddingVertical: 8, gap: 5 },
   resolutionInput: { borderWidth: 1, borderColor: C.border, backgroundColor: C.raised, color: C.text, paddingHorizontal: 12, paddingVertical: 11, fontSize: 12 },

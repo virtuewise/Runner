@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
+import runnerIcon from "../../assets/runner-icon.png";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -284,7 +286,7 @@ export default function NewMissionScreen() {
     return (
       <SafeAreaView style={s.safe}>
         <View style={s.center}>
-          <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
+          <View style={s.brandRow}><Image source={runnerIcon} style={s.brandIcon} resizeMode="contain" /><Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text></View>
           <Text style={s.title}>{t("requester.accessRequired")}</Text>
           <Text style={s.body}>{t("requester.accessMessage")}</Text>
           <Pressable onPress={() => router.back()} style={s.secondaryButton}><Text style={s.secondaryText}>{t("requester.back")}</Text></Pressable>
@@ -434,6 +436,8 @@ const s = StyleSheet.create({
   page: { padding: 18, paddingBottom: 42, gap: 16 },
   header: { gap: 10, paddingVertical: 8 },
   back: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+  brandIcon: { width: 38, height: 38 },
   brand: { color: C.text, fontSize: 16, fontWeight: "900", letterSpacing: 2 },
   orange: { color: C.orange },
   eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.5 },

@@ -8,6 +8,7 @@ function mockSession() {
     calls,
     async get(path) {
       calls.push({ method: "GET", path });
+      if (path.startsWith("/v1/missions?")) return { data: [{ id: "mission-1", status: "draft", version: 1 }] };
       if (path === "/v1/runner/offers") return { offers: [{ offerId: "offer-1" }] };
       if (path === "/v1/runner/availability") return { windows: [{ id: "window-1" }] };
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
@@ -51,6 +52,8 @@ function mockSession() {
 test("Runner operations client uses authenticated API routes and unwraps read models", async () => {
   const session = mockSession();
   const client = createRunnerOperationsClient(session);
+  assert.equal((await client.listMissions(20))[0].id, "mission-1");
+  await assert.rejects(() => client.listMissions(0), /between 1 and 100/);
   assert.equal((await client.getOffers())[0].offerId, "offer-1");
   assert.equal((await client.getAvailability())[0].id, "window-1");
   assert.equal((await client.getLocationSharing()).enabled, false);
