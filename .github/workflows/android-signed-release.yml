@@ -21,6 +21,8 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      EXPO_PUBLIC_RUNNER_API_URL: ${{ vars.EXPO_PUBLIC_RUNNER_API_URL }}
+      EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS: ${{ vars.EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS || 'false' }}
       EXPO_PUBLIC_SUPABASE_URL: https://yqztxlfqkmchhjksbkgh.supabase.co
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_2jEpFMAdoT8yJg7jd696yg_8RSKpbAt" # gitleaks:allow -- Supabase publishable client key, not a secret
     steps:
@@ -74,6 +76,22 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Verify production API origin configuration
+        run: |
+          node --input-type=module <<'NODE'
+          const raw = process.env.EXPO_PUBLIC_RUNNER_API_URL?.trim();
+          if (!raw) {
+            throw new Error("EXPO_PUBLIC_RUNNER_API_URL repository variable is required for signed Android releases");
+          }
+          const url = new URL(raw);
+          const hasInvalidParts =
+            url.protocol !== "https:" || url.username || url.password ||
+            url.pathname !== "/" || url.search || url.hash;
+          if (hasInvalidParts) {
+            throw new Error("EXPO_PUBLIC_RUNNER_API_URL must be a clean HTTPS origin");
+          }
+          NODE
 
       - name: Validate application
         run: |

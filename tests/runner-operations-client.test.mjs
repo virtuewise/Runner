@@ -8,6 +8,7 @@ function mockSession() {
     calls,
     async get(path) {
       calls.push({ method: "GET", path });
+      if (path.startsWith("/v1/missions?")) return { data: [{ id: "mission-1", status: "draft", version: 1 }] };
       if (path === "/v1/runner/offers") return { offers: [{ offerId: "offer-1" }] };
       if (path === "/v1/runner/availability") return { windows: [{ id: "window-1" }] };
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
@@ -51,6 +52,8 @@ function mockSession() {
 test("Runner operations client uses authenticated API routes and unwraps read models", async () => {
   const session = mockSession();
   const client = createRunnerOperationsClient(session);
+  assert.equal((await client.listMissions(20))[0].id, "mission-1");
+  await assert.rejects(() => client.listMissions(0), /between 1 and 100/);
   assert.equal((await client.getOffers())[0].offerId, "offer-1");
   assert.equal((await client.getAvailability())[0].id, "window-1");
   assert.equal((await client.getLocationSharing()).enabled, false);
@@ -376,3 +379,64 @@ test("Runner location-sharing responses must be valid and confirm the requested 
   assert.deepEqual(await valid.getLocationSharing(), { purpose: "active_mission", enabled: true });
   assert.deepEqual(await valid.setLocationSharing(true), { purpose: "active_mission", enabled: true });
 });
+
+test("Runner operations client validates and reports incidents and reads provider health", async () => {
+  const calls = [];
+  const client = createRunnerOperationsClient({
+    async get(path) {
+      calls.push({ method: "GET", path });
+      return {
+        status: "ready",
+        checkedAt: "2026-12-14T12:00:00.000Z",
+        providers: [{ id: "openrouteservice", capability: "routing", required: true, state: "ready" }],
+      };
+    },
+    async post(path, body) {
+      calls.push({ method: "POST", path, body });
+      return {
+        incident: { id: "incident-9", missionId: body.missionId, status: "open" },
+        replayed: false,
+      };
+    },
+  });
+
+  const health = await client.getProviderHealth();
+  assert.equal(health.status, "ready");
+  assert.equal(calls.at(-1).path, "/v1/operations/provider-health");
+
+  await assert.rejects(() => client.reportIncident({
+    missionId: "mission-1",
+    category: "safety",
+    severity: "high",
+    title: "no",
+    description: "Short",
+    idempotencyKey: "incident-report-key-0001",
+  }), /between 3 and 140/);
+
+  const reported = await client.reportIncident({
+    missionId: "mission-1",
+    legId: "leg-1",
+    category: "damage",
+    severity: "high",
+    title: "Outer parcel crush detected at reception",
+    description: "Seal remains intact; exterior corner compressed prior to pickup confirmation.",
+    idempotencyKey: "incident-report-key-0001",
+    evidenceRefs: ["seal-check-01", ""],
+  });
+  assert.equal(reported.replayed, false);
+  assert.deepEqual(calls.at(-1), {
+    method: "POST",
+    path: "/v1/incidents",
+    body: {
+      missionId: "mission-1",
+      legId: "leg-1",
+      category: "damage",
+      severity: "high",
+      title: "Outer parcel crush detected at reception",
+      description: "Seal remains intact; exterior corner compressed prior to pickup confirmation.",
+      idempotencyKey: "incident-report-key-0001",
+      evidenceRefs: ["seal-check-01"],
+    },
+  });
+});
+

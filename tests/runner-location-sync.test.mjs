@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { RunnerLocationSync } from "../src/api/runner-location-sync.ts";
 
 function harness() {
-  let onLocation; let onError; let stopped = 0; let nextSequence = 1;
+  let onLocation; let stopped = 0; let nextSequence = 1;
   const records = []; const submitted = [];
   let submit = async location => { submitted.push(location); throw new Error("offline"); };
-  const provider = { watch(location, error) { onLocation = location; onError = error; return () => { stopped += 1; }; } };
+  const provider = { watch(location) { onLocation = location; return () => { stopped += 1; }; } };
   const outbox = {
     async append(location) { const record = { ...location, sequence: nextSequence++ }; records.push(record); return record; },
     async list(limit) { return records.slice(0, limit); },
@@ -20,7 +20,6 @@ const fix = (seconds, accuracyMetres = 10) => ({
   latitude: -26.2, longitude: 28.0, accuracyMetres,
   capturedAt: new Date(Date.UTC(2026, 10, 30, 8, 0, seconds)).toISOString(),
 });
-
 
 test("uploads each accepted foreground fix without waiting for a connectivity callback", async () => {
   const h = harness();

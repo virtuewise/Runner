@@ -83,6 +83,44 @@ function parseTerms(value: unknown): MissionTerms | null {
     prohibitedItemScreeningPassed: false,
   };
 }
+async function readBoundedText(request: Request, maxBytes: number): Promise<string> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null && /^(0|[1-9][0-9]*)$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    throw new ApiFault(413, "PAYLOAD_TOO_LARGE", "Request exceeds the allowed size.");
+  }
+  const reader = request.body?.getReader();
+  if (!reader) {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > maxBytes) {
+      throw new ApiFault(413, "PAYLOAD_TOO_LARGE", "Request exceeds the allowed size.");
+    }
+    return raw;
+  }
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new ApiFault(413, "PAYLOAD_TOO_LARGE", "Request exceeds the allowed size.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(combined);
+}
+
 async function hash(rawBody: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawBody));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -131,20 +169,40 @@ export function createMissionApi(deps: MissionApiDependencies): (request: Reques
         return fail(403, "INVALID_PRINCIPAL", "The authenticated identity is not authorized for this API.", requestId);
       }
 
+      if (request.method === "GET" && url.pathname === "/v1/missions") {
+        if (principal.role !== "requester") {
+          return fail(403, "FORBIDDEN", "Only requester accounts can list their missions.", requestId);
+        }
+        const rawLimit = url.searchParams.get("limit");
+        const limit = rawLimit === null ? 50 : Number(rawLimit);
+        if ((rawLimit !== null && !/^[1-9][0-9]*$/.test(rawLimit)) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+          return fail(400, "INVALID_LIMIT", "Limit must be an integer between 1 and 100.", requestId);
+        }
+        const missions = await deps.repository.unitOfWork.run((tx) => tx.listMissionsByRequester(principal.actorId, limit));
+        return response(200, { data: missions, requestId });
+      }
+
       if (request.method === "POST" && url.pathname === "/v1/missions") {
         if (principal.role !== "requester") return fail(403, "FORBIDDEN", "Only requester accounts can create missions.", requestId);
         const key = idempotencyKey(request);
         if (!key) return fail(400, "IDEMPOTENCY_KEY_REQUIRED", "Provide a valid Idempotency-Key header.", requestId);
-        const raw = await request.text();
-        if (raw.length > 32_768) return fail(413, "PAYLOAD_TOO_LARGE", "Mission request exceeds the allowed size.", requestId);
+        const raw = await readBoundedText(request, 32_768);
         let payload: unknown;
         try { payload = JSON.parse(raw); } catch { return fail(400, "INVALID_JSON", "Request body must be valid JSON.", requestId); }
         const terms = isRecord(payload) ? parseTerms(payload.terms) : null;
         if (!terms) return fail(400, "INVALID_MISSION_TERMS", "Mission terms are incomplete or invalid.", requestId);
+        const requestHash = await hash(raw);
+        if (deps.repository.findIdempotency) {
+          const prior = await deps.repository.findIdempotency({
+            actorId: principal.actorId, scope: "mission.create", key, requestHash,
+          });
+          if (prior?.kind === "replay") return response(prior.responseStatus, prior.responseBody);
+          if (prior?.kind === "conflict") return fail(409, "IDEMPOTENCY_KEY_REUSED", "This key was already used with a different or incomplete request.", requestId);
+        }
         if (!await deps.screenManifest(terms)) return fail(422, "MANIFEST_SCREENING_REQUIRED", "The manifest has not passed the required item and regulatory screening.", requestId);
         const screenedTerms: MissionTerms = { ...terms, prohibitedItemScreeningPassed: true };
         return await deps.repository.unitOfWork.run(async (tx) => {
-          const claim = await tx.claimIdempotency({ actorId: principal.actorId, scope: "mission.create", key, requestHash: await hash(raw) });
+          const claim = await tx.claimIdempotency({ actorId: principal.actorId, scope: "mission.create", key, requestHash });
           if (claim.kind === "replay") return response(claim.responseStatus, claim.responseBody);
           if (claim.kind === "conflict") return fail(409, "IDEMPOTENCY_KEY_REUSED", "This key was already used with a different or incomplete request.", requestId);
           const result = createMission({ id: newId(), requesterId: principal.actorId, terms: screenedTerms, context: context(principal, key, now(), newId()) });
@@ -171,21 +229,51 @@ export function createMissionApi(deps: MissionApiDependencies): (request: Reques
         const expectedVersion = versionHeader(request);
         if (!key) return fail(400, "IDEMPOTENCY_KEY_REQUIRED", "Provide a valid Idempotency-Key header.", requestId);
         if (expectedVersion === null) return fail(428, "IF_MATCH_REQUIRED", "Provide the expected mission version in If-Match.", requestId);
-        const raw = await request.text();
-        if (raw.length > 4096) return fail(413, "PAYLOAD_TOO_LARGE", "Request exceeds the allowed size.", requestId);
+        const raw = await readBoundedText(request, 4096);
         if (raw.trim() !== "" && raw.trim() !== "{}") return fail(400, "UNEXPECTED_BODY", "This command does not accept client-supplied pricing or state.", requestId);
         const scope = `mission.${action}:${missionId}`;
+        const requestHash = await hash(raw);
+        if (deps.repository.findIdempotency) {
+          const prior = await deps.repository.findIdempotency({ actorId: principal.actorId, scope, key, requestHash });
+          if (prior?.kind === "replay") return response(prior.responseStatus, prior.responseBody);
+          if (prior?.kind === "conflict") return fail(409, "IDEMPOTENCY_KEY_REUSED", "This key was already used with a different or incomplete request.", requestId);
+        }
+
+        let precomputedDistanceMetres: number | undefined;
+        if (action === "quote") {
+          const snapshot = await deps.repository.unitOfWork.run((tx) => tx.loadMission(missionId));
+          if (!snapshot || (snapshot.requesterId !== principal.actorId && principal.role !== "dispatcher")) {
+            return fail(404, "MISSION_NOT_FOUND", "Mission was not found.", requestId);
+          }
+          if (principal.role !== "requester") {
+            return fail(403, "FORBIDDEN", "Only the requester can request a quote.", requestId);
+          }
+          if (snapshot.version !== expectedVersion) {
+            return fail(409, "VERSION_CONFLICT", "Mission changed; reload before retrying.", requestId);
+          }
+          if (snapshot.status !== "draft") {
+            return fail(400, "INVALID_TRANSITION", "Only draft missions can be quoted.", requestId);
+          }
+          precomputedDistanceMetres = await deps.estimateDistanceMetres(snapshot.terms);
+        }
+
         return await deps.repository.unitOfWork.run(async (tx) => {
-          const claim = await tx.claimIdempotency({ actorId: principal.actorId, scope, key, requestHash: await hash(raw) });
+          const claim = await tx.claimIdempotency({ actorId: principal.actorId, scope, key, requestHash });
           if (claim.kind === "replay") return response(claim.responseStatus, claim.responseBody);
           if (claim.kind === "conflict") return fail(409, "IDEMPOTENCY_KEY_REUSED", "This key was already used with a different or incomplete request.", requestId);
           const mission = await tx.loadMissionForUpdate(missionId);
           if (!mission || (mission.requesterId !== principal.actorId && principal.role !== "dispatcher")) throw new ApiFault(404, "MISSION_NOT_FOUND", "Mission was not found.");
           if (action === "quote") {
             if (principal.role !== "requester") throw new ApiFault(403, "FORBIDDEN", "Only the requester can request a quote.");
-            const distance = await deps.estimateDistanceMetres(mission.terms);
-            const quote: MissionQuote = calculateQuote({ terms: mission.terms, estimatedDistanceMetres: distance, policy: deps.pricingPolicy(mission.terms), now: now() });
-            const result = attachQuote(mission, quote, context(principal, key, now(), newId(), "system", deps.pricingServiceActorId), expectedVersion);
+            if (precomputedDistanceMetres === undefined) throw new ApiFault(500, "QUOTE_DISTANCE_UNAVAILABLE", "Estimated route distance is unavailable.");
+            const occurredAt = now();
+            const quote: MissionQuote = calculateQuote({
+              terms: mission.terms,
+              estimatedDistanceMetres: precomputedDistanceMetres,
+              policy: deps.pricingPolicy(mission.terms),
+              now: occurredAt,
+            });
+            const result = attachQuote(mission, quote, context(principal, key, occurredAt, newId(), "system", deps.pricingServiceActorId), expectedVersion);
             if (!result.ok) throw domainFault(result);
             if (!await tx.saveMission(result.value, expectedVersion)) throw new ApiFault(409, "MISSION_VERSION_CONFLICT", "Mission changed; refresh and retry.");
             await tx.appendEvents(result.events);
@@ -194,9 +282,11 @@ export function createMissionApi(deps: MissionApiDependencies): (request: Reques
             return response(200, body, { etag: `"${result.value.version}"` });
           }
           if (principal.role !== "requester" || mission.requesterId !== principal.actorId) throw new ApiFault(403, "FORBIDDEN", "Only the requester can publish this mission.");
-          const result = publishMission(mission, context(principal, key, now(), newId()), expectedVersion);
+          const occurredAt = now();
+          const result = publishMission(mission, context(principal, key, occurredAt, newId()), expectedVersion);
           if (!result.ok) throw domainFault(result);
           if (!await tx.saveMission(result.value, expectedVersion)) throw new ApiFault(409, "MISSION_VERSION_CONFLICT", "Mission changed; refresh and retry.");
+          await tx.ensureInitialLeg({ legId: newId(), mission: result.value, occurredAt });
           await tx.appendEvents(result.events);
           const body: ApiSuccess = { data: result.value, requestId };
           await tx.completeIdempotency({ actorId: principal.actorId, scope, key, responseStatus: 200, responseBody: body });

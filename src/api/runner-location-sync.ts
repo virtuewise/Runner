@@ -42,6 +42,7 @@ export class RunnerLocationSync {
   private unsubscribe: (() => void) | null = null;
   private running = false;
   private flushing = false;
+  private flushPromise: Promise<number> | null = null;
   private lastCapturedAt = Number.NEGATIVE_INFINITY;
   private captureChain: Promise<void> = Promise.resolve();
   private lastError: unknown | null = null;
@@ -95,21 +96,30 @@ export class RunnerLocationSync {
     await this.publishState();
   }
 
-  /** Pause native capture while retaining queued fixes for a later authenticated retry. */
-  async pause(): Promise<void> {
+  private async pauseInternal(awaitFlush: boolean): Promise<void> {
     this.running = false;
     this.unsubscribe?.();
     this.unsubscribe = null;
     await this.captureChain;
+    if (awaitFlush) await this.flushPromise;
     await this.publishState();
+  }
+
+  private async revokeInternal(awaitFlush: boolean): Promise<void> {
+    await this.pauseInternal(awaitFlush);
+    await this.outbox.clear();
+    this.lastCapturedAt = Number.NEGATIVE_INFINITY;
+    await this.publishState();
+  }
+
+  /** Pause native capture while retaining queued fixes for a later authenticated retry. */
+  async pause(): Promise<void> {
+    await this.pauseInternal(true);
   }
 
   /** Consent withdrawal is a privacy boundary: stop capture and purge unsent coordinates. */
   async revoke(): Promise<void> {
-    await this.pause();
-    await this.outbox.clear();
-    this.lastCapturedAt = Number.NEGATIVE_INFINITY;
-    await this.publishState();
+    await this.revokeInternal(true);
   }
 
   /** Call on connectivity restoration and after successful authentication refresh. */
@@ -118,31 +128,38 @@ export class RunnerLocationSync {
     if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 100)
       throw new Error("Batch size must be between 1 and 100");
     this.flushing = true;
-    let removed = 0;
-    try {
-      while (this.running) {
-        const batch = await this.outbox.list(batchSize);
-        if (batch.length === 0) break;
-        let madeProgress = false;
-        for (const location of batch) {
-          if (!this.running) break;
-          const result = await this.submitter.submitLocation(location);
-          if (result.status === "sharing_disabled") { await this.revoke(); return removed; }
-          await this.outbox.remove(location.sequence);
-          removed += 1;
-          madeProgress = true;
-          await this.publishState();
+    const activeFlush = (async () => {
+      let removed = 0;
+      try {
+        while (this.running) {
+          const batch = await this.outbox.list(batchSize);
+          if (batch.length === 0) break;
+          let madeProgress = false;
+          for (const location of batch) {
+            if (!this.running) break;
+            const result = await this.submitter.submitLocation(location);
+            if (result.status === "sharing_disabled") { await this.revokeInternal(false); return removed; }
+            await this.outbox.remove(location.sequence);
+            removed += 1;
+            madeProgress = true;
+            await this.publishState();
+          }
+          if (!madeProgress) break;
         }
-        if (!madeProgress) break;
+        this.lastError = null;
+        return removed;
+      } catch (error) {
+        // Network/auth failures retain the current and subsequent records for retry.
+        this.lastError = error;
+        await this.publishState();
+        return removed;
+      } finally {
+        this.flushing = false;
+        this.flushPromise = null;
       }
-      this.lastError = null;
-      return removed;
-    } catch (error) {
-      // Network/auth failures retain the current and subsequent records for retry.
-      this.lastError = error;
-      await this.publishState();
-      return removed;
-    } finally { this.flushing = false; }
+    })();
+    this.flushPromise = activeFlush;
+    return activeFlush;
   }
 
   async state(): Promise<RunnerLocationSyncState> {
