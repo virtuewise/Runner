@@ -91,11 +91,9 @@ export default function OutboxOperationsScreen() {
         idempotencyKey: Crypto.randomUUID(),
       });
       setNotice(result.alreadyReplayed ? "This replay request was already processed." : "Replay request accepted. Delivery remains asynchronous and at-least-once.");
-      setReasonsById(current => {
-        const next = { ...current };
-        delete next[messageId];
-        return next;
-      });
+      setReasonsById(current =>
+        Object.fromEntries(Object.entries(current).filter(([key]) => key !== messageId)),
+      );
       await refresh();
     } catch {
       setError("Replay was not completed. The message may no longer be eligible or the idempotency request may conflict.");

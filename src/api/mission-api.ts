@@ -265,10 +265,11 @@ export function createMissionApi(deps: MissionApiDependencies): (request: Reques
           if (!mission || (mission.requesterId !== principal.actorId && principal.role !== "dispatcher")) throw new ApiFault(404, "MISSION_NOT_FOUND", "Mission was not found.");
           if (action === "quote") {
             if (principal.role !== "requester") throw new ApiFault(403, "FORBIDDEN", "Only the requester can request a quote.");
+            if (precomputedDistanceMetres === undefined) throw new ApiFault(500, "QUOTE_DISTANCE_UNAVAILABLE", "Estimated route distance is unavailable.");
             const occurredAt = now();
             const quote: MissionQuote = calculateQuote({
               terms: mission.terms,
-              estimatedDistanceMetres: precomputedDistanceMetres!,
+              estimatedDistanceMetres: precomputedDistanceMetres,
               policy: deps.pricingPolicy(mission.terms),
               now: occurredAt,
             });

@@ -119,7 +119,6 @@ function post(url, body, key = "mission-create-key-0001", extra = {}) {
 }
 
 test("mission API rejects unauthenticated requests", async () => {
-  const { api } = fixture();
   const unauthenticated = createMissionApi({
     repository: { unitOfWork: { run: async () => { throw new Error("must not run"); } } },
     authenticate: async () => null,
