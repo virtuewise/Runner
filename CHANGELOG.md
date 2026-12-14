@@ -1,8 +1,18 @@
 # Changelog
 
+## Unreleased — Operational UI & Reliability Hardening (2026-12-14)
+
+- Added modular role-scoped operational workspaces (`RequesterWorkspace`, `RunnerWorkspace`, `DispatchWorkspace`, and `TrustWorkspace`) built with earth-and-olive `RunnerTheme` primitives, tactile press feedback, reduced-motion awareness, and semantic status badges.
+- Wired real operational incident reporting (`POST /v1/incidents`) directly inside Mission Control (`app/mission/[missionId].tsx`) and live provider/database readiness diagnostics (`GET /v1/operations/provider-health`) in the Dispatch Console.
+- Built a three-step guided mission creation wizard with free OpenStreetMap Nominatim place search (`src/mobile/free-geocoding.ts`), GeoJSON route connector lines on OpenFreeMap vector tiles (`GeoJSONSource` + `LineLayer`), and cross-platform web support (`app/mission/new.web.tsx` and `app/map.web.tsx`).
+- Added live expiry countdowns for two-party custody challenges and Runner dispatch offers, plus inline quote cost breakdowns.
+- Fixed Cloudflare Worker Hyperdrive connection lifecycle disposal (`dispose()`), `start-runner-api.mjs` missing routing key binding, mission publish leg provisioning, idempotency replay ordering, and Runner location capture foreground upload and deadlock guards.
+- Resolved ESLint, TypeScript, and line-ending hygiene across test suites, workflows, and UI modules.
+
 ## 0.1.0 — Preview (2026-12-08)
 
-### Added
+### Preview Added
+
 - Established Runner's global movement-network product positioning and clarified current product boundaries.
 - Added the living operations interface foundation, including reusable motion primitives, reduced-motion support and rule-based dispatcher triage signals.
 - Added a dispatcher capacity snapshot based on verified Runner profiles, active availability windows, active assignments and declared capacity.
@@ -10,11 +20,13 @@
 - Added versioned Android preview-release automation, dependency and Rust validation, build provenance, SBOM generation and SHA-256 checksums.
 - Added release and deployment governance, including environment separation, migration safety, rollback and production-readiness gates.
 
-### Validation
+### Preview Validation
+
 - Release automation builds a standalone Android preview APK from a version-matched tag and creates a draft prerelease for maintainer review.
 - The preview workflow runs dependency audit, typecheck, domain tests, Expo validation and Rust formatting, linting and tests before packaging.
 
 ### Known limitations
+
 - This is an Android preview, not a production Play Store release.
 - No production hosting target, deployed backend service, production identity provider, payment provider or production routing/ETA provider is configured.
 - Provider integrations, production signing, monitoring, backup/restore verification, load testing and operational launch approvals remain outstanding.
@@ -34,18 +46,22 @@ Not a production release. Identity provider integration, mounted HTTP server, co
 
 ## Unreleased
 
-### Added
+### Baseline Added
+
 - Expo application foundation and product/engineering baseline.
 - Mission domain engine, pricing, relay candidate planner and PostgreSQL persistence foundation.
 - Framework-neutral mission API for authenticated mission creation, quote, publication and authorized reads.
 - End-to-end documentation lifecycle, ADRs, RFCs, security, quality and operations templates.
 
-### Validation
+### Baseline Validation
+
 - Mission domain and API tests pass in GitHub Actions.
 - TypeScript typecheck passes in GitHub Actions.
 
 ### Not available yet
+
 - Production deployment, live identity provider, dispatch workers, custody challenge service, payments, production routing and operational dashboards.
+
 ## Unreleased — Dispatch & Custody milestone
 
 - Added dispatch-offer and two-party custody domain orchestration contracts.
@@ -54,7 +70,6 @@ Not a production release. Identity provider integration, mounted HTTP server, co
 - Added operational readiness gates and ADRs for dispatch and custody.
 
 This is not a production release: PostgreSQL adapters, offer acceptance/expiry workers, notification delivery, authentication integration and deployed infrastructure remain outstanding.
-
 
 ## Unreleased — PostgreSQL execution infrastructure
 
