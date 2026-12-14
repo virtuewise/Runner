@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, SafeAreaView, StyleSheet, Text, TextInput, Pressable, View } from "react-native";
+import { ActivityIndicator, Linking, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
+import runnerIcon from "../../assets/runner-icon.png";
 import { runnerSupabaseAuth } from "../../src/mobile/supabase-auth.ts";
-
-const C = { bg: "#FEFAE0", surface: "#F5F0D8", border: "#C8C9AD", text: "#283618", muted: "#606C38", orange: "#606C38", red: "#A33C32", green: "#606C38" };
+import { RunnerTheme } from "../../src/ui/theme/runner-design-system.ts";
+import { RunnerButton, RunnerCard, RunnerNotice, RunnerTopBar } from "../../src/ui/components/index.ts";
 
 export default function PasswordRecoveryScreen() {
   const router = useRouter();
@@ -22,16 +23,25 @@ export default function PasswordRecoveryScreen() {
       handling = true;
       void runnerSupabaseAuth.completePasswordRecovery(url)
         .then(() => { if (active) setReady(true); })
-        .catch(cause => { if (active) setError(cause instanceof Error ? cause.message.replaceAll("_", " ").slice(0, 180) : "RECOVERY_LINK_INVALID"); });
+        .catch(cause => {
+          if (active) setError(cause instanceof Error ? cause.message.replaceAll("_", " ").slice(0, 180) : "RECOVERY LINK INVALID");
+        });
     };
-    void Linking.getInitialURL().then(complete).catch(() => setError("RECOVERY_LINK_UNAVAILABLE"));
+    void Linking.getInitialURL().then(complete).catch(() => setError("RECOVERY LINK UNAVAILABLE"));
     const subscription = Linking.addEventListener("url", event => complete(event.url));
     return () => { active = false; subscription.remove(); };
   }, []);
 
   const submit = async () => {
     if (busy || !ready) return;
-    if (password !== confirm) { setError("The passwords do not match."); return; }
+    if (password.length < 8) {
+      setError("Use a password with at least 8 characters.");
+      return;
+    }
+    if (password !== confirm) {
+      setError("The passwords do not match.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -39,7 +49,7 @@ export default function PasswordRecoveryScreen() {
       setNotice("Your password has been updated. Your account is ready to use.");
       setTimeout(() => router.replace("/operations"), 900);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message.replaceAll("_", " ").slice(0, 180) : "PASSWORD_UPDATE_FAILED");
+      setError(cause instanceof Error ? cause.message.replaceAll("_", " ").slice(0, 180) : "PASSWORD UPDATE FAILED");
     } finally {
       setBusy(false);
     }
@@ -47,44 +57,84 @@ export default function PasswordRecoveryScreen() {
 
   return (
     <SafeAreaView style={s.safe}>
-      <View style={s.page}>
-        <Text style={s.brand}>RUNNER<Text style={{ color: C.orange }}>.</Text></Text>
-        <Text style={s.eyebrow}>ACCOUNT SECURITY</Text>
-        <Text style={s.title}>Reset your password.</Text>
-        <Text style={s.subtitle}>Use a new password to secure your Runner account.</Text>
-        {!ready && !error && <View style={s.loading}><ActivityIndicator color={C.orange} /><Text style={s.muted}>Verifying your secure recovery link…</Text></View>}
-        {ready && <View style={s.form}>
-          <Text style={s.label}>NEW PASSWORD</Text>
-          <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" maxLength={128} placeholder="At least 8 characters" placeholderTextColor={C.muted} style={s.input} editable={!busy} />
-          <Text style={s.label}>CONFIRM PASSWORD</Text>
-          <TextInput value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" textContentType="newPassword" maxLength={128} placeholder="Enter it again" placeholderTextColor={C.muted} style={s.input} editable={!busy} />
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={s.submit}>
-            {busy ? <ActivityIndicator color={C.bg} /> : <Text style={s.submitText}>UPDATE PASSWORD ↗</Text>}
-          </Pressable>
-        </View>}
-        {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-        {notice && <Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
-        <Pressable accessibilityRole="button" onPress={() => router.replace("/auth")} style={s.back}><Text style={s.muted}>RETURN TO SIGN IN</Text></Pressable>
-      </View>
+      <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+        <RunnerTopBar logoSource={runnerIcon} backLabel="SIGN IN" onBack={() => router.replace("/auth")} />
+
+        <View style={s.heading}>
+          <Text style={s.eyebrow}>ACCOUNT SECURITY</Text>
+          <Text style={s.title}>Reset your password.</Text>
+          <Text style={s.subtitle}>Choose a new password to regain access to your Runner account.</Text>
+        </View>
+
+        {!ready && !error ? (
+          <RunnerCard style={s.loadingRow}>
+            <ActivityIndicator color={RunnerTheme.color.signal} />
+            <Text style={s.muted}>Verifying your secure recovery link…</Text>
+          </RunnerCard>
+        ) : null}
+
+        {ready ? (
+          <RunnerCard style={s.form}>
+            <Text style={s.label}>NEW PASSWORD</Text>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              maxLength={128}
+              placeholder="At least 8 characters"
+              placeholderTextColor={RunnerTheme.color.textSecondary}
+              style={s.input}
+              editable={!busy}
+            />
+            <Text style={s.label}>CONFIRM PASSWORD</Text>
+            <TextInput
+              value={confirm}
+              onChangeText={setConfirm}
+              secureTextEntry
+              autoComplete="new-password"
+              textContentType="newPassword"
+              maxLength={128}
+              placeholder="Enter it again"
+              placeholderTextColor={RunnerTheme.color.textSecondary}
+              style={s.input}
+              editable={!busy}
+            />
+            <RunnerButton
+              label="UPDATE PASSWORD ↗"
+              busy={busy}
+              onPress={() => void submit()}
+            />
+          </RunnerCard>
+        ) : null}
+
+        {error ? <RunnerNotice title="RECOVERY FAILED" body={error} tone="danger" /> : null}
+        {notice ? <RunnerNotice title="PASSWORD UPDATED" body={notice} tone="live" /> : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.bg },
-  page: { flex: 1, width: "100%", maxWidth: 620, alignSelf: "center", justifyContent: "center", padding: 24, gap: 14 },
-  brand: { color: C.text, fontSize: 20, fontWeight: "900", letterSpacing: 3, marginBottom: 24 },
-  eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.8 },
-  title: { color: C.text, fontSize: 34, fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: C.muted, fontSize: 13, lineHeight: 21, marginBottom: 12 },
-  form: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 12 },
-  label: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
-  input: { minHeight: 50, color: C.text, backgroundColor: C.bg, borderWidth: 1, borderColor: C.border, paddingHorizontal: 13, fontSize: 14, marginBottom: 7 },
-  submit: { minHeight: 52, backgroundColor: C.orange, alignItems: "center", justifyContent: "center", marginTop: 8 },
-  submitText: { color: C.bg, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
-  loading: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 20 },
-  muted: { color: C.muted, fontSize: 11 },
-  error: { color: C.red, fontSize: 12, lineHeight: 18 },
-  notice: { color: C.green, fontSize: 12, lineHeight: 18 },
-  back: { alignSelf: "flex-start", paddingVertical: 18 },
+  safe: { flex: 1, backgroundColor: RunnerTheme.color.canvas },
+  page: { width: "100%", maxWidth: 620, alignSelf: "center", paddingHorizontal: 20, paddingBottom: 40, gap: 18 },
+  heading: { paddingTop: 12, gap: 8 },
+  eyebrow: { color: RunnerTheme.color.live, fontSize: 10, fontWeight: "900", letterSpacing: 1.8 },
+  title: { color: RunnerTheme.color.text, fontSize: 32, fontWeight: "900", letterSpacing: -1 },
+  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 14, lineHeight: 21 },
+  loadingRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  form: { gap: 12 },
+  label: { color: RunnerTheme.color.textSecondary, fontSize: 10, fontWeight: "900", letterSpacing: 1.1 },
+  input: {
+    minHeight: 50,
+    color: RunnerTheme.color.text,
+    backgroundColor: RunnerTheme.color.canvas,
+    borderWidth: 1,
+    borderColor: RunnerTheme.color.lineStrong,
+    borderRadius: RunnerTheme.radius.control,
+    paddingHorizontal: 14,
+    fontSize: 15,
+  },
+  muted: { color: RunnerTheme.color.textSecondary, fontSize: 13 },
 });

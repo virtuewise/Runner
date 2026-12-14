@@ -1,12 +1,10 @@
 import React, { useState } from "react";
-import runnerIcon from "../assets/runner-icon.png";
 import {
-  ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,27 +12,22 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
+import runnerIcon from "../assets/runner-icon.png";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import { useRunnerLanguage, type RunnerTranslationKey } from "../src/i18n/runner-language.tsx";
+import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
+import {
+  RunnerButton,
+  RunnerCard,
+  RunnerNotice,
+  RunnerReveal,
+  RunnerTopBar,
+} from "../src/ui/components/index.ts";
 
 type Mode = "sign_in" | "sign_up";
 
-const C = {
-  bg: "#FEFAE0",
-  surface: "#F5F0D8",
-  border: "#C8C9AD",
-  text: "#283618",
-  muted: "#606C38",
-  orange: "#606C38",
-  red: "#A33C32",
-  green: "#606C38",
-};
-
-function friendlyError(
-  value: unknown,
-  t: (key: RunnerTranslationKey) => string,
-): string {
+function friendlyError(value: unknown, t: (key: RunnerTranslationKey) => string): string {
   const message = value instanceof Error ? value.message : "AUTHENTICATION_FAILED";
   if (/invalid login credentials/i.test(message)) return t("auth.errorInvalid");
   if (/user already registered/i.test(message)) return t("auth.errorExists");
@@ -53,6 +46,7 @@ export default function AuthenticationScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -83,8 +77,6 @@ export default function AuthenticationScreen() {
       router.replace("/operations");
     } catch (cause) {
       if (identityAuthenticated) {
-        // Supabase has already persisted the authenticated identity. Keep the
-        // user signed in and let Operations show any API/runtime boundary.
         setPassword("");
         router.replace("/operations");
       } else {
@@ -98,119 +90,198 @@ export default function AuthenticationScreen() {
   return (
     <SafeAreaView style={s.safe}>
       <KeyboardAvoidingView style={s.keyboard} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={s.page}>
-          <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={s.back}>
-            <Text style={s.backText}>{t("auth.backHome")}</Text>
-          </Pressable>
-          <View style={s.brandRow}>
-            <Image source={runnerIcon} style={s.brandLogo} resizeMode="contain" />
-            <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
-          </View>
-          <Text style={s.eyebrow}>{t("auth.secureEyebrow")}</Text>
-          <Text style={s.title}>{t(mode === "sign_in" ? "auth.signIn" : "auth.signUp")}</Text>
-          <Text style={s.subtitle}>
-            {mode === "sign_in"
-              ? t("auth.signInSubtitle")
-              : t("auth.signUpSubtitle")}
-          </Text>
+        <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <RunnerTopBar
+            logoSource={runnerIcon}
+            backLabel="RUNNER HOME"
+            onBack={() => router.replace("/")}
+          />
 
-          <View style={s.form}>
-            {mode === "sign_up" && (
-              <View style={s.field}>
-                <Text style={s.label}>{t("auth.fullName")}</Text>
-                <TextInput value={name} onChangeText={setName} placeholder={t("auth.namePlaceholder")} placeholderTextColor={C.muted}
-                  autoCapitalize="words" autoComplete="name" maxLength={80} style={s.input} editable={!busy} />
-              </View>
-            )}
-            <View style={s.field}>
-              <Text style={s.label}>{t("auth.email")}</Text>
-              <TextInput value={email} onChangeText={setEmail} placeholder={t("auth.emailPlaceholder")} placeholderTextColor={C.muted}
-                keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
-                textContentType="emailAddress" maxLength={254} style={s.input} editable={!busy} />
-            </View>
-            <View style={s.field}>
-              <Text style={s.label}>{t("auth.password")}</Text>
-              <TextInput value={password} onChangeText={setPassword} placeholder={t("auth.passwordPlaceholder")}
-                placeholderTextColor={C.muted} secureTextEntry autoCapitalize="none" autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
-                textContentType={mode === "sign_in" ? "password" : "newPassword"} maxLength={128}
-                style={s.input} editable={!busy} />
-            </View>
+          <RunnerReveal delayMs={30} style={s.heading}>
+            <Text style={s.eyebrow}>{t("auth.secureEyebrow")}</Text>
+            <Text style={s.title}>{t(mode === "sign_in" ? "auth.signIn" : "auth.signUp")}</Text>
+            <Text style={s.subtitle}>
+              {mode === "sign_in" ? t("auth.signInSubtitle") : t("auth.signUpSubtitle")}
+            </Text>
+          </RunnerReveal>
 
-            {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-            {notice && <Text accessibilityLiveRegion="polite" style={s.notice}>{notice}</Text>}
-
-            <Pressable accessibilityRole="button" onPress={() => void submit()} disabled={busy}
-              style={({ pressed }) => [s.submit, pressed && !busy ? s.pressed : null, busy ? s.disabled : null]}>
-              {busy ? <ActivityIndicator color={C.bg} /> :
-                <Text style={s.submitText}>{`${t(mode === "sign_in" ? "auth.signIn" : "auth.signUp").toUpperCase()} ↗`}</Text>}
+          <View style={s.modeRow} accessibilityRole="tablist">
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === "sign_in" }}
+              onPress={() => { setMode("sign_in"); setError(null); setNotice(null); }}
+              style={[s.modeTab, mode === "sign_in" ? s.modeTabActive : null]}
+            >
+              <Text style={[s.modeTabText, mode === "sign_in" ? s.modeTabTextActive : null]}>
+                {t("auth.signIn").toUpperCase()}
+              </Text>
             </Pressable>
-
-            {mode === "sign_in" && (
-              <Pressable accessibilityRole="button" disabled={busy || recoveryBusy} onPress={() => {
-                if (recoveryBusy) return;
-                setRecoveryBusy(true);
-                setError(null);
-                setNotice(null);
-                void runnerSupabaseAuth.requestPasswordRecovery(email, Linking.createURL("auth/callback"))
-                  .then(() => setNotice(t("auth.recoveryNotice")))
-                  .catch(cause => setError(friendlyError(cause, t)))
-                  .finally(() => setRecoveryBusy(false));
-              }} style={s.switch}>
-                <Text style={s.switchText}>{recoveryBusy ? t("auth.recoverySending") : t("auth.forgotPassword")}</Text>
-              </Pressable>
-            )}
-
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => {
-              setMode(mode === "sign_in" ? "sign_up" : "sign_in");
-              setError(null);
-              setNotice(null);
-            }} style={s.switch}>
-              <Text style={s.switchText}>
-                {mode === "sign_in" ? t("auth.newToRunner") : t("auth.alreadyHaveAccount")}
-                <Text style={s.switchAccent}>{mode === "sign_in" ? t("auth.createAccountLink") : t("auth.signIn")}</Text>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === "sign_up" }}
+              onPress={() => { setMode("sign_up"); setError(null); setNotice(null); }}
+              style={[s.modeTab, mode === "sign_up" ? s.modeTabActive : null]}
+            >
+              <Text style={[s.modeTabText, mode === "sign_up" ? s.modeTabTextActive : null]}>
+                {t("auth.signUp").toUpperCase()}
               </Text>
             </Pressable>
           </View>
 
-          <View style={s.security}>
-            <Text style={s.securityTitle}>{t("auth.protected")}</Text>
-            <Text style={s.securityBody}>
-              {t("auth.securityBody")}
-            </Text>
-          </View>
-        </View>
+          <RunnerReveal delayMs={80}>
+            <RunnerCard style={s.formCard}>
+              {mode === "sign_up" ? (
+                <View style={s.field}>
+                  <Text style={s.label}>{t("auth.fullName")}</Text>
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder={t("auth.namePlaceholder")}
+                    placeholderTextColor={RunnerTheme.color.textSecondary}
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    maxLength={80}
+                    style={s.input}
+                    editable={!busy}
+                  />
+                </View>
+              ) : null}
+
+              <View style={s.field}>
+                <Text style={s.label}>{t("auth.email")}</Text>
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder={t("auth.emailPlaceholder")}
+                  placeholderTextColor={RunnerTheme.color.textSecondary}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  maxLength={254}
+                  style={s.input}
+                  editable={!busy}
+                />
+              </View>
+
+              <View style={s.field}>
+                <View style={s.passwordHeader}>
+                  <Text style={s.label}>{t("auth.password")}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                    onPress={() => setShowPassword(value => !value)}
+                    style={s.toggleLink}
+                  >
+                    <Text style={s.toggleLinkText}>{showPassword ? "HIDE" : "SHOW"}</Text>
+                  </Pressable>
+                </View>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder={t("auth.passwordPlaceholder")}
+                  placeholderTextColor={RunnerTheme.color.textSecondary}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
+                  textContentType={mode === "sign_in" ? "password" : "newPassword"}
+                  maxLength={128}
+                  style={s.input}
+                  editable={!busy}
+                />
+              </View>
+
+              {error ? <RunnerNotice title="AUTHENTICATION ERROR" body={error} tone="danger" /> : null}
+              {notice ? <RunnerNotice title="ACCOUNT NOTICE" body={notice} tone="live" /> : null}
+
+              <RunnerButton
+                label={`${t(mode === "sign_in" ? "auth.signIn" : "auth.signUp").toUpperCase()} ↗`}
+                busy={busy}
+                onPress={() => void submit()}
+              />
+
+              {mode === "sign_in" ? (
+                <RunnerButton
+                  label={recoveryBusy ? t("auth.recoverySending") : t("auth.forgotPassword").toUpperCase()}
+                  variant="subtle"
+                  compact
+                  disabled={busy}
+                  busy={recoveryBusy}
+                  onPress={() => {
+                    if (recoveryBusy) return;
+                    setRecoveryBusy(true);
+                    setError(null);
+                    setNotice(null);
+                    void runnerSupabaseAuth.requestPasswordRecovery(email, Linking.createURL("auth/callback"))
+                      .then(() => setNotice(t("auth.recoveryNotice")))
+                      .catch(cause => setError(friendlyError(cause, t)))
+                      .finally(() => setRecoveryBusy(false));
+                  }}
+                />
+              ) : null}
+            </RunnerCard>
+          </RunnerReveal>
+
+          <RunnerNotice
+            title={t("auth.protected")}
+            body={t("auth.securityBody")}
+            tone="neutral"
+          />
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.bg },
+  safe: { flex: 1, backgroundColor: RunnerTheme.color.canvas },
   keyboard: { flex: 1 },
-  page: { width: "100%", maxWidth: 620, alignSelf: "center", flex: 1, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 30, justifyContent: "center" },
-  back: { alignSelf: "flex-start", paddingVertical: 12, marginBottom: 24 },
-  backText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1.3 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 30 },
-  brandLogo: { width: 48, height: 48 },
-  brand: { color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: 3 },
-  orange: { color: C.orange },
-  eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 1.8, marginBottom: 13 },
-  title: { color: C.text, fontSize: 35, fontWeight: "900", letterSpacing: -1.2 },
-  subtitle: { color: C.muted, fontSize: 13, lineHeight: 21, marginTop: 10, marginBottom: 25, maxWidth: 470 },
-  form: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 17 },
+  page: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+    gap: 18,
+  },
+  heading: { paddingTop: 10, gap: 8 },
+  eyebrow: { color: RunnerTheme.color.live, fontSize: 10, fontWeight: "900", letterSpacing: 1.8 },
+  title: { color: RunnerTheme.color.text, fontSize: 34, fontWeight: "900", letterSpacing: -1.1 },
+  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 14, lineHeight: 21 },
+  modeRow: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: RunnerTheme.color.surfaceRaised,
+    padding: 4,
+    borderRadius: RunnerTheme.radius.control,
+    borderWidth: 1,
+    borderColor: RunnerTheme.color.line,
+  },
+  modeTab: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeTabActive: { backgroundColor: RunnerTheme.color.signal },
+  modeTabText: { color: RunnerTheme.color.textSecondary, fontSize: 11, fontWeight: "900", letterSpacing: 0.9 },
+  modeTabTextActive: { color: RunnerTheme.color.canvas },
+  formCard: { gap: 16 },
   field: { gap: 8 },
-  label: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 1.2 },
-  input: { minHeight: 50, color: C.text, backgroundColor: C.bg, borderWidth: 1, borderColor: C.border, paddingHorizontal: 13, fontSize: 14 },
-  error: { color: C.red, fontSize: 12, lineHeight: 18 },
-  notice: { color: C.green, fontSize: 12, lineHeight: 18 },
-  submit: { minHeight: 52, backgroundColor: C.orange, alignItems: "center", justifyContent: "center", marginTop: 3 },
-  submitText: { color: C.bg, fontSize: 11, fontWeight: "900", letterSpacing: 1.1 },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
-  disabled: { opacity: 0.55 },
-  switch: { alignItems: "center", paddingVertical: 7 },
-  switchText: { color: C.muted, fontSize: 11 },
-  switchAccent: { color: C.orange, fontWeight: "900" },
-  security: { marginTop: 26, borderLeftWidth: 2, borderLeftColor: C.orange, paddingLeft: 13, gap: 7 },
-  securityTitle: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.2 },
-  securityBody: { color: C.muted, fontSize: 10, lineHeight: 16 },
+  passwordHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  label: { color: RunnerTheme.color.textSecondary, fontSize: 10, fontWeight: "900", letterSpacing: 1.1 },
+  toggleLink: { paddingVertical: 4, paddingHorizontal: 8 },
+  toggleLinkText: { color: RunnerTheme.color.signal, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
+  input: {
+    minHeight: 50,
+    color: RunnerTheme.color.text,
+    backgroundColor: RunnerTheme.color.canvas,
+    borderWidth: 1,
+    borderColor: RunnerTheme.color.lineStrong,
+    borderRadius: RunnerTheme.radius.control,
+    paddingHorizontal: 14,
+    fontSize: 15,
+  },
 });

@@ -6,7 +6,7 @@ info:
 servers:
   - url: https://api.example.invalid
     description: Placeholder only; no production endpoint is deployed.
-#checkov:skip=CKV_OPENAPI_5: GET /health is intentionally anonymous for liveness; all other operations inherit bearerAuth.
+#checkov:skip=CKV_OPENAPI_5: GET /health and GET /ready are intentionally anonymous liveness/readiness probes; all other operations inherit bearerAuth.
 security:
   - bearerAuth: []
 paths:
@@ -17,7 +17,31 @@ paths:
       responses:
         '200':
           description: Process is responding
+  /ready:
+    get:
+      security: []
+      summary: Dependency readiness check
+      responses:
+        '200':
+          description: Database and required providers report ready
+        '503':
+          description: Database or one or more required providers are unavailable
   /v1/missions:
+    get:
+      security:
+        - bearerAuth: []
+      summary: List missions created by the authenticated requester
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Requester mission projections ordered newest first
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
     post:
       security:
         - bearerAuth: []
@@ -347,17 +371,18 @@ paths:
         '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
-  /v1/operations/dispatch-capacity:
+  /v1/operations/provider-health:
     get:
       security:
         - bearerAuth: []
-      summary: Read an aggregate declared Runner availability and capacity snapshot
-      description: Requires a server-authorized dispatcher or trust-operator principal. Returns aggregate counts only; availability is not route-eligible supply or a dispatch guarantee.
+      summary: Read detailed dependency and provider readiness diagnostics
+      description: Dispatcher or trust-operator only.
       responses:
         '200':
-          description: Aggregate availability and declared active-leg capacity with snapshot timestamp
+          description: Provider health report (ready or degraded)
         '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
+        '503': { $ref: '#/components/responses/ApiError' }
   /v1/operations/incidents:
     get:
       security:
@@ -417,6 +442,22 @@ paths:
         '403': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }
+  /v1/incidents/{incidentId}/timeline:
+    get:
+      security:
+        - bearerAuth: []
+      summary: Read the append-only audit timeline for an incident
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ordered incident audit events }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
   /v1/missions/{missionId}/safety-hold:
     post:
       security:
@@ -438,6 +479,33 @@ paths:
                 idempotencyKey: { type: string, minLength: 1, maxLength: 128 }
       responses:
         '200': { description: Safety hold placed or replayed }
+        '403': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
+        '409': { $ref: '#/components/responses/ApiError' }
+  /v1/missions/{missionId}/safety-hold/release:
+    post:
+      security:
+        - bearerAuth: []
+      summary: Release an active mission safety hold after independent review
+      description: Trust-operator only. Requires the latest mission version and documented justification.
+      parameters:
+        - $ref: '#/components/parameters/MissionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, justification, idempotencyKey]
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+                justification: { type: string, minLength: 10, maxLength: 1000 }
+                idempotencyKey: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200': { description: Safety hold released or replayed }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
         '403': { $ref: '#/components/responses/ApiError' }
         '404': { $ref: '#/components/responses/ApiError' }
         '409': { $ref: '#/components/responses/ApiError' }

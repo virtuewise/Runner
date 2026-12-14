@@ -79,6 +79,17 @@ class PostgresMissionTransaction implements MissionTransaction {
     );
   }
 
+  async listMissionsByRequester(requesterId: string, limit: number): Promise<readonly Mission[]> {
+    const result = await this.client.query<MissionRow>(
+      `select * from public.missions
+       where requester_id = $1
+       order by created_at desc, id desc
+       limit $2`,
+      [requesterId, limit],
+    );
+    return result.rows.map(missionFromRow);
+  }
+
   async loadMission(missionId: string): Promise<Mission | null> {
     const result = await this.client.query<MissionRow>(
       "select * from public.missions where id = $1", [missionId],
@@ -129,6 +140,39 @@ class PostgresMissionTransaction implements MissionTransaction {
         mission.updatedAt, mission.version, mission.id, expectedVersion],
     );
     return result.rowCount === 1;
+  }
+
+  async ensureInitialLeg(input: {
+    readonly legId: string;
+    readonly mission: Mission;
+    readonly occurredAt: string;
+  }): Promise<void> {
+    const startMs = Date.parse(input.occurredAt);
+    if (!Number.isFinite(startMs)) throw new Error("Invalid leg publication timestamp");
+    const serviceWindowEnd = new Date(startMs + 4 * 60 * 60_000).toISOString();
+    const mode = input.mission.terms.requiredVehicleClass ?? "other";
+    const jurisdictions = Array.from(
+      new Set([input.mission.terms.pickup.countryCode, input.mission.terms.destination.countryCode]),
+    );
+    await this.client.query(
+      `insert into public.mission_legs
+       (id, mission_id, leg_number, mode, status, origin, destination,
+        jurisdiction_codes, estimated_distance_metres, service_window_start,
+        service_window_end, sequence_version, created_at, updated_at)
+       values ($1, $2, 1, $3, 'open', $4::jsonb, $5::jsonb, $6::text[], $7, $8, $9, 1, $8, $8)
+       on conflict (mission_id, leg_number) do nothing`,
+      [
+        input.legId,
+        input.mission.id,
+        mode,
+        JSON.stringify(input.mission.terms.pickup),
+        JSON.stringify(input.mission.terms.destination),
+        jurisdictions,
+        null,
+        input.occurredAt,
+        serviceWindowEnd,
+      ],
+    );
   }
 
   async appendEvents(events: readonly MissionEvent[]): Promise<void> {
@@ -184,6 +228,22 @@ class PostgresMissionTransaction implements MissionTransaction {
 
 export function createPostgresMissionRepository(pool: PgPool): MissionRepository {
   return {
+    async findIdempotency(input) {
+      if (!/^[a-f0-9]{64}$/i.test(input.requestHash)) return { kind: "conflict" };
+      const existing = await pool.query<ReceiptRow>(
+        `select encode(request_hash,'hex') as request_hash_hex, response_status, response_body, completed_at
+         from public.idempotency_receipts
+         where actor_id=$1 and scope=$2 and idempotency_key=$3`,
+        [input.actorId, input.scope, input.key],
+      );
+      const receipt = existing.rows[0];
+      if (!receipt) return null;
+      if (receipt.request_hash_hex.toLowerCase() !== input.requestHash.toLowerCase()) return { kind: "conflict" };
+      if (receipt.completed_at && receipt.response_status !== null) {
+        return { kind: "replay", responseStatus: receipt.response_status, responseBody: receipt.response_body };
+      }
+      return { kind: "conflict" };
+    },
     unitOfWork: {
       async run<T>(work: (transaction: MissionTransaction) => Promise<T>): Promise<T> {
         const client = await pool.connect();

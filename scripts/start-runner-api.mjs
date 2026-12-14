@@ -47,6 +47,7 @@ const routingBaseUrl = httpsOrigin("RUNNER_ROUTING_BASE_URL");
 const routingHealthUrl = new URL(required("RUNNER_ROUTING_HEALTH_URL"));
 if (routingHealthUrl.protocol !== "https:" || routingHealthUrl.username || routingHealthUrl.password || routingHealthUrl.hash)
   throw new Error("RUNNER_ROUTING_HEALTH_URL must be an HTTPS URL without credentials or fragment");
+const routingApiKey = required("RUNNER_ROUTING_API_KEY");
 const screeningUrl = required("RUNNER_MANIFEST_SCREENING_URL");
 const screeningHealthUrl = new URL(required("RUNNER_MANIFEST_SCREENING_HEALTH_URL"));
 if (screeningHealthUrl.protocol !== "https:" || screeningHealthUrl.username || screeningHealthUrl.password || screeningHealthUrl.hash)

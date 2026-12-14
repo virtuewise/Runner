@@ -1,7 +1,8 @@
 import type { CustodyChallenge } from "../domain/mission/custody.ts";
 import type { Mission, MissionTerms } from "../domain/mission/types.ts";
 import type { DispatchOffer } from "../domain/mission/dispatch.ts";
-import type { IncidentStatus } from "../domain/mission/incident-management.ts";
+import type { Incident, IncidentCategory, IncidentSeverity, IncidentStatus } from "../domain/mission/incident-management.ts";
+import type { ProviderHealthReport } from "../server/provider-runtime.ts";
 import type { IncidentTimelineEntry } from "../domain/mission/incident-operations-queries.ts";
 import type {
   DispatcherCandidateRecommendationSet,
@@ -85,6 +86,15 @@ function boundedLimit(limit: number): number {
 export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
   return {
     supportsEventStreaming: typeof session.openEventStream === "function",
+
+    async listMissions(limit = 50): Promise<readonly Mission[]> {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Mission list limit must be between 1 and 100");
+      const result = await session.get<{ readonly data: readonly Mission[] }>(`/v1/missions?limit=${limit}`);
+      if (!result || !Array.isArray(result.data))
+        throw new Error("Invalid mission list acknowledgement");
+      return result.data;
+    },
 
     async createMission(terms: MissionTerms, key: string): Promise<Mission> {
       if (!/^[A-Za-z0-9._:-]{16,128}$/.test(key))
@@ -209,6 +219,54 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
           !["offered", "accepted", "declined", "expired", "revoked"].includes(result.offer.status))
         throw new Error("Invalid dispatcher offer acknowledgement");
       return result.offer;
+    },
+
+    async reportIncident(input: {
+      readonly missionId: string;
+      readonly legId?: string;
+      readonly category: IncidentCategory;
+      readonly severity: IncidentSeverity;
+      readonly title: string;
+      readonly description: string;
+      readonly idempotencyKey: string;
+      readonly evidenceRefs?: readonly string[];
+    }): Promise<{ readonly incident: Incident; readonly replayed: boolean }> {
+      const validCategories = new Set<IncidentCategory>([
+        "safety", "loss", "damage", "delay", "custody_dispute", "suspected_fraud", "customs", "other",
+      ]);
+      const validSeverities = new Set<IncidentSeverity>(["low", "medium", "high", "critical"]);
+      const missionId = validatedId(input.missionId, "mission ID");
+      const title = input.title.trim();
+      const description = input.description.trim();
+      if (!validCategories.has(input.category)) throw new Error("Invalid incident category");
+      if (!validSeverities.has(input.severity)) throw new Error("Invalid incident severity");
+      if (title.length < 3 || title.length > 140)
+        throw new Error("Incident title must contain between 3 and 140 characters");
+      if (description.length < 5 || description.length > 1000)
+        throw new Error("Incident description must contain between 5 and 1000 characters");
+      if (!input.idempotencyKey || !/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey))
+        throw new Error("Invalid incident idempotency key");
+      const evidenceRefs = (input.evidenceRefs ?? [])
+        .map(item => item.trim())
+        .filter(item => item.length > 0)
+        .slice(0, 10);
+      return await session.post<{ readonly incident: Incident; readonly replayed: boolean }>("/v1/incidents", {
+        missionId,
+        ...(input.legId ? { legId: validatedId(input.legId, "leg ID") } : {}),
+        category: input.category,
+        severity: input.severity,
+        title,
+        description,
+        idempotencyKey: input.idempotencyKey,
+        ...(evidenceRefs.length ? { evidenceRefs } : {}),
+      });
+    },
+
+    async getProviderHealth(): Promise<ProviderHealthReport> {
+      const report = await session.get<ProviderHealthReport>("/v1/operations/provider-health");
+      if (!report || !["ready", "degraded", "unavailable"].includes(report.status) || !Array.isArray(report.providers))
+        throw new Error("Invalid provider health acknowledgement");
+      return report;
     },
 
     async getIncidentQueue(limit = 100): Promise<readonly IncidentQueueItem[]> {

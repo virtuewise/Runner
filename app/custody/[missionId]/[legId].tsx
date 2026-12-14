@@ -1,45 +1,28 @@
 import React, { useEffect, useState } from "react";
-import {
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import runnerIcon from "../../../assets/runner-icon.png";
 import type { CustodyChallenge } from "../../../src/domain/mission/custody.ts";
 import {
   getRunnerOperationsClient,
   hasRunnerOperationsSession,
   subscribeRunnerOperationsSession,
 } from "../../../src/api/operations-runtime.ts";
+import { RunnerTheme } from "../../../src/ui/theme/runner-design-system.ts";
+import {
+  RunnerButton,
+  RunnerCard,
+  RunnerNotice,
+  RunnerStatusBadge,
+  RunnerTopBar,
+} from "../../../src/ui/components/index.ts";
+import { formatCountdownRemaining, friendlyApiError, statusTone } from "../../../src/ui/format/presentation.ts";
 
 type Purpose = "pickup" | "relay_handover" | "final_delivery";
-const C = {
-  bg: "#FEFAE0", surface: "#F5F0D8", border: "#C8C9AD",
-  text: "#283618", muted: "#606C38", orange: "#606C38",
-  orangeSoft: "#E5E8D4", green: "#606C38", red: "#A33C32",
-};
+type CustodyMode = "issue" | "confirm";
 
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
-}
-
-function timeLabel(value: string | undefined): string {
-  if (!value) return "Not available";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Not available"
-    : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
-
-function errorLabel(error: unknown): string {
-  if (error && typeof error === "object" && "code" in error &&
-      typeof error.code === "string") return error.code.replaceAll("_", " ");
-  if (error instanceof Error) return error.message;
-  return "The custody service could not complete this request.";
 }
 
 export default function CustodyHandoverScreen() {
@@ -54,6 +37,7 @@ export default function CustodyHandoverScreen() {
   const receivingLegId = firstParam(params.receivingLegId);
 
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
+  const [mode, setMode] = useState<CustodyMode>("issue");
   const [purpose, setPurpose] = useState<Purpose>("pickup");
   const [busy, setBusy] = useState(false);
   const [challenge, setChallenge] = useState<CustodyChallenge | null>(null);
@@ -62,15 +46,21 @@ export default function CustodyHandoverScreen() {
   const [showToken, setShowToken] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => subscribeRunnerOperationsSession(() => {
     setSessionReady(hasRunnerOperationsSession());
-    // Never carry a one-time token across sign-out or account changes.
     setChallenge(null);
     setChallengeId("");
     setToken("");
     setShowToken(false);
   }), []);
+
+  useEffect(() => {
+    if (!challenge || challenge.status !== "pending") return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [challenge]);
 
   useEffect(() => {
     if (!challenge || challenge.status !== "pending" || !token) return;
@@ -84,10 +74,10 @@ export default function CustodyHandoverScreen() {
     const expiryTimer = setTimeout(() => {
       setToken("");
       setShowToken(false);
-      setMessage("The custody challenge has expired. Issue a new challenge before attempting the handover.");
+      setMessage("The custody challenge expired. Issue a fresh code before continuing handover.");
     }, delay);
     return () => clearTimeout(expiryTimer);
-  }, [challenge?.expiresAt, challenge?.status, token]);
+  }, [challenge, token]);
 
   const issue = async () => {
     const client = getRunnerOperationsClient();
@@ -106,10 +96,10 @@ export default function CustodyHandoverScreen() {
       setChallenge(result.challenge);
       setChallengeId(result.challenge.id);
       setToken(result.token);
-      setShowToken(false);
-      setMessage("Challenge issued. The one-time token is shown only in this session. Deliver it to the receiving party through an approved secure channel.");
+      setShowToken(true);
+      setMessage("Challenge issued. Share the ID and token only with the verified counterparty in person or an approved secure channel.");
     } catch (cause) {
-      setError(errorLabel(cause));
+      setError(friendlyApiError(cause));
     } finally {
       setBusy(false);
     }
@@ -127,208 +117,222 @@ export default function CustodyHandoverScreen() {
       setToken("");
       setShowToken(false);
       setMessage(result.challenge.status === "confirmed"
-        ? "Both parties have confirmed. The custody handover is complete."
-        : "Your confirmation is recorded. The handover remains pending until the other authenticated party confirms.");
+        ? "Both parties have confirmed. Verifiable custody transfer is complete."
+        : "Your side is confirmed. Awaiting the other authenticated participant.");
     } catch (cause) {
-      setError(errorLabel(cause));
+      setError(friendlyApiError(cause));
     } finally {
       setBusy(false);
     }
   };
 
   const pending = challenge?.status === "pending";
+  const countdown = challenge ? formatCountdownRemaining(challenge.expiresAt, nowMs) : null;
 
   return (
     <SafeAreaView style={s.safe}>
-      <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-        <View style={s.topbar}>
-          <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.back}>
-            <Text style={s.backText}>← MISSION</Text>
-          </Pressable>
-          <Text style={s.brand}>RUNNER<Text style={s.orange}>.</Text></Text>
-        </View>
+      <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <RunnerTopBar
+          logoSource={runnerIcon}
+          backLabel="MISSION"
+          onBack={() => router.back()}
+          statusLabel={challenge ? challenge.status.toUpperCase() : "READY"}
+          statusActive={challenge?.status === "confirmed"}
+        />
 
         <View style={s.heading}>
-          <Text style={s.eyebrow}>VERIFIABLE CUSTODY / LEG HANDOVER</Text>
-          <Text style={s.title}>MAKE THE HANDOFF COUNT.</Text>
+          <Text style={s.eyebrow}>VERIFIABLE CUSTODY / MUTUAL HANDOFF</Text>
+          <Text style={s.title}>Confirm Chain of Custody</Text>
           <Text style={s.subtitle}>
-            A handover is complete only when both authenticated participants confirm the same short-lived challenge.
+            Custody only moves when two authenticated accounts confirm the same short-lived challenge code.
           </Text>
         </View>
 
         {!sessionReady ? (
-          <Notice title="AUTHENTICATED SESSION REQUIRED" body="Connect the approved identity provider before issuing or confirming a custody challenge." alert />
+          <RunnerNotice
+            title="AUTHENTICATED SESSION REQUIRED"
+            body="Connect your approved Runner identity before issuing or confirming custody handovers."
+            tone="warning"
+          />
         ) : (
           <>
-            <View style={s.context}>
-              <Text style={s.contextLabel}>MISSION</Text>
-              <Text style={s.contextValue}>{missionId ?? "Missing mission identifier"}</Text>
-              <Text style={s.contextLabel}>RELEASING LEG</Text>
-              <Text style={s.contextValue}>{legId ?? "Missing leg identifier"}</Text>
+            <RunnerCard style={s.contextCard}>
+              <Text style={s.metaLabel}>MISSION {missionId ? missionId.slice(0, 8).toUpperCase() : "MISSING"} · RELEASING LEG {legId ? legId.slice(0, 8).toUpperCase() : "MISSING"}</Text>
               {receivingLegId ? (
-                <>
-                  <Text style={s.contextLabel}>NEXT RELAY LEG</Text>
-                  <Text style={s.contextValue}>{receivingLegId}</Text>
-                </>
+                <Text style={s.metaValue}>NEXT RELAY LEG · {receivingLegId.slice(0, 8).toUpperCase()}</Text>
               ) : null}
-            </View>
-
-            <View style={s.panel}>
-              <Text style={s.panelTitle}>1 / ISSUE A CHALLENGE</Text>
-              <Text style={s.subtitle}>Choose the custody event. The server verifies your role, mission assignment and both participants.</Text>
-              <View style={s.purposes}>
-                <PurposeButton label="PICKUP" active={purpose === "pickup"} onPress={() => setPurpose("pickup")} />
-                <PurposeButton label="RELAY HANDOVER" active={purpose === "relay_handover"} disabled={!receivingLegId} onPress={() => setPurpose("relay_handover")} />
-                <PurposeButton label="FINAL DELIVERY" active={purpose === "final_delivery"} onPress={() => setPurpose("final_delivery")} />
+              <View style={s.progressRow}>
+                <RunnerStatusBadge label={challenge ? "1. CODE ISSUED" : "1. ISSUE CODE"} tone={challenge ? "live" : "neutral"} />
+                <RunnerStatusBadge
+                  label={challenge?.status === "confirmed" ? "2. MUTUAL CONFIRM COMPLETE" : "2. BOTH CONFIRM"}
+                  tone={challenge ? statusTone(challenge.status) : "neutral"}
+                />
               </View>
-              {!receivingLegId ? <Text style={s.small}>Relay handover is available only when a receiving leg exists.</Text> : null}
-              <Pressable accessibilityRole="button" disabled={busy || pending || !missionId || !legId} onPress={() => void issue()} style={[s.primaryButton, (busy || pending || !missionId || !legId) && s.disabled]}>
-                <Text style={s.primaryText}>{busy ? "WORKING…" : pending ? "CHALLENGE ALREADY PENDING" : "ISSUE 5-MINUTE CHALLENGE ↗"}</Text>
+            </RunnerCard>
+
+            <View style={s.modeRow} accessibilityRole="tablist">
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: mode === "issue" }}
+                onPress={() => setMode("issue")}
+                style={[s.modeTab, mode === "issue" ? s.modeTabActive : null]}
+              >
+                <Text style={[s.modeTabText, mode === "issue" ? s.modeTabTextActive : null]}>1 · ISSUE CODE</Text>
               </Pressable>
-              {challenge ? (
-                <View style={s.challengeBox}>
-                  <View style={s.cardTop}>
-                    <Text style={s.contextLabel}>CHALLENGE STATUS</Text>
-                    <Text style={[s.challengeStatus, challenge.status === "confirmed" ? s.success : null]}>{challenge.status.toUpperCase()}</Text>
-                  </View>
-                  <Text style={s.contextLabel}>CHALLENGE ID</Text>
-                  <Text selectable style={s.tokenText}>{challenge.id}</Text>
-                  <Text style={s.small}>EXPIRES {timeLabel(challenge.expiresAt)}</Text>
-                  {challenge.status === "pending" && token ? (
-                    <>
-                      <Text style={s.contextLabel}>ONE-TIME TOKEN · SECRET</Text>
-                      <TextInput
-                        accessibilityLabel="One-time custody token"
-                        value={token}
-                        onChangeText={setToken}
-                        secureTextEntry={!showToken}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        style={s.input}
-                      />
-                      <Pressable accessibilityRole="button" onPress={() => setShowToken(value => !value)} style={s.reveal}>
-                        <Text style={s.revealText}>{showToken ? "HIDE TOKEN" : "REVEAL TOKEN"}</Text>
-                      </Pressable>
-                    </>
-                  ) : null}
-                </View>
-              ) : null}
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: mode === "confirm" }}
+                onPress={() => setMode("confirm")}
+                style={[s.modeTab, mode === "confirm" ? s.modeTabActive : null]}
+              >
+                <Text style={[s.modeTabText, mode === "confirm" ? s.modeTabTextActive : null]}>2 · CONFIRM CODE</Text>
+              </Pressable>
             </View>
 
-            <View style={s.panel}>
-              <Text style={s.panelTitle}>2 / CONFIRM YOUR SIDE</Text>
-              <Text style={s.subtitle}>Both parties must sign in to their own Runner account and confirm with the challenge ID and one-time token.</Text>
-              <Text style={s.contextLabel}>CHALLENGE ID</Text>
-              <TextInput
-                accessibilityLabel="Custody challenge identifier"
-                value={challengeId}
-                onChangeText={setChallengeId}
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="Enter challenge ID"
-                placeholderTextColor={C.muted}
-                style={s.input}
-              />
-              <Text style={s.contextLabel}>ONE-TIME TOKEN</Text>
-              <TextInput
-                accessibilityLabel="Custody confirmation token"
-                value={token}
-                onChangeText={setToken}
-                secureTextEntry={!showToken}
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="Enter one-time token"
-                placeholderTextColor={C.muted}
-                style={s.input}
-              />
-              <Pressable accessibilityRole="button" onPress={() => setShowToken(value => !value)} style={s.reveal}>
-                <Text style={s.revealText}>{showToken ? "HIDE TOKEN" : "REVEAL TOKEN"}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" disabled={busy || !challengeId.trim() || !token.trim()} onPress={() => void confirm()} style={[s.primaryButton, (busy || !challengeId.trim() || !token.trim()) && s.disabled]}>
-                <Text style={s.primaryText}>{busy ? "CONFIRMING…" : "CONFIRM CUSTODY ↗"}</Text>
-              </Pressable>
-            </View>
+            {mode === "issue" ? (
+              <RunnerCard>
+                <Text style={s.sectionTitle}>Issue a 5-Minute Handover Code</Text>
+                <Text style={s.subtitle}>Select the handover event. The server validates your role and leg assignment.</Text>
+                <View style={s.chipRow}>
+                  {([
+                    { id: "pickup" as const, label: "PICKUP", disabled: false },
+                    { id: "relay_handover" as const, label: "RELAY HANDOVER", disabled: !receivingLegId },
+                    { id: "final_delivery" as const, label: "FINAL DELIVERY", disabled: false },
+                  ]).map(item => (
+                    <Pressable
+                      key={item.id}
+                      disabled={item.disabled}
+                      onPress={() => setPurpose(item.id)}
+                      style={[s.chip, purpose === item.id ? s.chipActive : null, item.disabled ? s.disabled : null]}
+                    >
+                      <Text style={[s.chipText, purpose === item.id ? s.chipTextActive : null]}>{item.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <RunnerButton
+                  label={pending ? "CHALLENGE ALREADY ACTIVE" : "ISSUE 5-MINUTE CHALLENGE ↗"}
+                  busy={busy}
+                  disabled={pending || !missionId || !legId}
+                  onPress={() => void issue()}
+                />
+
+                {challenge ? (
+                  <View style={s.tokenBox}>
+                    <View style={s.tokenHeader}>
+                      <RunnerStatusBadge label={challenge.status} tone={statusTone(challenge.status)} pulse={pending} />
+                      {countdown ? <RunnerStatusBadge label={`TTL ${countdown}`} tone={countdown === "Expired" ? "danger" : "info"} /> : null}
+                    </View>
+                    <Text style={s.metaLabel}>CHALLENGE ID</Text>
+                    <Text selectable style={s.monoCode}>{challenge.id}</Text>
+                    {pending && token ? (
+                      <>
+                        <Text style={s.metaLabel}>ONE-TIME SECRET TOKEN</Text>
+                        <Text selectable style={s.monoCode}>{showToken ? token : "••••••••••••••••••••"}</Text>
+                        <View style={s.tokenActions}>
+                          <RunnerButton
+                            label={showToken ? "HIDE TOKEN" : "REVEAL TOKEN"}
+                            variant="secondary"
+                            compact
+                            onPress={() => setShowToken(v => !v)}
+                          />
+                          <RunnerButton
+                            label="CONFIRM MY SIDE NOW ↗"
+                            compact
+                            onPress={() => setMode("confirm")}
+                          />
+                        </View>
+                      </>
+                    ) : null}
+                  </View>
+                ) : null}
+              </RunnerCard>
+            ) : (
+              <RunnerCard>
+                <Text style={s.sectionTitle}>Confirm Your Side of the Handover</Text>
+                <Text style={s.subtitle}>Both parties authenticate independently and submit the shared Challenge ID and one-time token.</Text>
+                <Text style={s.metaLabel}>CHALLENGE ID</Text>
+                <TextInput
+                  accessibilityLabel="Custody challenge identifier"
+                  value={challengeId}
+                  onChangeText={setChallengeId}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="Paste challenge ID"
+                  placeholderTextColor={RunnerTheme.color.textSecondary}
+                  style={s.input}
+                />
+                <Text style={s.metaLabel}>ONE-TIME TOKEN</Text>
+                <TextInput
+                  accessibilityLabel="Custody confirmation token"
+                  value={token}
+                  onChangeText={setToken}
+                  secureTextEntry={!showToken}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder="Enter one-time token"
+                  placeholderTextColor={RunnerTheme.color.textSecondary}
+                  style={s.input}
+                />
+                <View style={s.tokenActions}>
+                  <RunnerButton
+                    label={showToken ? "HIDE TOKEN" : "SHOW TOKEN"}
+                    variant="subtle"
+                    compact
+                    onPress={() => setShowToken(v => !v)}
+                  />
+                  <RunnerButton
+                    label="CONFIRM CUSTODY ↗"
+                    busy={busy}
+                    disabled={!challengeId.trim() || !token.trim()}
+                    onPress={() => void confirm()}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </RunnerCard>
+            )}
           </>
         )}
 
-        {message ? <Notice title="CUSTODY UPDATE" body={message} success /> : null}
-        {error ? <Notice title="CUSTODY REQUEST FAILED" body={error} alert /> : null}
+        {message ? <RunnerNotice title="CUSTODY UPDATE" body={message} tone="live" /> : null}
+        {error ? <RunnerNotice title="CUSTODY REQUEST FAILED" body={error} tone="danger" /> : null}
 
-        <View style={s.security}>
-          <Text style={s.securityTitle}>KEEP THE TOKEN PRIVATE</Text>
-          <Text style={s.subtitle}>
-            This screen does not send tokens by SMS, email or public chat. Use only an approved secure delivery channel or an in-person handover. Never share a screenshot or store the token in notes. QR scanning and secure in-app delivery are not enabled in this build.
-          </Text>
-          <Text style={s.small}>TOKEN LIVES IN SCREEN MEMORY ONLY · 5-MINUTE DEFAULT TTL · BOTH PARTIES MUST AUTHENTICATE</Text>
-        </View>
-
-        <View style={s.footer}>
-          <Text style={s.footerBrand}>RUNNER® / CHAIN OF CUSTODY</Text>
-          <Text style={s.small}>Every transfer creates an auditable event. A challenge alone is not proof of a completed handover.</Text>
-        </View>
+        <RunnerNotice
+          title="KEEP TOKENS PRIVATE"
+          body="Tokens live only in session memory and auto-clear at expiry. Never send custody codes via public messaging."
+          tone="neutral"
+        />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function PurposeButton(props: { label: string; active: boolean; disabled?: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: props.active, disabled: props.disabled }} disabled={props.disabled} onPress={props.onPress} style={[s.purposeButton, props.active && s.purposeActive, props.disabled && s.disabled]}>
-      <Text style={[s.purposeText, props.active && s.purposeTextActive]}>{props.label}</Text>
-    </Pressable>
-  );
-}
-
-function Notice(props: { title: string; body: string; alert?: boolean; success?: boolean }) {
-  return (
-    <View style={[s.notice, props.alert && s.noticeAlert, props.success && s.noticeSuccess]}>
-      <Text style={[s.noticeTitle, props.alert && s.alert, props.success && s.success]}>{props.title}</Text>
-      <Text style={s.subtitle}>{props.body}</Text>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: C.bg },
-  page: { paddingHorizontal: 22, paddingBottom: 44, maxWidth: 760, width: "100%", alignSelf: "center" },
-  topbar: { minHeight: 72, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: 1, borderBottomColor: C.border },
-  back: { paddingVertical: 10, paddingRight: 14 },
-  backText: { color: C.muted, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
-  brand: { color: C.text, fontSize: 17, fontWeight: "900", letterSpacing: 2 },
-  orange: { color: C.orange },
-  heading: { paddingTop: 36, paddingBottom: 26, gap: 10 },
-  eyebrow: { color: C.orange, fontSize: 9, fontWeight: "900", letterSpacing: 2 },
-  title: { color: C.text, fontSize: 30, lineHeight: 36, fontWeight: "900", letterSpacing: -1 },
-  subtitle: { color: C.muted, fontSize: 11, lineHeight: 19 },
-  context: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 16, gap: 7, marginBottom: 14 },
-  contextLabel: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1.1, marginTop: 5 },
-  contextValue: { color: C.text, fontSize: 10, fontWeight: "700" },
-  panel: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 18, gap: 13, marginBottom: 14 },
-  panelTitle: { color: C.text, fontSize: 12, fontWeight: "900", letterSpacing: 1.1 },
-  purposes: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  purposeButton: { paddingHorizontal: 11, paddingVertical: 10, borderWidth: 1, borderColor: C.border },
-  purposeActive: { borderColor: C.orange, backgroundColor: C.orangeSoft },
-  purposeText: { color: C.muted, fontSize: 8, fontWeight: "900", letterSpacing: 0.7 },
-  purposeTextActive: { color: C.orange },
-  primaryButton: { backgroundColor: C.orange, paddingHorizontal: 14, paddingVertical: 14, alignItems: "center", marginTop: 2 },
-  primaryText: { color: "#111", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  safe: { flex: 1, backgroundColor: RunnerTheme.color.canvas },
+  page: { width: "100%", maxWidth: 740, alignSelf: "center", paddingHorizontal: 20, paddingBottom: 44, gap: 14 },
+  heading: { paddingTop: 10, gap: 6 },
+  eyebrow: { color: RunnerTheme.color.live, fontSize: 10, fontWeight: "900", letterSpacing: 1.6 },
+  title: { color: RunnerTheme.color.text, fontSize: 30, fontWeight: "900", letterSpacing: -0.9 },
+  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 13, lineHeight: 20 },
+  contextCard: { gap: 10 },
+  metaLabel: { color: RunnerTheme.color.textSecondary, fontSize: 10, fontWeight: "900", letterSpacing: 0.9 },
+  metaValue: { color: RunnerTheme.color.text, fontSize: 13, fontWeight: "800" },
+  progressRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  modeRow: { flexDirection: "row", gap: 8, backgroundColor: RunnerTheme.color.surfaceRaised, padding: 4, borderRadius: RunnerTheme.radius.control, borderWidth: 1, borderColor: RunnerTheme.color.line },
+  modeTab: { flex: 1, minHeight: 42, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  modeTabActive: { backgroundColor: RunnerTheme.color.signal },
+  modeTabText: { color: RunnerTheme.color.textSecondary, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
+  modeTabTextActive: { color: RunnerTheme.color.canvas },
+  sectionTitle: { color: RunnerTheme.color.text, fontSize: 17, fontWeight: "900" },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: RunnerTheme.radius.pill, borderWidth: 1, borderColor: RunnerTheme.color.line, backgroundColor: RunnerTheme.color.canvas },
+  chipActive: { backgroundColor: RunnerTheme.color.signal, borderColor: RunnerTheme.color.signal },
+  chipText: { color: RunnerTheme.color.textSecondary, fontSize: 10, fontWeight: "900" },
+  chipTextActive: { color: RunnerTheme.color.canvas },
   disabled: { opacity: 0.4 },
-  challengeBox: { borderTopWidth: 1, borderTopColor: C.border, paddingTop: 13, gap: 8 },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  challengeStatus: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
-  success: { color: C.green },
-  tokenText: { color: C.text, fontSize: 11, fontWeight: "800", letterSpacing: 0.3 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: C.border, backgroundColor: C.bg, color: C.text, paddingHorizontal: 12, paddingVertical: 10, fontSize: 12 },
-  reveal: { alignSelf: "flex-start", paddingVertical: 6 },
-  revealText: { color: C.orange, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
-  small: { color: C.muted, fontSize: 8, lineHeight: 15, letterSpacing: 0.3 },
-  notice: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 16, gap: 9, marginBottom: 12 },
-  noticeAlert: { borderColor: C.red },
-  noticeSuccess: { borderColor: C.green },
-  noticeTitle: { color: C.orange, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  alert: { color: C.red },
-  security: { backgroundColor: C.orangeSoft, borderWidth: 1, borderColor: C.orange, padding: 16, gap: 9, marginTop: 8 },
-  securityTitle: { color: C.orange, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  footer: { borderTopWidth: 1, borderTopColor: C.border, marginTop: 30, paddingTop: 16, gap: 7 },
-  footerBrand: { color: C.text, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+  tokenBox: { backgroundColor: RunnerTheme.color.canvas, borderWidth: 1, borderColor: RunnerTheme.color.lineStrong, borderRadius: RunnerTheme.radius.control, padding: 14, gap: 8 },
+  tokenHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 },
+  monoCode: { color: RunnerTheme.color.text, fontSize: 15, fontWeight: "800", fontFamily: "monospace", letterSpacing: 0.5 },
+  tokenActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  input: { minHeight: 48, backgroundColor: RunnerTheme.color.canvas, borderWidth: 1, borderColor: RunnerTheme.color.lineStrong, borderRadius: RunnerTheme.radius.control, paddingHorizontal: 12, color: RunnerTheme.color.text, fontSize: 14 },
 });

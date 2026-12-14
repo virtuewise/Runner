@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRunnerLocationRuntime } from "../src/mobile/runner-location-runtime.ts";
 
-function harness({ consent = true, permission = true } = {}) {
+function harness({ consent = true, permission = true, failLocationUpload = false } = {}) {
   let sharing = { purpose: "active_mission", enabled: consent };
   let permissionState = { granted: permission, canAskAgain: true };
+  let uploadFails = failLocationUpload;
   let capture;
   let stopped = 0;
   const records = [];
@@ -29,6 +30,7 @@ function harness({ consent = true, permission = true } = {}) {
         return sharing;
       }
       if (path === "/v1/runner/location") {
+        if (uploadFails) throw new Error("network unavailable");
         postedLocations.push(body);
         return { status: "recorded" };
       }
@@ -50,6 +52,7 @@ function harness({ consent = true, permission = true } = {}) {
   return {
     runtimePromise, records, postedLocations, fix,
     setPermission(value) { permissionState = { granted: value, canAskAgain: !value }; },
+    setUploadFails(value) { uploadFails = value; },
     emit(value) { capture(value); },
     get stopped() { return stopped; },
   };
@@ -77,7 +80,7 @@ test("runtime enables server consent only after explicit OS permission request",
 });
 
 test("runtime pauses on session loss and resumes with queued locations intact", async () => {
-  const h = harness();
+  const h = harness({ failLocationUpload: true });
   const runtime = await h.runtimePromise;
   assert.deepEqual(await runtime.start(), { status: "started" });
   h.emit(h.fix(0));
@@ -86,13 +89,14 @@ test("runtime pauses on session loss and resumes with queued locations intact", 
   await runtime.pauseForSessionLoss();
   assert.equal(h.records.length, 1);
   assert.equal((await runtime.state()).running, false);
+  h.setUploadFails(false);
   assert.deepEqual(await runtime.resumeAfterSessionRefresh(), { status: "started" });
   assert.equal(h.records.length, 0);
   assert.equal(h.postedLocations.length, 1);
 });
 
 test("runtime revokes locally before calling server consent endpoint", async () => {
-  const h = harness();
+  const h = harness({ failLocationUpload: true });
   const runtime = await h.runtimePromise;
   await runtime.start();
   h.emit(h.fix(0));
