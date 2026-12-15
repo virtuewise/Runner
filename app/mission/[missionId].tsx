@@ -276,7 +276,7 @@ export default function MissionTrackingScreen() {
           logoSource={runnerIcon}
           backLabel="OPERATIONS"
           onBack={() => router.back()}
-          statusLabel={feedStatus === "live" ? "LIVE SYNC" : feedStatus.toUpperCase()}
+          statusLabel={feedStatus === "live" ? "SERVER SYNCED" : feedStatus.toUpperCase()}
           statusActive={feedStatus === "live"}
           rightSlot={(
             <RunnerButton
@@ -290,7 +290,7 @@ export default function MissionTrackingScreen() {
         />
 
         <View style={s.heading}>
-          <Text style={s.eyebrow}>MISSION CONTROL / LIVE PROJECTION</Text>
+          <Text style={s.eyebrow}>MISSION TRACKING / SERVER SNAPSHOT</Text>
           <View style={s.titleRow}>
             <Text style={s.title}>
               Mission {missionId ? missionId.slice(0, 8).toUpperCase() : "Unknown"}
