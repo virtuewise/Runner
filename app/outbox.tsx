@@ -54,7 +54,7 @@ export default function OutboxOperationsScreen() {
       const response = await client.getOutboxOperations();
       setMetrics(response.metrics);
       setItems(response.deadLetters);
-      setHasLoaded(true);\n      setHasLoaded(true);
+      setHasLoaded(true);
     } catch (cause) {
       setHasLoaded(false);
       setMetrics(null);
