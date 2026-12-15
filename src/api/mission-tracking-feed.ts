@@ -79,7 +79,6 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
     const currentRequestToken = ++requestToken;
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let hasMoreEvents = false;
-    let eventsAdvanced = false;
     let pendingReplayCursor: number | null = null;
     try {
       await Promise.race([
@@ -97,7 +96,6 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
             }
             if (page.events.length > 0) {
               pendingReplayCursor = pageCursor;
-              eventsAdvanced = true;
               shouldReadSnapshot = true;
             }
             hasMoreEvents = page.hasMore;
