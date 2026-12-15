@@ -74,10 +74,12 @@ export default function OperationsScreen() {
     const nextRole = state.status === "signed_in" ? state.user.runnerRole ?? null : null;
     setAccountRole(nextRole);
     setAccountEmail(state.status === "signed_in" ? state.user.email ?? null : null);
-    if (!hasSelectedWorkspaceRef.current && nextRole) {
-      setWorkspace(defaultWorkspaceForRole(nextRole));
-    }
   }), []);
+
+  useEffect(() => {
+    hasSelectedWorkspaceRef.current = false;
+    setWorkspace(defaultWorkspaceForRole(accountRole));
+  }, [accountRole]);
 
   const selectWorkspace = (next: Workspace) => {
     hasSelectedWorkspaceRef.current = true;
@@ -477,7 +479,7 @@ export default function OperationsScreen() {
     { id: "runner", label: t("ops.runner") },
     { id: "dispatch", label: t("ops.dispatch") },
     { id: "trust", label: t("ops.trust") },
-  ];
+  ].filter(tab => tab.id === defaultWorkspaceForRole(accountRole));
 
   return (
     <SafeAreaView style={s.safe}>
