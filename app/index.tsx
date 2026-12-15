@@ -217,34 +217,34 @@ export default function HomeScreen() {
         </RunnerReveal>
 
         <RunnerReveal delayMs={180} style={s.section}>
-          <Text style={s.sectionEyebrow}>OPERATIONAL ARCHITECTURE</Text>
-          <Text style={s.sectionTitle}>Verified features in this build</Text>
+          <Text style={s.sectionEyebrow}>PRODUCT READINESS</Text>
+          <Text style={s.sectionTitle}>Engineering foundations — not yet production-verified</Text>
           <Text style={s.sectionBody}>
-            Every workflow connects strictly to live server endpoints and open-standard mapping without simulated data or paid API lock-in.
+            These capabilities have implementation foundations in this build. They are not represented as live operational services until deployment and real-device end-to-end verification are complete.
           </Text>
           <Capability
-            title="Supabase identity & secure token vault"
-            detail="Encrypted device refresh persistence paired with short-lived server-verified role claims."
-            badge="ACTIVE"
-            tone="live"
+            title="Supabase identity & secure token storage"
+            detail="Authentication code and secure token persistence are present. Real-device signup, recovery, role provisioning and operations handoff still require acceptance testing."
+            badge="FOUNDATION"
+            tone="warning"
           />
           <Capability
-            title="MapLibre vector maps & OpenStreetMap search"
-            detail="Free OpenFreeMap tiles, GeoJSON route connectors, live foreground GPS tracking, and Nominatim place lookup."
-            badge="ACTIVE"
-            tone="live"
+            title="MapLibre maps & place lookup"
+            detail="Map rendering and open-map provider adapters are present. Live mission positions, road routes and ETAs are not claimed until verified against deployed services."
+            badge="NOT VERIFIED"
+            tone="warning"
           />
           <Capability
-            title="Consented GPS telemetry & encrypted outbox"
-            detail="Captures only during active mission consent; retries queued fixes cleanly on connectivity restoration."
-            badge="CONSENT-GATED"
-            tone="info"
+            title="Consented GPS telemetry"
+            detail="A consent-aware native location runtime and persistence path are implemented. A real authenticated mission tracking journey has not been verified."
+            badge="NOT VERIFIED"
+            tone="warning"
           />
           <Capability
-            title="Two-party custody & trust recovery"
-            detail="Time-limited mutual handover challenges, safety-hold governance, incident timelines, and dead-letter replay."
-            badge="ACTIVE"
-            tone="live"
+            title="Custody, dispatch & trust workflows"
+            detail="Domain logic, API contracts and role workspaces exist. Real offer acceptance, physical two-party handover and audited trust operations remain release blockers."
+            badge="NOT VERIFIED"
+            tone="warning"
           />
         </RunnerReveal>
 
