@@ -66,7 +66,6 @@ export default function OperationsScreen() {
   const [identityAuthenticated, setIdentityAuthenticated] = useState(
     () => initialAuth.status === "signed_in",
   );
-  const hasSelectedWorkspaceRef = useRef(false);
   const [workspace, setWorkspace] = useState<Workspace>(() => defaultWorkspaceForRole(accountRole));
 
   useEffect(() => runnerSupabaseAuth.subscribe(state => {
@@ -77,12 +76,10 @@ export default function OperationsScreen() {
   }), []);
 
   useEffect(() => {
-    hasSelectedWorkspaceRef.current = false;
     setWorkspace(defaultWorkspaceForRole(accountRole));
   }, [accountRole]);
 
   const selectWorkspace = (next: Workspace) => {
-    hasSelectedWorkspaceRef.current = true;
     setWorkspace(next);
   };
 
