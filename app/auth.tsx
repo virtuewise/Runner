@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,6 +14,7 @@ import {
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import runnerIcon from "../assets/runner-icon.png";
+import runnerMark from "../assets/runner-mark.png";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
 import { useRunnerLanguage, type RunnerTranslationKey } from "../src/i18n/runner-language.tsx";
@@ -98,8 +100,13 @@ export default function AuthenticationScreen() {
           />
 
           <RunnerReveal delayMs={30} style={s.heading}>
-            <Text style={s.eyebrow}>{t("auth.secureEyebrow")}</Text>
-            <Text style={s.title}>{t(mode === "sign_in" ? "auth.signIn" : "auth.signUp")}</Text>
+            <View style={s.brandBanner}>
+              <Image source={runnerMark} style={s.brandMark} resizeMode="contain" />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={s.bannerEyebrow}>{t("auth.secureEyebrow")}</Text>
+                <Text style={s.bannerTitle}>{t(mode === "sign_in" ? "auth.signIn" : "auth.signUp")}</Text>
+              </View>
+            </View>
             <Text style={s.subtitle}>
               {mode === "sign_in" ? t("auth.signInSubtitle") : t("auth.signUpSubtitle")}
             </Text>
@@ -245,9 +252,18 @@ const s = StyleSheet.create({
     paddingBottom: 40,
     gap: 18,
   },
-  heading: { paddingTop: 10, gap: 8 },
-  eyebrow: { color: RunnerTheme.color.live, fontSize: 10, fontWeight: "900", letterSpacing: 1.8 },
-  title: { color: RunnerTheme.color.text, fontSize: 34, fontWeight: "900", letterSpacing: -1.1 },
+  heading: { paddingTop: 10, gap: 10 },
+  brandBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    backgroundColor: RunnerTheme.color.brandOlive,
+    borderRadius: RunnerTheme.radius.card,
+    padding: 16,
+  },
+  brandMark: { width: 58, height: 46 },
+  bannerEyebrow: { color: "#DCE8D2", fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
+  bannerTitle: { color: RunnerTheme.color.canvas, fontSize: 28, fontWeight: "900", letterSpacing: -0.9 },
   subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 14, lineHeight: 21 },
   modeRow: {
     flexDirection: "row",

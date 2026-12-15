@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, SafeAreaView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import runnerIcon from "../assets/runner-icon.png";
+import runnerMark from "../assets/runner-mark.png";
 import { RUNNER_LOCALE_LABELS, RUNNER_LOCALES, useRunnerLanguage } from "../src/i18n/runner-language.tsx";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { hasRunnerOperationsSession, subscribeRunnerOperationsSession } from "../src/api/operations-runtime.ts";
@@ -143,27 +144,33 @@ export default function HomeScreen() {
           </ScrollView>
         </RunnerReveal>
 
-        <RunnerReveal delayMs={80} style={s.hero}>
-          <RunnerStatusBadge
-            label="OPERATIONAL FIELD CLIENT"
-            tone="accent"
-          />
-          <Text style={s.eyebrow}>{t("home.eyebrow")}</Text>
-          <Text style={s.headline}>{t("home.headline")}</Text>
-          <Text style={s.intro}>{t("home.intro")}</Text>
-          <View style={s.ctaRow}>
-            <RunnerButton
-              label={signedInIdentity ? "OPEN FIELD CONSOLE ↗" : `${t("home.account")} ↗`}
-              onPress={() => router.push(signedInIdentity ? "/operations" : "/auth")}
-              style={s.primaryCta}
-            />
-            {signedInIdentity ? (
-              <RunnerButton
-                label="SWITCH ACCOUNT"
-                variant="secondary"
-                onPress={() => router.push("/auth")}
+        <RunnerReveal delayMs={80}>
+          <View style={s.heroCard}>
+            <View style={s.heroTopRow}>
+              <RunnerStatusBadge
+                label="OPERATIONAL FIELD CLIENT · V0.1.0"
+                tone="live"
               />
-            ) : null}
+              <Image source={runnerMark} style={s.heroMark} resizeMode="contain" />
+            </View>
+            <Text style={s.heroEyebrow}>{t("home.eyebrow")}</Text>
+            <Text style={s.headline}>{t("home.headline")}</Text>
+            <Text style={s.intro}>{t("home.intro")}</Text>
+            <View style={s.ctaRow}>
+              <RunnerButton
+                label={signedInIdentity ? "OPEN FIELD CONSOLE ↗" : `${t("home.account")} ↗`}
+                variant="secondary"
+                onPress={() => router.push(signedInIdentity ? "/operations" : "/auth")}
+                style={s.primaryCta}
+              />
+              {signedInIdentity ? (
+                <RunnerButton
+                  label="SWITCH ACCOUNT"
+                  variant="subtle"
+                  onPress={() => router.push("/auth")}
+                />
+              ) : null}
+            </View>
           </View>
         </RunnerReveal>
 
@@ -312,22 +319,36 @@ const s = StyleSheet.create({
   },
   languageChipText: { color: RunnerTheme.color.textSecondary, fontSize: 12, fontWeight: "800" },
   languageChipTextActive: { color: RunnerTheme.color.canvas },
-  hero: { paddingTop: 10, gap: 12, alignItems: "flex-start" },
-  eyebrow: {
-    color: RunnerTheme.color.live,
+  heroCard: {
+    backgroundColor: RunnerTheme.color.brandOlive,
+    borderRadius: RunnerTheme.radius.panel,
+    borderWidth: 1,
+    borderColor: RunnerTheme.color.signal,
+    padding: 22,
+    gap: 12,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  heroMark: { width: 78, height: 62 },
+  heroEyebrow: {
+    color: "#DCE8D2",
     fontSize: 11,
     fontWeight: "900",
     letterSpacing: 2,
-    marginTop: 4,
+    marginTop: 2,
   },
   headline: {
-    color: RunnerTheme.color.text,
-    fontSize: 36,
-    lineHeight: 42,
+    color: RunnerTheme.color.canvas,
+    fontSize: 34,
+    lineHeight: 40,
     fontWeight: "900",
-    letterSpacing: -1.4,
+    letterSpacing: -1.2,
   },
-  intro: { color: RunnerTheme.color.textSecondary, fontSize: 15, lineHeight: 23, maxWidth: 600 },
+  intro: { color: "#EAE5CA", fontSize: 15, lineHeight: 22, maxWidth: 600 },
   ctaRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 6 },
   primaryCta: { minWidth: 210 },
   gatewayCard: { gap: 12 },

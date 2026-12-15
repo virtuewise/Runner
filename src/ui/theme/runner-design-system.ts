@@ -16,6 +16,7 @@ export const RunnerTheme = {
     text: "#283618",
     textSecondary: "#606C38",
     textMuted: "#606C38",
+    brandOlive: "#435027",
     signal: "#283618",
     signalSoft: "#E5E8D4",
     live: "#606C38",

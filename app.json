@@ -41,8 +41,8 @@
       "package": "com.virtuewise.runner",
       "versionCode": 1000,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/runner-icon.png",
-        "backgroundColor": "#283618"
+        "foregroundImage": "./assets/runner-adaptive-foreground.png",
+        "backgroundColor": "#435027"
       }
     },
     "web": {

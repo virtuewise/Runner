@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
   topLeft: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
   topRight: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  logo: { width: 40, height: 40, borderRadius: 10 },
+  logo: { width: 42, height: 42, borderRadius: 11, backgroundColor: RunnerTheme.color.brandOlive },
   brand: { color: RunnerTheme.color.text, fontSize: 18, fontWeight: "900", letterSpacing: 2.5 },
   brandDot: { color: RunnerTheme.color.live },
   brandSub: { color: RunnerTheme.color.textSecondary, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
