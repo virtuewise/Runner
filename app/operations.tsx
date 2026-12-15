@@ -485,8 +485,8 @@ export default function OperationsScreen() {
         <RunnerTopBar
           logoSource={runnerIcon}
           onBrandPress={() => router.replace("/")}
-          statusLabel={sessionReady ? "LIVE SESSION" : identityAuthenticated ? "API OFFLINE" : "SIGNED OUT"}
-          statusActive={sessionReady}
+          statusLabel={sessionReady ? "API SESSION READY" : identityAuthenticated ? "API OFFLINE" : "SIGNED OUT"}
+          statusActive={false}
           rightSlot={(sessionReady || identityAuthenticated) ? (
             <RunnerButton
               label={signingOut ? "SIGNING OUT…" : "SIGN OUT"}
