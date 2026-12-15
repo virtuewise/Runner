@@ -20,7 +20,7 @@ Status: engineering foundation only; not production-ready.
 
 - Presentational Runner offer inbox, dispatcher command-centre and mission/relay timeline components are available under `src/ui/operations`.
 - Components consume typed backend read models and explicit action callbacks; they do not invent live data or own authorization.
-- The existing landing page explicitly labels its sample missions and network status as demo/preview data.
+- The landing page now labels these capabilities as engineering foundations or not verified; it does not claim that live mission tracking or custody workflows are production-active.
 
 ## Incident and dispute foundation
 
