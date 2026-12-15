@@ -57,6 +57,8 @@ export default function OutboxOperationsScreen() {
       setHasLoaded(true);\n      setHasLoaded(true);
     } catch (cause) {
       setHasLoaded(false);
+      setMetrics(null);
+      setItems([]);
       setError(friendlyApiError(cause));
     } finally {
       setLoading(false);
