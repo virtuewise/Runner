@@ -48,6 +48,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
   let lastVersion = -1;
   let lastEventSequence = -1;
   let lastSnapshotAt = Number.NEGATIVE_INFINITY;
+  let requestToken = 0;
 
   function clearScheduled(): void {
     if (timer !== null) cancel(timer);
@@ -75,6 +76,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
       return;
     }
     inFlightGeneration = currentGeneration;
+    const currentRequestToken = ++requestToken;
     let timeout: ReturnType<typeof setTimeout> | null = null;
     let hasMoreEvents = false;
     let eventsAdvanced = false;
@@ -86,7 +88,7 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
             now() - lastSnapshotAt >= snapshotRefreshInterval;
           if (options.readEvents && lastVersion >= 0) {
             const page = await options.readEvents(options.missionId, Math.max(0, lastEventSequence));
-            if (!active || !online || currentGeneration !== generation) return;
+            if (!active || !online || currentGeneration !== generation || requestToken !== currentRequestToken) return;
             let pageCursor = lastEventSequence;
             for (const event of page.events) {
               if (!Number.isSafeInteger(event.sequence) || event.sequence <= pageCursor)
@@ -102,24 +104,29 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
           }
           if (!shouldReadSnapshot) return;
           const snapshot = await options.read(options.missionId);
-          if (!active || !online || currentGeneration !== generation) return;
+          if (!active || !online || currentGeneration !== generation || requestToken !== currentRequestToken) return;
+          const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
           const initialSnapshot = lastVersion < 0;
-          // A successful read may refresh an unchanged projection, but it must never
-          // replace newer mission state with an older server replica.
-          if (initialSnapshot || snapshot.version >= lastVersion) {
-            const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
-            lastVersion = Math.max(lastVersion, snapshot.version);
-            if (!options.readEvents || initialSnapshot) {
-              lastEventSequence = Math.max(lastEventSequence, eventSequence);
-            }
-            // Same-version reads still refresh synchronization time and expiring locations.
-            options.onUpdate(snapshot);
-            if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
-            lastSnapshotAt = now();
+          const snapshotIsCurrent = initialSnapshot || snapshot.version >= lastVersion;
+
+          // A snapshot at the current version can still carry a newer location
+          // expiry or synchronization timestamp, so publish it. Older snapshots
+          // must never replace the displayed mission or acknowledge replay events.
+          if (!snapshotIsCurrent) return;
+
+          if (snapshot.version > lastVersion) lastVersion = snapshot.version;
+          if (!options.readEvents || initialSnapshot) {
+            lastEventSequence = Math.max(lastEventSequence, eventSequence);
           }
+          options.onUpdate(snapshot);
+          if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
+          lastSnapshotAt = now();
         })(),
         new Promise<never>((_, reject) => {
-          timeout = schedule(() => reject(new Error("MISSION_TRACKING_REQUEST_TIMEOUT")), requestTimeout);
+          timeout = schedule(() => {
+            requestToken += 1;
+            reject(new Error("MISSION_TRACKING_REQUEST_TIMEOUT"));
+          }, requestTimeout);
         }),
       ]);
       failures = 0;

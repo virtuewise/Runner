@@ -24,7 +24,28 @@ type PlaceState = {
   longitude: string;
 };
 
+function currencyDigits(currency: string): number {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
+}
+
+function minorUnits(value: string, currency: string): number | null {
+  const normalizedCurrency = currency.trim().toUpperCase();
+  const normalizedValue = value.trim();
+  if (!/^[A-Z]{3}$/.test(normalizedCurrency) || !/^\d+(?:\.\d{1,4})?$/.test(normalizedValue)) return null;
+  const amount = Number(normalizedValue);
+  const digits = currencyDigits(normalizedCurrency);
+  const fraction = normalizedValue.split(".")[1] ?? "";
+  if (!Number.isFinite(amount) || amount < 0 || fraction.length > digits) return null;
+  const minor = Math.round(amount * 10 ** digits);
+  return Number.isSafeInteger(minor) ? minor : null;
+}
+
 function parseGeo(state: PlaceState): GeoAddress | null {
+  if (!state.latitude.trim() || !state.longitude.trim()) return null;
   const lat = Number(state.latitude);
   const lng = Number(state.longitude);
   const cc = state.countryCode.trim().toUpperCase();
@@ -104,10 +125,10 @@ export default function NewMissionWebScreen() {
 
   const createDraft = async () => {
     const client = getRunnerOperationsClient();
-    const amount = Number(declaredValue);
+    const valueMinor = minorUnits(declaredValue, currency);
     const weight = Number(weightGrams);
     if (!client) return setError("Operations session unavailable.");
-    if (description.trim().length < 3 || !pickupGeo || !destinationGeo || !Number.isFinite(amount) || amount < 0 || !Number.isSafeInteger(weight)) {
+    if (description.trim().length < 3 || !pickupGeo || !destinationGeo || valueMinor === null || !Number.isSafeInteger(weight) || weight < 0) {
       return setError("Enter item description, valid declared value, weight, and geocoded pickup/destination coordinates.");
     }
     setBusy(true);
@@ -117,7 +138,7 @@ export default function NewMissionWebScreen() {
         category,
         description: description.trim(),
         currency: currency.trim().toUpperCase(),
-        declaredValueMinor: Math.round(amount * 100),
+        declaredValueMinor: valueMinor,
         weightGrams: weight,
         pickup: pickupGeo,
         destination: destinationGeo,
@@ -192,6 +213,7 @@ export default function NewMissionWebScreen() {
           <RunnerCard tone="live" style={s.card}>
             <RunnerStatusBadge label={mission.status} tone="live" />
             <Text style={s.resultTitle}>Mission {mission.id}</Text>
+            {error ? <RunnerNotice title="WORKFLOW ERROR" body={error} tone="danger" /> : null}
             {mission.quote ? (
               <Text style={s.resultTitle}>
                 Total: {formatRunnerMoney(mission.quote.requesterTotal.amountMinor, mission.quote.requesterTotal.currency, locale)} · Expires {formatRunnerDateTime(mission.quote.expiresAt, locale)}

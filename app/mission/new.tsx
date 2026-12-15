@@ -476,7 +476,7 @@ export default function NewMissionScreen() {
         ) : null}
 
         {!mission && step === 2 ? (
-          <View pointerEvents={createAttempted ? "none" : "auto"} style={s.stack}>
+          <View pointerEvents={busy ? "none" : "auto"} style={s.stack}>
             <RunnerCard style={s.panel}>
               <View style={s.routeHeaderRow}>
                 <Text style={s.sectionTitle}>{t("requester.pickupDelivery")}</Text>
@@ -617,7 +617,7 @@ export default function NewMissionScreen() {
             {error ? <RunnerNotice title="CHECK ROUTE" body={error} tone="danger" /> : null}
 
             <View style={s.actions}>
-              <RunnerButton label="← EDIT MANIFEST" variant="secondary" disabled={createAttempted} onPress={() => setStep(1)} />
+              <RunnerButton label="← EDIT MANIFEST" variant="secondary" disabled={busy} onPress={() => setStep(1)} />
               <RunnerButton
                 label={createAttempted ? "RETRY WITH SAME KEY ↗" : "CREATE MISSION DRAFT ↗"}
                 busy={busy}

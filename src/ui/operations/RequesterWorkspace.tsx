@@ -70,11 +70,12 @@ export function RequesterWorkspace({
   return (
     <View style={s.stack}>
       <View style={s.metrics}>
-        <RunnerMetricTile label="Total Missions" value={counts.total} />
-        <RunnerMetricTile label="Awaiting Action" value={counts.action} tone={counts.action > 0 ? "info" : "neutral"} />
-        <RunnerMetricTile label="In Transit" value={counts.active} tone={counts.active > 0 ? "live" : "neutral"} />
-        <RunnerMetricTile label="Attention" value={counts.attention} tone={counts.attention > 0 ? "danger" : "neutral"} />
+        <RunnerMetricTile label="Loaded From API" value={counts.total} hint="Current returned set" />
+        <RunnerMetricTile label="Awaiting Action" value={counts.action} hint="Drafts and quotes" tone={counts.action > 0 ? "info" : "neutral"} />
+        <RunnerMetricTile label="In Progress" value={counts.active} hint="Non-terminal missions" tone={counts.active > 0 ? "live" : "neutral"} />
+        <RunnerMetricTile label="Needs Attention" value={counts.attention} hint="Server status requires review" tone={counts.attention > 0 ? "danger" : "neutral"} />
       </View>
+      <Text style={s.dataScope}>COUNTS REFLECT THE CURRENT SERVER RESPONSE, NOT A SYNTHETIC ACCOUNT TOTAL.</Text>
 
       <View style={s.filterRow} accessibilityRole="tablist">
         {filters.map(item => {
@@ -179,6 +180,7 @@ export function RequesterWorkspace({
 const s = StyleSheet.create({
   stack: { gap: 12 },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  dataScope: { color: RunnerTheme.color.textSecondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.8 },
   filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   filterChip: {
     minHeight: 38,

@@ -471,12 +471,12 @@ export default function OperationsScreen() {
         ? "Live Dispatch Queue"
         : "Trust & Safety Queue";
 
-  const tabs: readonly { readonly id: Workspace; readonly label: string }[] = [
+  const tabs = ([
     { id: "requester", label: "REQUESTER" },
     { id: "runner", label: t("ops.runner") },
     { id: "dispatch", label: t("ops.dispatch") },
     { id: "trust", label: t("ops.trust") },
-  ].filter(tab => tab.id === defaultWorkspaceForRole(accountRole));
+  ] as const).filter(tab => tab.id === defaultWorkspaceForRole(accountRole));
 
   return (
     <SafeAreaView style={s.safe}>

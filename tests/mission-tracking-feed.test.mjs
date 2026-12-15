@@ -22,7 +22,7 @@ function scheduler() {
   };
 }
 
-test("feed refreshes unchanged snapshots while ignoring regressive mission versions", async () => {
+test("feed publishes initial and same-version refreshes while ignoring stale snapshots", async () => {
   const clock = scheduler();
   const updates = [];
   const versions = [snapshot(1), snapshot(1), snapshot(0), snapshot(2)];
@@ -36,10 +36,10 @@ test("feed refreshes unchanged snapshots while ignoring regressive mission versi
   assert.deepEqual(updates, [1]);
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(updates, [1, 1], "same-version snapshots refresh synchronization state");
+  assert.deepEqual(updates, [1, 1]);
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(updates, [1, 1], "older snapshots never replace the latest mission state");
+  assert.deepEqual(updates, [1, 1]);
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(updates, [1, 1, 2]);
@@ -147,6 +147,31 @@ test("feed times out stalled reads and resumes bounded polling", async () => {
   assert.equal(clock.nextDelay, 1_000);
   feed.stop();
   assert.equal(clock.pending, 0);
+});
+
+test("a late response from a timed-out read cannot publish after timeout", async () => {
+  const clock = scheduler();
+  let resolveRead;
+  const updates = [];
+  const errors = [];
+  const feed = createMissionTrackingFeed({
+    missionId: "mission-1",
+    read: () => new Promise(resolve => { resolveRead = resolve; }),
+    onUpdate: value => updates.push(value.version),
+    onError: error => errors.push(error.message),
+    pollIntervalMs: 500,
+    requestTimeoutMs: 750,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+  });
+  feed.start();
+  clock.runNext();
+  await new Promise(resolve => setImmediate(resolve));
+  resolveRead(snapshot(1));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, []);
+  assert.deepEqual(errors, ["MISSION_TRACKING_REQUEST_TIMEOUT"]);
+  feed.stop();
 });
 
 test("a restarted feed is not blocked by a previous generation's stalled request", async () => {
