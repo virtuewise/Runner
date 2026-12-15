@@ -19,7 +19,7 @@ import {
   RunnerStatusBadge,
   RunnerTopBar,
 } from "../src/ui/components/index.ts";
-import { formatDurationSeconds } from "../src/ui/format/presentation.ts";
+import { formatDurationSeconds, friendlyApiError } from "../src/ui/format/presentation.ts";
 
 function timestamp(iso: string | null): string {
   if (!iso) return "Not recorded";
@@ -57,7 +57,7 @@ export default function OutboxOperationsScreen() {
     try {
       const response = await client.getOutboxOperations();
       setMetrics(response.metrics);
-      setItems(response.deadLetters);
+      setItems(response.deadLetters);\n      setHasLoaded(true);
     } catch {
       setError("Unable to load outbox recovery metrics. Verify dispatcher or trust-operator permissions.");
     } finally {
@@ -106,8 +106,8 @@ export default function OutboxOperationsScreen() {
           logoSource={runnerIcon}
           backLabel="OPERATIONS"
           onBack={() => router.back()}
-          statusLabel={sessionReady ? "CONNECTED" : "LOCKED"}
-          statusActive={sessionReady}
+          statusLabel={sessionReady ? "SESSION READY" : "LOCKED"}
+          statusActive={false}
           rightSlot={(
             <RunnerButton
               label={loading ? "SYNCING…" : "REFRESH ↻"}
@@ -165,7 +165,7 @@ export default function OutboxOperationsScreen() {
             {error ? <RunnerNotice title="RECOVERY ERROR" body={error} tone="danger" /> : null}
             {notice ? <RunnerNotice title="REPLAY QUEUED" body={notice} tone="live" /> : null}
 
-            {items.length === 0 && !loading && !error ? (
+            {hasLoaded && items.length === 0 && !loading && !error ? (
               <RunnerEmptyState
                 title="RECOVERY QUEUE CLEAR"
                 body="No dead-lettered outbox messages currently require operator intervention."
