@@ -22,7 +22,7 @@ function scheduler() {
   };
 }
 
-test("feed publishes initial and strictly newer mission versions, ignoring duplicates and stale snapshots", async () => {
+test("feed refreshes unchanged snapshots while ignoring regressive mission versions", async () => {
   const clock = scheduler();
   const updates = [];
   const versions = [snapshot(1), snapshot(1), snapshot(0), snapshot(2)];
@@ -36,13 +36,13 @@ test("feed publishes initial and strictly newer mission versions, ignoring dupli
   assert.deepEqual(updates, [1]);
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(updates, [1]);
+  assert.deepEqual(updates, [1, 1], "same-version snapshots refresh synchronization state");
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(updates, [1]);
+  assert.deepEqual(updates, [1, 1], "older snapshots never replace the latest mission state");
   clock.runNext();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(updates, [1, 2]);
+  assert.deepEqual(updates, [1, 1, 2]);
   feed.stop();
   assert.equal(clock.pending, 0);
 });
