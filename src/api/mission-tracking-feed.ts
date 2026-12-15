@@ -110,8 +110,10 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
             if (!options.readEvents || initialSnapshot) {
               lastEventSequence = Math.max(lastEventSequence, eventSequence);
             }
-            options.onUpdate(snapshot);
           }
+          // Publish every successful snapshot read, including unchanged snapshots, so
+          // consumers can report the real last-sync time and refresh expiring locations.
+          options.onUpdate(snapshot);
           if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
           lastSnapshotAt = now();
         })(),
