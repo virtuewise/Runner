@@ -114,7 +114,7 @@ export default function MissionMapScreen() {
         logoSource={runnerIcon}
         backLabel={t("ops.map")}
         onBack={() => router.back()}
-        statusLabel={deviceLocation ? "GPS TRACKING" : "OPENFREEMAP"}
+        statusLabel={deviceLocation ? "GPS FIX" : "OPENFREEMAP"}
         statusActive={Boolean(deviceLocation)}
         rightSlot={(
           <RunnerButton
