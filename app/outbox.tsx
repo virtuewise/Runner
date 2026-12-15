@@ -31,14 +31,8 @@ export default function OutboxOperationsScreen() {
   const router = useRouter();
   const [sessionReady, setSessionReady] = useState(hasRunnerOperationsSession());
   const [loading, setLoading] = useState(false);
-  const [metrics, setMetrics] = useState<OutboxOperationalMetrics>({
-    pending: 0,
-    leased: 0,
-    deadLettered: 0,
-    published: 0,
-    oldestPendingAgeSeconds: null,
-    averageDeliveryLatencySeconds: null,
-  });
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [metrics, setMetrics] = useState<OutboxOperationalMetrics | null>(null);
   const [items, setItems] = useState<readonly OutboxDeadLetter[]>([]);
   const [reasonsById, setReasonsById] = useState<Readonly<Record<string, string>>>({});
   const [replayingId, setReplayingId] = useState<string | null>(null);
@@ -50,6 +44,8 @@ export default function OutboxOperationsScreen() {
     setSessionReady(Boolean(client));
     if (!client) {
       setItems([]);
+      setMetrics(null);
+      setHasLoaded(false);
       return;
     }
     setLoading(true);
@@ -57,9 +53,11 @@ export default function OutboxOperationsScreen() {
     try {
       const response = await client.getOutboxOperations();
       setMetrics(response.metrics);
-      setItems(response.deadLetters);\n      setHasLoaded(true);
-    } catch {
-      setError("Unable to load outbox recovery metrics. Verify dispatcher or trust-operator permissions.");
+      setItems(response.deadLetters);
+      setHasLoaded(true);\n      setHasLoaded(true);
+    } catch (cause) {
+      setHasLoaded(false);
+      setError(friendlyApiError(cause));
     } finally {
       setLoading(false);
     }
@@ -135,6 +133,7 @@ export default function OutboxOperationsScreen() {
           />
         ) : (
           <>
+            {metrics ? (
             <View style={styles.metrics}>
               <RunnerMetricTile label="Pending" value={metrics.pending} />
               <RunnerMetricTile label="Leased" value={metrics.leased} />
@@ -154,6 +153,7 @@ export default function OutboxOperationsScreen() {
                 AVG DELIVERY · {formatDurationSeconds(metrics.averageDeliveryLatencySeconds)}
               </Text>
             </RunnerCard>
+            ) : null}
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Dead-Letter Recovery Queue</Text>
