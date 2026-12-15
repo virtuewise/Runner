@@ -25,6 +25,27 @@ export interface RunnerOfferInboxItem {
   readonly serviceWindowStart: string | null;
   readonly serviceWindowEnd: string | null;
 }
+export type RunnerAssignmentNextAction =
+  | "navigate_to_pickup"
+  | "verify_pickup"
+  | "navigate_to_destination"
+  | "verify_delivery"
+  | "review_exception";
+export interface RunnerAssignedWorkItem {
+  readonly missionId: string;
+  readonly missionStatus: string;
+  readonly missionVersion: number;
+  readonly missionCategory: string;
+  readonly pickup: Readonly<Record<string, unknown>>;
+  readonly destination: Readonly<Record<string, unknown>>;
+  readonly legId: string;
+  readonly legNumber: number;
+  readonly legStatus: string;
+  readonly serviceWindowStart: string | null;
+  readonly serviceWindowEnd: string | null;
+  readonly nextAction: RunnerAssignmentNextAction;
+  readonly locationSharingEnabled: boolean;
+}
 export interface MissionTrackingLeg {
   readonly legId: string;
   readonly legNumber: number;
@@ -232,6 +253,43 @@ export class PostgresNetworkOperationsQueries {
       declaredValueMinor: Number(row.declared_value_minor), currency: row.currency,
       legNumber: Number(row.leg_number), legStatus: row.leg_status,
       serviceWindowStart: asIso(row.service_window_start), serviceWindowEnd: asIso(row.service_window_end),
+    }));
+  }
+
+  async getRunnerAssignedWork(input: {
+    readonly authenticatedRunnerId: string;
+    readonly now: string;
+    readonly limit?: number;
+  }): Promise<readonly RunnerAssignedWorkItem[]> {
+    const limit = input.limit ?? 50;
+    if (!input.authenticatedRunnerId || !Number.isFinite(Date.parse(input.now)) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid assigned work query");
+    const result = await this.pool.query<RawRow>(`select m.id as mission_id,m.status as mission_status,m.version as mission_version,
+      m.category,m.pickup,m.destination,l.id as leg_id,l.leg_number,l.status as leg_status,
+      l.service_window_start,l.service_window_end,coalesce(consent.enabled,false) as location_sharing_enabled,
+      case
+        when m.status in ('safety_hold','customs_hold','disputed') or l.status in ('failed','cancelled') then 'review_exception'
+        when l.status in ('assigned','runner_en_route') then 'navigate_to_pickup'
+        when l.status='at_pickup' then 'verify_pickup'
+        when l.status='in_custody' then 'navigate_to_destination'
+        when l.status='en_route_to_destination' then 'verify_delivery'
+        else 'review_exception'
+      end as next_action
+      from public.missions m join public.mission_legs l on l.mission_id=m.id
+      left join public.runner_location_sharing consent on consent.runner_id=$1 and consent.purpose='active_mission'
+      where l.assigned_runner_id=$1
+        and m.status in ('assigned','runner_en_route','at_pickup','in_custody','en_route_to_destination',
+          'disputed','safety_hold','customs_hold')
+        and l.status not in ('delivered','cancelled','failed')
+      order by case when m.status in ('safety_hold','customs_hold','disputed') then 0 else 1 end,
+        l.service_window_start nulls last,m.updated_at desc limit $2`,
+      [input.authenticatedRunnerId, limit]);
+    return result.rows.map(row => ({
+      missionId: row.mission_id, missionStatus: row.mission_status, missionVersion: Number(row.mission_version),
+      missionCategory: row.category, pickup: asObject(row.pickup), destination: asObject(row.destination),
+      legId: row.leg_id, legNumber: Number(row.leg_number), legStatus: row.leg_status,
+      serviceWindowStart: asIso(row.service_window_start), serviceWindowEnd: asIso(row.service_window_end),
+      nextAction: row.next_action, locationSharingEnabled: row.location_sharing_enabled === true,
     }));
   }
 

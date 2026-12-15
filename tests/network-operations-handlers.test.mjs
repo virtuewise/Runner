@@ -47,6 +47,7 @@ function fixture(principal) {
     queries:{
       async getRunnerAvailability(input){calls.push(["availability-read",input.authenticatedRunnerId]);return [];},
       async getRunnerOfferInbox(input){calls.push(["inbox",input.authenticatedRunnerId]);return [];},
+      async getRunnerAssignedWork(input){calls.push(["assignments",input.authenticatedRunnerId,input.limit]);return [];},
       async getMissionTracking(input){calls.push(["tracking",input.principal.actorId]);return {missionId:input.missionId};},
       async getMissionEvents(input){calls.push(["mission-events",input.principal.actorId,input.afterSequence,input.limit]);return {events:[],hasMore:false,nextCursor:null};},
       async getDispatcherQueue(input){calls.push(["queue",input.principal.actorId,input.limit]);return [];},
@@ -71,6 +72,15 @@ test("non-Runner cannot read the offer inbox",async()=>{
   const response=await handlers.runnerOffers(new Request("https://runner.test/offers"));
   assert.equal(response.status,403);
   assert.equal(calls.length,0);
+});
+test("Runner assigned work is authenticated and bounded", async () => {
+  const { handlers, calls } = fixture({ actorId: "runner", role: "runner" });
+  const response = await handlers.runnerAssignments(new Request("https://runner.test/assignments?limit=25"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls[0], ["assignments", "runner", 25]);
+  const denied = fixture({ actorId: "requester", role: "requester" });
+  assert.equal((await denied.handlers.runnerAssignments(new Request("https://runner.test/assignments"))).status, 403);
+  assert.equal(denied.calls.length, 0);
 });
 test("Runner accept command uses authenticated identity, not body identity",async()=>{
   const {handlers,calls}=fixture({actorId:"runner",role:"runner"});

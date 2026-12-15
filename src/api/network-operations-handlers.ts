@@ -16,7 +16,7 @@ export interface NetworkOperationsHandlerDependencies {
   readonly incidentRepository: IncidentRepository;
   readonly incidentTimeline: (input: { readonly principal: OperationsPrincipal; readonly incidentId: string }) => Promise<readonly IncidentTimelineEntry[] | null>;
   readonly queries: Pick<PostgresNetworkOperationsQueries,
-    "getRunnerAvailability" | "getRunnerOfferInbox" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getDispatcherCandidateRecommendations" | "getIncidentQueue">;
+    "getRunnerAvailability" | "getRunnerOfferInbox" | "getRunnerAssignedWork" | "getMissionTracking" | "getMissionEvents" | "getDispatcherQueue" | "getDispatcherCandidateRecommendations" | "getIncidentQueue">;
   readonly now: () => string;
 }
 const json = (body: unknown, status = 200): Response =>
@@ -241,6 +241,21 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
         authenticatedRunnerId: principal.actorId, now: deps.now(),
       });
       return json({ offers });
+    },
+
+    async runnerAssignments(request: Request): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      if (principal.role !== "runner") return forbidden();
+      const url = new URL(request.url);
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 50 : Number(rawLimit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) return invalidRequest();
+      const assignments = await deps.queries.getRunnerAssignedWork({
+        authenticatedRunnerId: principal.actorId, now: deps.now(), limit,
+      });
+      return json({ assignments });
     },
 
     async respondToOffer(request: Request): Promise<Response> {

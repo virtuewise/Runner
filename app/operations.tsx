@@ -16,6 +16,7 @@ import type {
   DispatcherCandidateRecommendationSet,
   DispatcherQueueItem,
   IncidentQueueItem,
+  RunnerAssignedWorkItem,
   RunnerAvailabilityView,
   RunnerOfferInboxItem,
 } from "../src/domain/mission/network-operations-queries.ts";
@@ -88,6 +89,7 @@ export default function OperationsScreen() {
   const [pendingMissionActionId, setPendingMissionActionId] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [offers, setOffers] = useState<readonly RunnerOfferInboxItem[]>([]);
+  const [assignedWork, setAssignedWork] = useState<readonly RunnerAssignedWorkItem[]>([]);
   const [availability, setAvailability] = useState<readonly RunnerAvailabilityView[]>([]);
   const [locationSharing, setLocationSharing] = useState<boolean | null>(null);
   const [locationBusy, setLocationBusy] = useState(false);
@@ -119,6 +121,7 @@ export default function OperationsScreen() {
       setError(null);
       setMissions([]);
       setOffers([]);
+      setAssignedWork([]);
       setAvailability([]);
       setLocationSharing(null);
       setDispatchQueue([]);
@@ -134,12 +137,14 @@ export default function OperationsScreen() {
       if (workspace === "requester") {
         setMissions(await client.listMissions());
       } else if (workspace === "runner") {
-        const [nextOffers, nextAvailability, sharing] = await Promise.all([
+        const [nextOffers, nextAssignedWork, nextAvailability, sharing] = await Promise.all([
           client.getOffers(),
+          client.getAssignedWork(),
           client.getAvailability(),
           client.getLocationSharing(),
         ]);
         setOffers(nextOffers);
+        setAssignedWork(nextAssignedWork);
         setAvailability(nextAvailability);
         setLocationSharing(sharing.enabled);
       } else if (workspace === "dispatch") {
@@ -575,7 +580,7 @@ export default function OperationsScreen() {
               />
             )}
           />
-        ) : loadState === "loading" && !missions.length && !offers.length && !dispatchQueue.length && !incidents.length ? (
+        ) : loadState === "loading" && !missions.length && !offers.length && !assignedWork.length && !dispatchQueue.length && !incidents.length ? (
           <RunnerCard>
             <Text style={s.loadingTitle}>{t("ops.connecting")}</Text>
             <Text style={s.subtitle}>Retrieving authoritative operational state…</Text>
@@ -600,6 +605,7 @@ export default function OperationsScreen() {
         ) : workspace === "runner" ? (
           <RunnerWorkspace
             offers={offers}
+            assignedWork={assignedWork}
             availability={availability}
             locationSharing={locationSharing}
             locationRuntimeAvailable={Boolean(getRunnerLocationRuntime())}
@@ -612,6 +618,11 @@ export default function OperationsScreen() {
             onToggleLocationSharing={enabled => void toggleLocationSharing(enabled)}
             onRespondToOffer={(offer, decision) => void respondToOffer(offer, decision)}
             onOpenMap={() => router.push("/map")}
+            onOpenMission={missionId => router.push({ pathname: "/mission/[missionId]", params: { missionId } })}
+            onOpenCustody={assignment => router.push({
+              pathname: "/custody/[missionId]/[legId]",
+              params: { missionId: assignment.missionId, legId: assignment.legId },
+            })}
           />
         ) : workspace === "dispatch" ? (
           <DispatchWorkspace

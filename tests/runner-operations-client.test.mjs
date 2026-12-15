@@ -10,6 +10,7 @@ function mockSession() {
       calls.push({ method: "GET", path });
       if (path.startsWith("/v1/missions?")) return { data: [{ id: "mission-1", status: "draft", version: 1 }] };
       if (path === "/v1/runner/offers") return { offers: [{ offerId: "offer-1" }] };
+      if (path.startsWith("/v1/runner/assignments")) return { assignments: [{ missionId: "mission-1", legId: "leg-1", nextAction: "verify_pickup" }] };
       if (path === "/v1/runner/availability") return { windows: [{ id: "window-1" }] };
       if (path === "/v1/runner/location-sharing") return { purpose: "active_mission", enabled: false };
       if (path.startsWith("/v1/operations/dispatch-queue")) return { queue: [{ missionId: "mission-1" }] };
@@ -55,6 +56,7 @@ test("Runner operations client uses authenticated API routes and unwraps read mo
   assert.equal((await client.listMissions(20))[0].id, "mission-1");
   await assert.rejects(() => client.listMissions(0), /between 1 and 100/);
   assert.equal((await client.getOffers())[0].offerId, "offer-1");
+  assert.equal((await client.getAssignedWork())[0].nextAction, "verify_pickup");
   assert.equal((await client.getAvailability())[0].id, "window-1");
   assert.equal((await client.getLocationSharing()).enabled, false);
   assert.equal((await client.getDispatcherQueue(25))[0].missionId, "mission-1");
@@ -96,6 +98,7 @@ test("Runner operations client rejects malformed identifiers, windows and limits
   await assert.rejects(() => client.getMissionTracking(""), /Invalid mission ID/);
   await assert.rejects(() => client.getDispatcherQueue(0), /Limit must be/);
   await assert.rejects(() => client.getDispatcherCandidateRecommendations("leg-1",51), /between 1 and 50/);
+  await assert.rejects(() => client.getAssignedWork(101), /between 1 and 100/);
   await assert.rejects(() => client.setAvailability({
     availableFrom: "2026-11-27T17:00:00.000Z",
     availableUntil: "2026-11-27T08:00:00.000Z",
@@ -439,4 +442,3 @@ test("Runner operations client validates and reports incidents and reads provide
     },
   });
 });
-

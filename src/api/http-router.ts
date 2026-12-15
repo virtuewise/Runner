@@ -8,6 +8,7 @@ export interface OperationsApiHandlers {
   runnerLocation(request: Request): Promise<Response>;
   runnerAvailability(request: Request): Promise<Response>;
   runnerOffers(request: Request): Promise<Response>;
+  runnerAssignments(request: Request): Promise<Response>;
   respondToOffer(request: Request): Promise<Response>;
   dispatcherQueue(request: Request): Promise<Response>;
   dispatcherCandidateRecommendations(request: Request, legId?: string): Promise<Response>;
@@ -94,6 +95,7 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     if (pathname === "/v1/runner/location-sharing") return deps.operations.runnerLocationSharing(request);
     if (pathname === "/v1/runner/location") return deps.operations.runnerLocation(request);
     if (pathname === "/v1/runner/availability") return deps.operations.runnerAvailability(request);
+    if (pathname === "/v1/runner/assignments") return deps.operations.runnerAssignments(request);
     if (pathname === "/v1/runner/offers") return deps.operations.runnerOffers(request);
     if (pathname === "/v1/runner/offers/respond") return deps.operations.respondToOffer(request);
     if (pathname === "/v1/operations/outbox/dead-letters") return deps.outboxOperations.deadLetters(request);

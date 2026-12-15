@@ -11,6 +11,7 @@ import type {
   MissionEventReplayPage,
   MissionTrackingView,
   RunnerAvailabilityView,
+  RunnerAssignedWorkItem,
   RunnerOfferInboxItem,
 } from "../domain/mission/network-operations-queries.ts";
 import type { RunnerLocationInput } from "../domain/mission/network-operations.ts";
@@ -141,6 +142,16 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
     async getOffers(): Promise<readonly RunnerOfferInboxItem[]> {
       const result = await session.get<{ offers: readonly RunnerOfferInboxItem[] }>("/v1/runner/offers");
       return result.offers;
+    },
+
+    async getAssignedWork(limit = 50): Promise<readonly RunnerAssignedWorkItem[]> {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+        throw new Error("Assigned work limit must be between 1 and 100");
+      const result = await session.get<{ assignments: readonly RunnerAssignedWorkItem[] }>(
+        `/v1/runner/assignments?limit=${limit}`,
+      );
+      if (!result || !Array.isArray(result.assignments)) throw new Error("Invalid Runner assigned-work response");
+      return result.assignments;
     },
 
     async respondToOffer(offerId: string, decision: "accept" | "decline"): Promise<void> {

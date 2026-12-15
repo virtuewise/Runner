@@ -18,6 +18,29 @@ test("Runner inbox is scoped to the authenticated Runner and excludes expired/no
   assert.equal(inbox[0].status,"offered");
 });
 
+test("Runner assigned work is scoped to the authenticated Runner and exposes the server next action", async () => {
+  let query, values;
+  const queries = createPostgresNetworkOperationsQueries({ async query(sql, args) {
+    query = sql; values = args;
+    return { rows: [{
+      mission_id: "mission", mission_status: "at_pickup", mission_version: "7", category: "parcel",
+      pickup: { locality: "A" }, destination: { locality: "B" }, leg_id: "leg", leg_number: "1",
+      leg_status: "at_pickup", service_window_start: "2026-11-26T12:00:00Z", service_window_end: null,
+      next_action: "verify_pickup", location_sharing_enabled: true,
+    }] };
+  } });
+  const assignments = await queries.getRunnerAssignedWork({
+    authenticatedRunnerId: "runner-auth", now: "2026-11-26T12:00:00Z", limit: 25,
+  });
+  assert.equal(values[0], "runner-auth");
+  assert.equal(values[1], 25);
+  assert.match(query, /l\.assigned_runner_id=\$1/);
+  assert.match(query, /l\.status not in/);
+  assert.equal(assignments[0].missionVersion, 7);
+  assert.equal(assignments[0].nextAction, "verify_pickup");
+  assert.equal(assignments[0].locationSharingEnabled, true);
+});
+
 test("mission tracking rejects unauthorized requester and Runner principals by returning no record", async () => {
   let calls=0;
   const queries=createPostgresNetworkOperationsQueries({async query(){calls++;return {rows:[]};}});
