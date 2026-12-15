@@ -60,3 +60,21 @@ Record the Git commit and Android build, environment, service endpoint, authenti
 3. Deploy and verify the zero-cost API/Supabase path with real configuration and health checks.
 4. Run auth, mission, dispatch, GPS, routing and custody acceptance on physical devices.
 5. Record the first genuine mission and only then consider a release candidate.
+
+## Second-pass route audit — mission, custody and outbox
+
+| Route | Authoritative reads / writes | Findings and changes |
+|---|---|---|
+| `app/mission/[missionId].tsx` | `getMissionTracking(missionId)`, `getMissionEvents(missionId, afterSequence)`, optional authenticated event stream, `reportIncident()` | Map points are built from the server mission snapshot and only unexpired consented leg locations. The drawn line is a straight GeoJSON connector, not a road route. Direct km is explicitly labelled DIRECT. The screen previously called a successful polling snapshot "LIVE SYNC" and the page a "LIVE PROJECTION"; labels now say "SERVER SYNCED" and "SERVER SNAPSHOT". The feed now publishes each successful snapshot read so last-sync time and expiring location projections can refresh even when mission version/events are unchanged. |
+| `app/custody/[missionId]/[legId].tsx` | `issueCustodyChallenge()`, `confirmCustodyChallenge()` | Short-lived challenge issuance and independent authenticated confirmation are API-backed; token is held in memory and cleared at expiry. A local success message is only shown after the API returns. The second participant must authenticate separately and submit the challenge ID/token. UI does not independently prove that the people are physically co-located; this requires real-world acceptance protocol and audit evidence. Server-side participant, role, leg, purpose and two-party checks remain mandatory. |
+| `app/outbox.tsx` | `getOutboxOperations()`, `replayOutboxDeadLetter()` | Initial zero metrics were fabricated defaults before the first successful read, and an empty recovery queue could appear before the request completed. Metrics now remain absent until an authoritative response; "queue clear" appears only after a successful read; failures clear stale values and display the API error. Session label changed from "CONNECTED" to "SESSION READY" and is not styled as a live service indicator. |
+| `app/operations.tsx` | Role-specific read models: requester missions; Runner offers/availability/location-sharing; dispatch queue/provider health; trust incident queue. Server mutations cover quote/publish, offer response, availability, dispatch offer, incident transition and safety holds. | Header no longer calls an authenticated client "LIVE SESSION"; it says "API SESSION READY". Workspace navigation is scoped to the single role claim returned by authenticated identity metadata, instead of presenting all four roles to every signed-in user. The server remains the authorization boundary. |
+
+### Role-workspace data contracts
+
+- **Requester:** mission list and mission state from `listMissions()`; no local sample mission/count source identified in the workspace.
+- **Runner:** offer inbox, availability windows and location-sharing state from authenticated operations reads; location sharing also requires the native location runtime and consent.
+- **Dispatcher:** queue and provider health from separate API reads; candidate recommendations include an explicit straight-line-only disclaimer; creating an offer is not assignment until accepted.
+- **Trust:** incidents and timeline from API reads; transitions, holds and releases are server mutations with expected versions and idempotency keys.
+
+The four workspaces are already backed by API client calls in code. This audit does not certify their API deployment, real database contents, role grants or device-level completion. No real mission evidence is available from static repository inspection.
