@@ -103,19 +103,20 @@ export function createMissionTrackingFeed(options: MissionTrackingFeedOptions) {
           if (!shouldReadSnapshot) return;
           const snapshot = await options.read(options.missionId);
           if (!active || !online || currentGeneration !== generation) return;
-          const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
           const initialSnapshot = lastVersion < 0;
-          if (eventsAdvanced || snapshot.version > lastVersion || eventSequence > lastEventSequence || initialSnapshot) {
+          // A successful read may refresh an unchanged projection, but it must never
+          // replace newer mission state with an older server replica.
+          if (initialSnapshot || snapshot.version >= lastVersion) {
+            const eventSequence = snapshot.events.reduce((max, event) => Math.max(max, event.sequence), -1);
             lastVersion = Math.max(lastVersion, snapshot.version);
             if (!options.readEvents || initialSnapshot) {
               lastEventSequence = Math.max(lastEventSequence, eventSequence);
             }
+            // Same-version reads still refresh synchronization time and expiring locations.
+            options.onUpdate(snapshot);
+            if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
+            lastSnapshotAt = now();
           }
-          // Publish every successful snapshot read, including unchanged snapshots, so
-          // consumers can report the real last-sync time and refresh expiring locations.
-          options.onUpdate(snapshot);
-          if (pendingReplayCursor !== null) lastEventSequence = pendingReplayCursor;
-          lastSnapshotAt = now();
         })(),
         new Promise<never>((_, reject) => {
           timeout = schedule(() => reject(new Error("MISSION_TRACKING_REQUEST_TIMEOUT")), requestTimeout);
