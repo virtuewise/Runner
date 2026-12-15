@@ -134,6 +134,7 @@ export default function OutboxOperationsScreen() {
         ) : (
           <>
             {metrics ? (
+              <>
             <View style={styles.metrics}>
               <RunnerMetricTile label="Pending" value={metrics.pending} />
               <RunnerMetricTile label="Leased" value={metrics.leased} />
@@ -153,6 +154,7 @@ export default function OutboxOperationsScreen() {
                 AVG DELIVERY · {formatDurationSeconds(metrics.averageDeliveryLatencySeconds)}
               </Text>
             </RunnerCard>
+              </>
             ) : null}
 
             <View style={styles.section}>
