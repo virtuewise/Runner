@@ -1,6 +1,19 @@
-# RUNNER Documentation
+# RUNNER documentation
 
 Documentation is part of the engineering system. Each artifact must state status, owner, review date, evidence and related implementation. Never describe a proposal as deployed or verified.
+
+## Start here
+
+| Need | Read |
+| --- | --- |
+| Understand the product | [Vision](PRODUCT/VISION.md) · [PRD](PRODUCT/PRD.md) · [Product foundation](PRODUCT-FOUNDATION.md) |
+| Understand the system | [Architecture](ARCHITECTURE.md) · [Data model](DATA-MODEL.md) · [API contract](API-CONTRACT.md) · [ADRs](adr/) |
+| Run the repository locally | [Local development](OPERATIONS/LOCAL-DEVELOPMENT.md) · [Engineering standards](ENGINEERING-STANDARDS.md) · [Contribution guide](../CONTRIBUTING.md) |
+| Operate the platform | [CI/CD](OPERATIONS/CI-CD.md) · [Observability](OPERATIONS/OBSERVABILITY.md) · [Runbooks](runbooks/) · [Disaster recovery](OPERATIONS/INFRASTRUCTURE-DR.md) |
+| Review security and privacy | [Security and privacy](SECURITY-PRIVACY.md) · [Dependency risk acceptances](SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md) · [Custody evidence](OPERATIONS/CUSTODY-EVIDENCE-INTEGRITY.md) |
+| Assess release readiness | [Runner acceptance](OPERATIONS/RUNNER-1.0-ACCEPTANCE.md) · [Release checklist](OPERATIONS/RUNNER-RELEASE-CHECKLIST.md) · [Go-live gates](GO-LIVE.md) |
+
+The repository README is the entry point for project status and dynamic CI badges. This index is the source map for design, implementation, verification and operations documents.
 
 ## Lifecycle
 
@@ -17,7 +30,14 @@ Documentation is part of the engineering system. Each artifact must state status
 
 Proposed · Accepted · In progress · Implemented · Verified · Operational · Deprecated. Implemented does not mean deployed; verified must name environment and evidence.
 
-## Index
+## Evidence and ownership rules
+
+- Every operational or security document names an owner and review date.
+- Claims about CI, builds, migrations or provider readiness link to a workflow, artifact, log or named environment.
+- A design document describes intent. It does not prove that the corresponding code or service is deployed.
+- Release approval comes from [GO-LIVE.md](GO-LIVE.md), not from a README badge or a passing unit test alone.
+
+## Detailed index
 
 - Engineering governance: ENGINEERING-STANDARDS.md
 - Security: SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md
@@ -33,3 +53,7 @@ Proposed · Accepted · In progress · Implemented · Verified · Operational ·
 ## Current baseline
 
 Expo client foundation, mission domain engine, relay candidate planner, PostgreSQL schema/repository adapter and initial Fetch-based mission API. Production deployment and external provider integrations remain pending.
+
+## Automated documentation checks
+
+Documentation changes trigger the [Documentation validation workflow](../.github/workflows/docs-validation.yml). The workflow currently validates the OpenAPI contract and installs the locked dependency set. Other CI workflows validate TypeScript, dependency advisories, mission/PostgreSQL integration, Android builds, Rust and lint rules. See the repository [status badges](../README.md#repository-status) for the latest `main` results.

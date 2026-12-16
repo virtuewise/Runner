@@ -2,6 +2,17 @@
 
 ## The movement network for a world that never stops moving
 
+[![Node.js CI and dependency audit](https://img.shields.io/github/actions/workflow/status/virtuewise/Runner/node.js.yml?branch=main&label=CI%20%2B%20dependency%20audit&logo=github)](https://github.com/virtuewise/Runner/actions/workflows/node.js.yml)
+[![Mission Engine](https://img.shields.io/github/actions/workflow/status/virtuewise/Runner/mission-engine.yml?branch=main&label=mission%20engine&logo=postgresql)](https://github.com/virtuewise/Runner/actions/workflows/mission-engine.yml)
+[![Android native build](https://img.shields.io/github/actions/workflow/status/virtuewise/Runner/android-native.yml?branch=main&label=android%20native&logo=android)](https://github.com/virtuewise/Runner/actions/workflows/android-native.yml)
+[![Lint](https://img.shields.io/github/actions/workflow/status/virtuewise/Runner/super-linter.yml?branch=main&label=lint&logo=github)](https://github.com/virtuewise/Runner/actions/workflows/super-linter.yml)
+[![Rust Engine](https://img.shields.io/github/actions/workflow/status/virtuewise/Runner/rust.yml?branch=main&label=rust&logo=rust)](https://github.com/virtuewise/Runner/actions/workflows/rust.yml)
+[![Documentation validation](https://img.shields.io/github/actions/workflow/status/virtuewise/Runner/docs-validation.yml?branch=main&label=docs&logo=readthedocs)](https://github.com/virtuewise/Runner/actions/workflows/docs-validation.yml)
+[![Dependency alerts](https://img.shields.io/github/vulnerability-alerts/virtuewise/Runner?label=dependency%20alerts&logo=github)](https://github.com/virtuewise/Runner/security/dependabot)
+[![Dependency graph](https://deps.dev/badge/github/virtuewise/Runner)](https://deps.dev/repo/github/virtuewise/Runner)
+[![Node version](https://img.shields.io/badge/node-24.x-339933?logo=node.js&logoColor=white)](.nvmrc)
+[![License](https://img.shields.io/github/license/virtuewise/Runner)](LICENSE)
+
 **From the first request to the final handoff, RUNNER is being built to make every movement coordinated, accountable and visible.**
 
 [Product vision](docs/PRODUCT/VISION.md) · [Architecture & decisions](docs/adr/) · [Documentation](docs/README.md) · [Go-live gates](docs/GO-LIVE.md)
@@ -15,6 +26,20 @@ The world has plenty of vehicles, couriers and marketplaces. What is still hard 
 RUNNER is an ambitious, mission-centric logistics network and operating system designed to connect those pieces. A mission may be completed by one Runner or coordinated across multiple eligible Runner legs. Each handoff should be authorized, traceable and supported by evidence.
 
 Our ambition is global. Our approach is disciplined: build a reliable operating core, prove it in real markets, earn trust, and expand with the right local partners and safeguards.
+
+## Repository status
+
+| Area | Current signal | Source of truth |
+| --- | --- | --- |
+| Application and API | Early-stage engineering | [Go-live gates](docs/GO-LIVE.md) |
+| TypeScript, dependency audit and Expo validation | Runs on every `main` push and pull request | [Node.js CI](.github/workflows/node.js.yml) |
+| Mission and PostgreSQL integration | Runs with a PostgreSQL service in CI | [Mission Engine](.github/workflows/mission-engine.yml) |
+| Android | Bundle and native builds run in CI | [Android workflows](.github/workflows/android-native.yml) |
+| Rust compute | Format, Clippy, tests and release build run in CI | [Rust Engine](.github/workflows/rust.yml) |
+| Documentation and API contract | OpenAPI and documentation checks run in CI | [Documentation validation](.github/workflows/docs-validation.yml) |
+| Dependency and security posture | npm audit, Dependabot alerts and security controls are tracked | [Security documentation](docs/SECURITY-PRIVACY.md) |
+
+Badges report the latest GitHub Actions state for `main`. They do not certify production readiness. The [go-live checklist](docs/GO-LIVE.md) remains the release authority.
 
 ## The idea
 
@@ -107,6 +132,18 @@ The current repository is centered on:
 - **Quality:** automated tests, type checking, linting, dependency auditing and CI-based Android native builds.
 
 Technology choices should serve reliability, portability, maintainability and the realities of operating a distributed network—not novelty for its own sake.
+
+## Documentation map
+
+Use the [documentation index](docs/README.md) to find the source of truth for each area. The shortest paths are:
+
+- **Product direction:** [vision](docs/PRODUCT/VISION.md), [PRD](docs/PRODUCT/PRD.md) and [product foundation](docs/PRODUCT-FOUNDATION.md).
+- **Architecture:** [architecture](docs/ARCHITECTURE.md), [data model](docs/DATA-MODEL.md), [API contract](docs/API-CONTRACT.md) and [ADRs](docs/adr/).
+- **Engineering:** [local development](docs/OPERATIONS/LOCAL-DEVELOPMENT.md), [test strategy](docs/QUALITY/TEST-STRATEGY.md) and [contribution guide](CONTRIBUTING.md).
+- **Operations:** [CI/CD](docs/OPERATIONS/CI-CD.md), [live tracking](docs/OPERATIONS/LIVE-MISSION-TRACKING.md), [runbooks](docs/runbooks/) and [release checklist](docs/OPERATIONS/RUNNER-RELEASE-CHECKLIST.md).
+- **Security:** [security and privacy](docs/SECURITY-PRIVACY.md), [dependency risk acceptances](docs/SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md) and the repository [security page](https://github.com/virtuewise/Runner/security).
+
+Documentation uses the lifecycle vocabulary in [`docs/README.md`](docs/README.md). A document marked implemented is not automatically deployed, verified or operational.
 
 ## Get started
 
