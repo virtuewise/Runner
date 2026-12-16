@@ -92,7 +92,7 @@ jobs:
             grep -Eiq 'revoke all on function runner_internal\.notification_for_event' "$recipients"
             grep -Eiq 'grant execute on function runner_internal\.notification_for_event\(text, jsonb\) to runner_api' "$recipients"
           fi
-          client_acl="supabase/migrations/20261216210000_runner_revoke_client_operational_grants.sql"
+          client_acl="supabase/migrations/20261216233000_runner_revoke_client_operational_grants.sql"
           if [[ -f "$client_acl" ]]; then
             for table in runner_profiles runner_capabilities runner_jurisdictions missions mission_legs custody_handovers mission_events idempotency_receipts dispatch_offers transactional_outbox runner_availability_windows runner_location_sharing runner_location_snapshots mission_incidents mission_incident_events custody_evidence_records outbox_replay_audit runner_push_devices push_notification_deliveries runner_role_provisioning_audit; do
               grep -Eiq "revoke all on table public\\.${table} from public, anon, authenticated" "$client_acl"
@@ -125,7 +125,7 @@ jobs:
             "database/migrations/202612070002_outbox_operations.sql|supabase/migrations/20261208210007_runner_outbox_operations.sql"
             "database/migrations/202612160001_push_notifications.sql|supabase/migrations/20261216220000_runner_push_notifications.sql"
             "database/migrations/202612160002_role_provisioning_audit.sql|supabase/migrations/20261216231000_runner_role_provisioning_audit.sql"
-            "database/migrations/20261216210000_runner_revoke_client_operational_grants.sql|supabase/migrations/20261216210000_runner_revoke_client_operational_grants.sql"
+            "database/migrations/20261216233000_runner_revoke_client_operational_grants.sql|supabase/migrations/20261216233000_runner_revoke_client_operational_grants.sql"
           )
           for pair in "${migration_pairs[@]}"; do
             source="${pair%%|*}"
