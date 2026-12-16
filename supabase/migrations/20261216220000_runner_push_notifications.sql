@@ -53,6 +53,14 @@ create index push_deliveries_receipt_idx
   where status = 'sent' and receipt_checked_at is null;
 
 alter table public.runner_push_devices enable row level security;
-revoke all on table public.runner_push_devices from public, anon, authenticated;
 alter table public.push_notification_deliveries enable row level security;
-revoke all on table public.push_notification_deliveries from public, anon, authenticated;
+
+-- Supabase client roles exist only on Supabase; guard the revokes so the same SQL runs on plain PostgreSQL (CI).
+do $client_roles$
+begin
+  if to_regrole('anon') is not null and to_regrole('authenticated') is not null then
+    revoke all on table public.runner_push_devices from public, anon, authenticated;
+    revoke all on table public.push_notification_deliveries from public, anon, authenticated;
+  end if;
+end;
+$client_roles$;
