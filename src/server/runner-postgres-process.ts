@@ -13,6 +13,8 @@ import { startOutboxWorker, type OutboxWorkerHandle } from "./outbox-worker-runt
 import { createPostgresRunnerLocationRetentionStore } from "../domain/mission/postgres-runner-location-retention.ts";
 import { validateRunnerLocationRetentionPolicy, type RunnerLocationRetentionPolicy } from "../domain/mission/location-retention.ts";
 import { startRunnerLocationRetentionWorker } from "./location-retention-worker-runtime.ts";
+import { startPushDeliveryWorker, type PushDeliveryBatchSummary } from "./push-delivery-worker-runtime.ts";
+import type { PushDeliveryPolicy, PushTransport } from "../domain/mission/push-notifications.ts";
 import { startRunnerProcess, type RunnerProcessHandle } from "./runner-process.ts";
 import type { NodeHttpAdapterOptions } from "./node-http-adapter.ts";
 import {
@@ -36,6 +38,11 @@ export interface RunnerPostgresProcessOptions {
   readonly onError: (error: unknown) => void;
   readonly outboxPolicy?: OutboxPolicy;
   readonly outboxPollIntervalMs?: number;
+  /** When provided, pending push notifications are delivered to registered Expo devices. */
+  readonly pushTransport?: PushTransport;
+  readonly pushDeliveryPolicy?: PushDeliveryPolicy;
+  readonly pushDeliveryPollIntervalMs?: number;
+  readonly onPushDeliveryBatch?: (summary: PushDeliveryBatchSummary) => void;
   /** Bounded deletion of expired latest-location snapshots; defaults to 250 rows/minute. */
   readonly locationRetentionPolicy?: RunnerLocationRetentionPolicy;
   readonly locationRetentionPollIntervalMs?: number;
@@ -95,6 +102,7 @@ export async function startRunnerPostgresProcess(
       operations: composition.operationsApi,
       custody: composition.custodyApi,
       outboxOperations: composition.outboxOperationsStore,
+      push: composition.pushApi,
       readinessCheck: async () => {
         const [databaseReady, providers] = await Promise.all([
           createPostgresReadinessProbe(options.pool, options.onError)(),
@@ -139,6 +147,17 @@ export async function startRunnerPostgresProcess(
             : { pollIntervalMs: options.outboxPollIntervalMs }),
           ...(options.onBatch === undefined ? {} : { onBatch: options.onBatch }),
         }));
+        if (options.pushTransport) {
+          workers.push(startPushDeliveryWorker({
+            store: composition.pushDeliveries,
+            transport: options.pushTransport,
+            onError: options.onError,
+            now,
+            ...(options.pushDeliveryPolicy === undefined ? {} : { policy: options.pushDeliveryPolicy }),
+            ...(options.pushDeliveryPollIntervalMs === undefined ? {} : { pollIntervalMs: options.pushDeliveryPollIntervalMs }),
+            ...(options.onPushDeliveryBatch === undefined ? {} : { onBatch: options.onPushDeliveryBatch }),
+          }));
+        }
         const retention = startRunnerLocationRetentionWorker({
           store: createPostgresRunnerLocationRetentionStore(options.pool),
           onError: options.onError,

@@ -60,6 +60,14 @@ export async function signOutRunnerOperationsSession(): Promise<void> {
   const active = locationRuntime;
   locationRuntime = null;
   if (active) await active.signOut();
+  if (configuredClient) {
+    try {
+      const { revokeRunnerPushDeviceOnSignOut } = await import("../mobile/runner-push-registration.ts");
+      await revokeRunnerPushDeviceOnSignOut(configuredClient);
+    } catch {
+      // Sign-out must proceed even when the device binding cannot be revoked.
+    }
+  }
   if (generation !== runtimeGeneration) return;
   clearRunnerOperationsSession();
 }

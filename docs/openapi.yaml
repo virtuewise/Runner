@@ -611,6 +611,57 @@ paths:
         '409': { $ref: '#/components/responses/ApiError' }
         '410': { $ref: '#/components/responses/ApiError' }
         '422': { $ref: '#/components/responses/ApiError' }
+  /v1/push/devices:
+    get:
+      security:
+        - bearerAuth: []
+      summary: List push devices registered by the authenticated account
+      description: Tokens are never returned. Disabled devices report a disabledReason.
+      responses:
+        '200': { description: Registered devices for the verified principal }
+        '401': { $ref: '#/components/responses/ApiError' }
+    post:
+      security:
+        - bearerAuth: []
+      summary: Register this device for server-sent alerts
+      description: The verified principal owns the registration; a client-supplied user ID is ignored. At most 10 devices are kept per account; the least recently seen are trimmed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deviceId, token, platform]
+              properties:
+                deviceId: { type: string, pattern: '^[A-Za-z0-9._:-]{8,128}$' }
+                token: { type: string, pattern: '^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,128}\]$' }
+                platform: { type: string, enum: [android, ios] }
+      responses:
+        '201': { description: Device registered or refreshed }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+  /v1/push/devices/revoke:
+    post:
+      security:
+        - bearerAuth: []
+      summary: Stop alerts for this device
+      description: Marks the device disabled with reason user_revoked and drops its pending deliveries. Revoking another account's device returns 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deviceId]
+              properties:
+                deviceId: { type: string, pattern: '^[A-Za-z0-9._:-]{8,128}$' }
+      responses:
+        '200': { description: Device revoked }
+        '400': { $ref: '#/components/responses/ApiError' }
+        '401': { $ref: '#/components/responses/ApiError' }
+        '404': { $ref: '#/components/responses/ApiError' }
 components:
   securitySchemes:
     bearerAuth:

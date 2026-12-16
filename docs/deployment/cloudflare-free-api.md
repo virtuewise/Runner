@@ -83,6 +83,7 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
    - `RUNNER_MANIFEST_SCREENING_TOKEN`
    - `RUNNER_PRICING_POLICIES_JSON`
    - `RUNNER_PRICING_SERVICE_ACTOR_ID`
+   - `RUNNER_EXPO_ACCESS_TOKEN` — optional; required only when Expo access-token security is enabled for push.
 
 7. Create a free [OpenRouteService account](https://account.heigit.org/) and obtain a free Standard-plan API key from its [plans page](https://openrouteservice.org/plans/).
 
@@ -113,6 +114,7 @@ The Worker expects:
 - `RUNNER_MANIFEST_SCREENING_URL`, `RUNNER_MANIFEST_SCREENING_HEALTH_URL` and `RUNNER_MANIFEST_SCREENING_TOKEN` — real fail-closed screening provider.
 - `RUNNER_PRICING_POLICIES_JSON` — owner-approved, non-zero quote policy.
 - `RUNNER_PRICING_SERVICE_ACTOR_ID` — trusted service actor UUID.
+- `RUNNER_EXPO_ACCESS_TOKEN` — optional server-only Expo access token for the Push API. Push delivery is driven by the Worker cron maintenance pass in batches of 10 to stay within the Free CPU budget; receipts are checked on later passes.
 
 OpenRouteService results require attribution in the app: `© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors`. No database password or service-role key is exposed to the Android client. The Worker verifies Supabase access tokens against the issuer JWKS and derives roles from trusted claims.
 

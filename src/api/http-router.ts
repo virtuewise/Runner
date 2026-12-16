@@ -32,11 +32,17 @@ export interface CustodyApiHandlers {
   issue(request: Request): Promise<Response>;
   confirm(request: Request, challengeId: string): Promise<Response>;
 }
+export interface PushApiHandlers {
+  register(request: Request): Promise<Response>;
+  list(request: Request): Promise<Response>;
+  revoke(request: Request): Promise<Response>;
+}
 export interface RunnerApiRouterDependencies {
   readonly missionApi: ApiRequestHandler;
   readonly operations: OperationsApiHandlers;
   readonly custody: CustodyApiHandlers;
   readonly outboxOperations: OutboxOperationsApiHandlers;
+  readonly push?: PushApiHandlers;
 }
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const jsonNotFound = () => new Response(JSON.stringify({ error: "ROUTE_NOT_FOUND" }), {
@@ -93,6 +99,11 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     if (custodyMatch) return deps.custody.confirm(request, custodyMatch[1]!);
 
     if (pathname === "/v1/custody/challenges") return deps.custody.issue(request);
+    if (pathname === "/v1/push/devices") {
+      if (!deps.push) return jsonNotFound();
+      return request.method === "GET" ? deps.push.list(request) : deps.push.register(request);
+    }
+    if (pathname === "/v1/push/devices/revoke" && deps.push) return deps.push.revoke(request);
     if (pathname === "/v1/runner/location-sharing") return deps.operations.runnerLocationSharing(request);
     if (pathname === "/v1/runner/location") return deps.operations.runnerLocation(request);
     if (pathname === "/v1/runner/availability") return deps.operations.runnerAvailability(request);

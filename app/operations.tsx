@@ -36,6 +36,7 @@ import {
   RunnerNotice,
   RunnerTopBar,
 } from "../src/ui/components/index.ts";
+import { RunnerAlertsCard } from "../src/ui/operations/RunnerAlertsCard.tsx";
 import { friendlyApiError } from "../src/ui/format/presentation.ts";
 import {
   DispatchWorkspace,
@@ -541,6 +542,8 @@ export default function OperationsScreen() {
             );
           })}
         </View>
+
+        <RunnerAlertsCard sessionReady={sessionReady} />
 
         <View style={s.sectionHead}>
           <View style={{ flex: 1, minWidth: 200 }}>

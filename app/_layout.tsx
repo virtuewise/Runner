@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Network from "expo-network";
 import { Stack } from "expo-router";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
@@ -15,9 +15,16 @@ import {
   isRunnerNetworkAvailable,
   isRunnerNetworkRecovery,
 } from "../src/mobile/runner-network-state.ts";
+import { configureRunnerForegroundNotifications } from "../src/mobile/runner-push-registration.ts";
+import { useRunnerPushNavigation } from "../src/mobile/runner-push-navigation.ts";
+
+if (Platform.OS === "android" || Platform.OS === "ios") {
+  configureRunnerForegroundNotifications();
+}
 
 export default function RootLayout() {
   const networkAvailable = useRef<boolean | null>(null);
+  useRunnerPushNavigation();
 
   useEffect(() => {
     void runnerSupabaseAuth.restore().then(session => {

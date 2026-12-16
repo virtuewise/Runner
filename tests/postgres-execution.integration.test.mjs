@@ -69,6 +69,27 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     const legOne=randomUUID(),legTwo=randomUUID();
     const now=new Date(),start=new Date(now.getTime()-60_000),end=new Date(now.getTime()+3_600_000);
     const stamp=now.toISOString();
+
+    const pushDevices=createPostgresPushDeviceStore(pool);
+    const pushDeliveries=createPostgresPushDeliveryStore(pool);
+    const pushDevice=await pushDevices.register({userId:requester,now:stamp,
+      registration:{deviceId:"integration-device-1",token:"ExponentPushToken[integration_1234]",platform:"android"}});
+    assert.equal(pushDevice.enabled,true);
+    const reregistered=await pushDevices.register({userId:requester,now:stamp,
+      registration:{deviceId:"integration-device-1",token:"ExponentPushToken[integration_1234]",platform:"android"}});
+    assert.equal(reregistered.deviceId,"integration-device-1");
+    const deviceRow=await pool.query(`select id from public.runner_push_devices where device_id=$1`,[pushDevice.deviceId]);
+    await pool.query(`insert into public.push_notification_deliveries
+      (outbox_message_id,user_id,device_id,event_type,route,title,body,available_at)
+      values($1,$2,$3,'mission.status_changed',$4,'Mission updated','Mission status is now quoted.',$5)`,
+      [randomUUID(),requester,deviceRow.rows[0].id,`/mission/${mission}`,stamp]);
+    const pushBatch=await processPushDeliveries({store:pushDeliveries,now:stamp,
+      transport:{async send(messages){return messages.map(()=>({status:"ok",id:randomUUID()}));},async receipts(){return new Map();}}});
+    assert.deepEqual([pushBatch.claimed,pushBatch.sent],[1,1]);
+    assert.equal(await pushDevices.revoke({userId:requester,deviceId:"integration-device-1",now:stamp}),true);
+    assert.equal(await pushDevices.revoke({userId:runner,deviceId:"integration-device-1",now:stamp}),false);
+    assert.equal((await pushDevices.list(requester))[0].disabledReason,"user_revoked");
+
     await pool.query(`insert into public.runner_profiles(runner_id,identity_status,qualification_status,is_active,
       vehicle_class,max_active_legs) values($1,'verified','qualified',true,'car',1)`,[runner]);
     await pool.query(`insert into public.runner_capabilities(runner_id,capability_code,status) values($1,'sealed_parcel','verified')`,[runner]);
@@ -552,3 +573,5 @@ test("PostgreSQL execution integration: migrations, concurrent dispatch, offer l
     }
   }
 });
+import { createPostgresPushDeviceStore, createPostgresPushDeliveryStore } from "../src/domain/mission/postgres-push-notifications.ts";
+import { processPushDeliveries } from "../src/domain/mission/push-notifications.ts";

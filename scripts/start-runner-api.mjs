@@ -1,5 +1,6 @@
 import { createRunnerPostgresPool } from "../src/server/postgres-pool.ts";
 import { startSupabaseRunnerPostgresProcess } from "../src/server/supabase-runner-postgres-process.ts";
+import { createExpoPushTransport } from "../src/server/expo-push-transport.ts";
 import {
   createManifestScreeningAdapter,
   createOpenRouteServiceDistanceEstimator,
@@ -73,6 +74,8 @@ const pool = createRunnerPostgresPool({
 });
 const onError = error => console.error("Runner API error:", error instanceof Error ? error.name : "unknown");
 const timeoutFetch = (url, signal) => fetch(url, { method: "GET", headers: { accept: "application/json" }, redirect: "error", signal });
+const expoAccessToken = process.env.RUNNER_EXPO_ACCESS_TOKEN?.trim() || undefined;
+if (expoAccessToken && expoAccessToken.length > 1024) throw new Error("RUNNER_EXPO_ACCESS_TOKEN is too long");
 
 const processHandle = await startSupabaseRunnerPostgresProcess({
   pool,
@@ -91,6 +94,7 @@ const processHandle = await startSupabaseRunnerPostgresProcess({
     pricingServiceActorId,
   },
   outboxPublisher: createSupabaseRealtimeOutboxPublisher(pool),
+  pushTransport: createExpoPushTransport(expoAccessToken ? { accessToken: expoAccessToken } : {}),
   http: { publicOrigin },
   onError,
   providers: [

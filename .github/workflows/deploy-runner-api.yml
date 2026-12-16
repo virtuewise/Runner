@@ -29,6 +29,7 @@ jobs:
       RUNNER_MANIFEST_SCREENING_TOKEN: ${{ secrets.RUNNER_MANIFEST_SCREENING_TOKEN }}
       RUNNER_PRICING_POLICIES_JSON: ${{ secrets.RUNNER_PRICING_POLICIES_JSON }}
       RUNNER_PRICING_SERVICE_ACTOR_ID: ${{ secrets.RUNNER_PRICING_SERVICE_ACTOR_ID }}
+      RUNNER_EXPO_ACCESS_TOKEN: ${{ secrets.RUNNER_EXPO_ACCESS_TOKEN }}
       EXPO_PUBLIC_RUNNER_API_URL: ${{ vars.EXPO_PUBLIC_RUNNER_API_URL }}
     steps:
       - name: Check out source
@@ -139,6 +140,7 @@ jobs:
             RUNNER_MANIFEST_SCREENING_TOKEN: process.env.RUNNER_MANIFEST_SCREENING_TOKEN,
             RUNNER_PRICING_POLICIES_JSON: process.env.RUNNER_PRICING_POLICIES_JSON,
             RUNNER_PRICING_SERVICE_ACTOR_ID: process.env.RUNNER_PRICING_SERVICE_ACTOR_ID,
+            ...(process.env.RUNNER_EXPO_ACCESS_TOKEN ? { RUNNER_EXPO_ACCESS_TOKEN: process.env.RUNNER_EXPO_ACCESS_TOKEN } : {}),
           };
           fs.writeFileSync(".cloudflare-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
           NODE

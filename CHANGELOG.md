@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — Push notifications and CI repair (2026-12-16)
+
+### Added
+
+- Expo push notifications: permission-gated device registration (`POST/GET /v1/push/devices`, `POST /v1/push/devices/revoke`), server-side recipient resolution from published outbox events (`runner_internal.notification_for_event`), lease-fenced delivery with capped back-off, receipt checks, disable-on-unregistered and revoke on sign-out.
+- Alerts settings card on the operations screen with enable/turn-off states in all 12 locales.
+- Allow-listed notification deep links (`/operations`, `/mission/<uuid>`) with cold-start tap handling and a high-importance `runner-alerts` Android channel.
+- `docs/OPERATIONS/PUSH-NOTIFICATIONS.md`, OpenAPI paths, optional `RUNNER_EXPO_ACCESS_TOKEN` deploy secret, and unit/PostgreSQL integration tests.
+
+### Fixed
+
+- Removed a pasted duplicate style block with literal `\n` in `app/operations.tsx` that broke typecheck and the Android bundle on main.
+
+### Dependencies
+
+- Added `expo-notifications`.
+
 ## Unreleased — Repository trust and security documentation (2026-12-16)
 
 ### Added

@@ -14,11 +14,14 @@ import {
 } from "./runner-provider-adapters.ts";
 import { processOutboxBatch } from "../domain/mission/outbox-worker.ts";
 import { DEFAULT_OUTBOX_POLICY } from "./outbox-worker-runtime.ts";
+import { DEFAULT_PUSH_DELIVERY_POLICY } from "../domain/mission/push-notifications.ts";
 import {
   DEFAULT_RUNNER_LOCATION_RETENTION_POLICY,
   purgeExpiredRunnerLocations,
 } from "../domain/mission/location-retention.ts";
 import { createPostgresRunnerLocationRetentionStore } from "../domain/mission/postgres-runner-location-retention.ts";
+import { createExpoPushTransport } from "./expo-push-transport.ts";
+import { runPushDeliveryOnce } from "./push-delivery-worker-runtime.ts";
 
 const MAX_REQUEST_BODY_BYTES = 1_048_576;
 const PROVIDER_HEALTH_CACHE_MS = 15_000;
@@ -27,6 +30,7 @@ const EDGE_RETENTION_POLICY = Object.freeze({
   ...DEFAULT_RUNNER_LOCATION_RETENTION_POLICY,
   batchSize: 100,
 });
+const EDGE_PUSH_POLICY = Object.freeze({ ...DEFAULT_PUSH_DELIVERY_POLICY, batchSize: 10 });
 
 interface HyperdriveBinding {
   readonly connectionString: string;
@@ -43,6 +47,8 @@ export interface RunnerCloudflareEnv {
   readonly RUNNER_MANIFEST_SCREENING_TOKEN: string;
   readonly RUNNER_PRICING_POLICIES_JSON: string;
   readonly RUNNER_PRICING_SERVICE_ACTOR_ID: string;
+  /** Optional Expo enhanced-security access token; server-side only. */
+  readonly RUNNER_EXPO_ACCESS_TOKEN?: string;
 }
 
 export interface RunnerCloudflareExecutionContext {
@@ -285,6 +291,9 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
       },
     });
     const outboxPublisher = createSupabaseRealtimeOutboxPublisher(pool);
+    const pushTransport = createExpoPushTransport({
+      ...(env.RUNNER_EXPO_ACCESS_TOKEN ? { accessToken: env.RUNNER_EXPO_ACCESS_TOKEN } : {}),
+    });
     const providerRegistry = createProviderRegistry({
       providers: [
         {
@@ -392,6 +401,7 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
       operations: composition.operationsApi,
       custody: composition.custodyApi,
       outboxOperations: composition.outboxOperationsStore,
+      push: composition.pushApi,
       readinessCheck,
       providerHealthCheck,
     }, reportError);
@@ -419,6 +429,13 @@ async function createRuntime(env: RunnerCloudflareEnv): Promise<RunnerCloudflare
           policy: EDGE_RETENTION_POLICY,
         }),
       ]);
+      // Publishing the outbox triggers Supabase push enqueueing; deliver in the same run.
+      await runPushDeliveryOnce({
+        store: composition.pushDeliveries,
+        transport: pushTransport,
+        now: new Date().toISOString(),
+        policy: EDGE_PUSH_POLICY,
+      });
     };
     const dispose = async () => {
       await pool.end().catch(reportError);

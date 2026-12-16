@@ -459,5 +459,33 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       );
     },
 
+    /** Registers this device for server-sent alerts. The server derives the owner from the verified token. */
+    async registerPushDevice(input: {
+      readonly deviceId: string; readonly token: string; readonly platform: "android" | "ios";
+    }): Promise<PushDeviceView> {
+      if (!/^[A-Za-z0-9._:-]{8,128}$/.test(input.deviceId)) throw new Error("Invalid push device ID");
+      if (!/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,128}\]$/.test(input.token))
+        throw new Error("Invalid Expo push token");
+      if (input.platform !== "android" && input.platform !== "ios") throw new Error("Invalid push platform");
+      const result = await session.post<{ device: PushDeviceView }>("/v1/push/devices", {
+        deviceId: input.deviceId, token: input.token, platform: input.platform,
+      });
+      if (!result?.device || result.device.deviceId !== input.deviceId)
+        throw new Error("Invalid push device acknowledgement");
+      return result.device;
+    },
+
+    async revokePushDevice(deviceId: string): Promise<void> {
+      if (!/^[A-Za-z0-9._:-]{8,128}$/.test(deviceId)) throw new Error("Invalid push device ID");
+      await session.post("/v1/push/devices/revoke", { deviceId });
+    },
+
+    async listPushDevices(): Promise<readonly PushDeviceView[]> {
+      const result = await session.get<{ devices: readonly PushDeviceView[] }>("/v1/push/devices");
+      if (!result || !Array.isArray(result.devices)) throw new Error("Invalid push device response");
+      return result.devices;
+    },
+
   };
 }
+import type { PushDeviceView } from "../domain/mission/push-notifications.ts";

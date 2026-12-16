@@ -10,6 +10,13 @@
       "expo-router",
       "@maplibre/maplibre-react-native",
       [
+        "expo-notifications",
+        {
+          "color": "#435027",
+          "defaultChannel": "runner-alerts"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow RUNNER to share your location during an active mission. Sharing can be stopped at any time.",

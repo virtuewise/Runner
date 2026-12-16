@@ -42,7 +42,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-10:
 - **Maps** — Implemented: native MapLibre view with real map tiles, mission-coordinate pins and explicit location permission; tested: build/config validation; deployed: map client code; verified: no complete real mission map journey; assessment: Partial. The current map intentionally does not claim road geometry or ETA.
 - **Routing** — Implemented: authenticated OpenRouteService Directions V2 adapter and deployment-time route smoke test; tested: provider tests and Worker integration CI; deployed: no production key configured; verified: no live mission route; assessment: Blocked pending free-plan key and deployment.
 - **Manifest screening** — Implemented: fail-closed adapter; tested: adapter tests; deployed: no screening provider configured; verified: no approved live manifest; assessment: Blocked.
-- **Notifications and live events** — Implemented: transactional outbox and private Realtime Broadcast persistence-verification wrapper; tested: publisher tests and isolated migration test added, CI pending; deployed: no Runner API/worker; verified: no device notification or live tracking journey; assessment: Blocked.
+- **Notifications and live events** — Implemented: transactional outbox, private Realtime Broadcast persistence-verification wrapper, and Expo push (permission-gated device registration, server-side recipient resolution from the outbox trigger, lease-fenced delivery with retries, receipt checks, disable-on-unregistered, allow-listed deep links, revoke on sign-out); tested: publisher tests, isolated migration test and `tests/push-notifications.test.mjs`; deployed: no Runner API/worker, push migrations not yet applied to the live project; verified: no device notification or live tracking journey; assessment: Blocked pending deployment, EAS project ID and physical-device verification. See `PUSH-NOTIFICATIONS.md`.
 - **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted language selection and a small shared dictionary (approximately 19 keys); tested: locale negotiation tests; deployed: language foundation in the app; verified: requester, runner, dispatch and trust screens remain substantially hardcoded; assessment: Partial, not complete.
 - **Payments** — Intentionally disabled by explicit product decision. No payment provider, card collection or payout workflow is enabled. Do not add payment dependencies without a separate explicit decision.
 - **API runtime** — Implemented: Node.js 24 API container plus Cloudflare Workers/Hyperdrive adapter and guarded manual deploy workflow.
@@ -68,7 +68,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-10:
 
 - [ ] Complete translations for every requester, runner, dispatch and trust screen, including validation, errors, accessibility labels and status text across all 12 locales.
 - [ ] Consent-first foreground/background location behavior, retention and revocation on physical devices.
-- [ ] Push notification registration, delivery, retries and deep links.
+- [~] Push notification registration, delivery, retries and deep links — implemented in code with automated tests; pending: apply push migrations, set `expo.extra.eas.projectId` (EAS init), deploy the Worker with optional `RUNNER_EXPO_ACCESS_TOKEN`, and verify on a physical device.
 - [ ] Trust and safety administration, incident queues and audited privileged actions.
 - [ ] Monitoring, structured logs, actionable alerts, backup policy and tested restore procedure.
 - [ ] Privacy, legal, item restrictions, insurance, support, claims and emergency processes approved for the launch geography.
@@ -98,6 +98,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-10:
 - 2026-12-09: PR #125 added strict API-origin validation and stopped identity-only sessions from being treated as operational sessions; CI is in progress.
 - 2026-12-10: PR #127 adds a Cloudflare Workers/Hyperdrive adapter, a 10 ms CPU-bounded Free-plan deployment workflow, polling-based tracking, a dedicated `runner_api` role, verified private Realtime publishing and authenticated OpenRouteService routing; none of these changes is deployed yet.
 - 2026-12-10: PR #128 embeds a MapLibre mission map with pickup, destination and the latest server-confirmed consented runner location. It does not claim turn-by-turn route geometry or ETA.
+- 2026-12-16: Main CI red from a pasted style block in `app/operations.tsx` (commit `8647949`) was fixed on PR #136. Expo push notifications, role-aware recipient resolution, the delivery worker, the alerts settings card and 12-locale strings were added; unit tests pass locally and PostgreSQL integration runs in CI. No device notification journey has been verified.
 
 ## Change discipline
 
