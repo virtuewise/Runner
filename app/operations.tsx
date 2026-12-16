@@ -693,7 +693,7 @@ const s = StyleSheet.create({
   offlineNotice: { backgroundColor: "#F5E9C9", borderColor: "#A77A2D", borderWidth: 1, borderRadius: 14, padding: 14, gap: 7 },
   offlineHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   offlineTitle: { color: "#5B451C", fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
-  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },\n  offlineNotice: { backgroundColor: "#F5E9C9", borderColor: "#A77A2D", borderWidth: 1, borderRadius: 14, padding: 14, gap: 7 },\n  offlineHeader: { flexDirection: "row", alignItems: "center", gap: 8 },\n  offlineTitle: { color: "#5B451C", fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },\n  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },
+  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },
   tabs: {
     flexDirection: "row",
     flexWrap: "wrap",
