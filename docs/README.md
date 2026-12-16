@@ -13,7 +13,7 @@ Documentation is part of the engineering system. Each artifact must state status
 | Review security and privacy | [Security policy](../SECURITY.md) · [Security and privacy](SECURITY-PRIVACY.md) · [Dependency risk acceptances](SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md) · [Custody evidence](OPERATIONS/CUSTODY-EVIDENCE-INTEGRITY.md) |
 | Assess release readiness | [Runner acceptance](OPERATIONS/RUNNER-1.0-ACCEPTANCE.md) · [Release checklist](OPERATIONS/RUNNER-RELEASE-CHECKLIST.md) · [Go-live gates](GO-LIVE.md) |
 
-The repository README is the entry point for project status and dynamic CI badges. This index is the source map for design, implementation, verification and operations documents.
+The repository readme is the entry point for project status and dynamic CI badges. This index is the source map for design, implementation, verification and operations documents.
 
 ## Lifecycle
 
@@ -35,7 +35,7 @@ Proposed · Accepted · In progress · Implemented · Verified · Operational ·
 - Every operational or security document names an owner and review date.
 - Claims about CI, builds, migrations or provider readiness link to a workflow, artifact, log or named environment.
 - A design document describes intent. It does not prove that the corresponding code or service is deployed.
-- Release approval comes from [GO-LIVE.md](GO-LIVE.md), not from a README badge or a passing unit test alone.
+- Release approval comes from [GO-LIVE.md](GO-LIVE.md), not from a readme badge or a passing unit test alone.
 
 ## Detailed index
 
@@ -56,4 +56,8 @@ Expo client foundation, mission domain engine, relay candidate planner, PostgreS
 
 ## Automated documentation checks
 
-Documentation changes trigger the [Documentation validation workflow](../.github/workflows/docs-validation.yml). The workflow currently validates the OpenAPI contract and installs the locked dependency set. Other CI workflows validate TypeScript, dependency advisories, mission/PostgreSQL integration, Android builds, Rust and lint rules. See the repository [status badges](../README.md#repository-status) for the latest `main` results.
+Documentation changes trigger the [Documentation validation workflow](../.github/workflows/docs-validation.yml).
+The workflow currently validates the OpenAPI contract and installs the locked dependency set.
+Other CI workflows validate TypeScript, dependency advisories, mission/PostgreSQL integration,
+Android builds, Rust and linter rules. See the repository [status badges](../README.md#repository-status)
+for the latest `main` results.

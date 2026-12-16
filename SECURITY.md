@@ -6,11 +6,11 @@ RUNNER is early-stage engineering software. It is not approved for production lo
 
 Security fixes are applied to the default branch first. Release tags are supported only when the related release documentation identifies an active support window.
 
-| Version or branch | Support status |
-| --- | --- |
-| `main` | Best-effort security fixes and dependency updates |
-| Preview tags | Review the matching release notes and go-live evidence before use |
-| Older tags | Not actively supported unless explicitly documented |
+| Version or branch | Support status                                                    |
+| ----------------- | ----------------------------------------------------------------- |
+| `main`            | Best-effort security fixes and dependency updates                 |
+| Preview tags      | Review the matching release notes and go-live evidence before use |
+| Older tags        | Not actively supported unless explicitly documented               |
 
 ## Report a vulnerability privately
 

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Added dynamic README badges for CI, dependency auditing, vulnerability alerts, dependency graph status, platform version and licensing.
+- Added dynamic readme badges for CI, dependency auditing, vulnerability alerts, dependency graph status, platform version and licensing.
 - Added a repository status table that links engineering claims to their GitHub Actions workflow or source-of-truth document.
 - Added `SECURITY.md` with supported-branch guidance, private vulnerability reporting, disclosure expectations and report-quality requirements.
 
