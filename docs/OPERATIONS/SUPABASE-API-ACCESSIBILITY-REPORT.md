@@ -14,14 +14,14 @@ The repository is configured to keep operational and location tables behind the 
 
 Requests used the project publishable key and read-only `GET` requests. No data was created or changed.
 
-| Request | Result | Interpretation |
-|---|---:|---|
-| `/rest/v1/profiles?select=id&limit=1` | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied |
-| `/rest/v1/profiles` with `Accept-Profile: public` | HTTP 401, PostgreSQL `42501` | Explicit `public` schema resolves; anonymous `SELECT` is denied |
-| `/rest/v1/runner_role_requests?select=id&limit=1` | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied |
+| Request                                                       |                       Result | Interpretation                                                  |
+| ------------------------------------------------------------- | ---------------------------: | --------------------------------------------------------------- |
+| `/rest/v1/profiles?select=id&limit=1`                         | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied                    |
+| `/rest/v1/profiles` with `Accept-Profile: public`             | HTTP 401, PostgreSQL `42501` | Explicit `public` schema resolves; anonymous `SELECT` is denied |
+| `/rest/v1/runner_role_requests?select=id&limit=1`             | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied                    |
 | `/rest/v1/runner_role_requests` with `Accept-Profile: public` | HTTP 401, PostgreSQL `42501` | Explicit `public` schema resolves; anonymous `SELECT` is denied |
-| `/rest/v1/runner_location_snapshots?select=*&limit=0` | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied |
-| `/rest/v1/runner_location_snapshots?select=*&limit=1` | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied |
+| `/rest/v1/runner_location_snapshots?select=*&limit=0`         | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied                    |
+| `/rest/v1/runner_location_snapshots?select=*&limit=1`         | HTTP 401, PostgreSQL `42501` | Table resolves; anonymous `SELECT` is denied                    |
 
 The REST root returned `Secret API key required`. That root endpoint is not needed for table requests made with the publishable key.
 
@@ -78,7 +78,16 @@ The harness is safe to repeat: it creates no users and writes no rows.
 
 ## Security hardening
 
-1. **Keep the Dashboard as the exposed-schema authority.** A role-level `pgrst.db_schemas` value overrides the Dashboard list and produces `PGRST106` when the requested schema is absent. Check with `select rolname, rolconfig from pg_catalog.pg_roles where rolname = 'authenticator';` and clear a stale pin with `alter role authenticator reset "pgrst.db_schemas";`. Pinning the role to `public` alone silently hides any schema added later.
+1. **Keep the Dashboard as the exposed-schema authority.** A role-level `pgrst.db_schemas` value overrides the Dashboard list and produces `PGRST106` when the requested schema is absent. Check the `authenticator` role configuration with:
+
+   ```sql
+   select rolname, rolconfig
+   from pg_catalog.pg_roles
+   where rolname = 'authenticator';
+   ```
+
+   Clear a stale pin with `alter role authenticator reset "pgrst.db_schemas";`. Pinning the role to `public` alone silently hides any schema added later.
+
 2. **Verify owner scope with a confirmed disposable identity.** Signup is open but email confirmation is not automatic, so a real signed-in test needs a confirmed address or an admin-created user that is deleted afterwards.
 3. **Keep operational and location tables off the direct Data API.** No `anon` or `authenticated` grant exists on `runner_location_snapshots`; keep it that way and serve location data through the trusted Runner API with mission-scoped consent checks.
 4. **Re-run the anonymous probe after any schema or grant change.** The expected result is HTTP 401 with `42501`, never an empty `200`.
