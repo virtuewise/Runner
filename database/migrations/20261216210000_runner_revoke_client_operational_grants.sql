@@ -5,42 +5,48 @@
 begin;
 
 do $runner_acl$
-declare
-  table_name text;
-  operational_tables text[] := array[
-    'runner_profiles',
-    'runner_capabilities',
-    'runner_jurisdictions',
-    'missions',
-    'mission_legs',
-    'custody_handovers',
-    'mission_events',
-    'idempotency_receipts',
-    'dispatch_offers',
-    'transactional_outbox',
-    'runner_availability_windows',
-    'runner_location_sharing',
-    'runner_location_snapshots',
-    'mission_incidents',
-    'mission_incident_events',
-    'custody_evidence_records',
-    'outbox_replay_audit',
-    'runner_push_devices',
-    'push_notification_deliveries',
-    'runner_role_provisioning_audit'
-  ];
 begin
   if to_regrole('anon') is not null and to_regrole('authenticated') is not null then
-    foreach table_name in array operational_tables loop
-      execute format(
-        'alter table public.%I enable row level security',
-        table_name
-      );
-      execute format(
-        'revoke all on table public.%I from public, anon, authenticated',
-        table_name
-      );
-    end loop;
+    alter table public.runner_profiles enable row level security;
+    execute 'revoke all on table public.runner_profiles from public, anon, authenticated';
+    alter table public.runner_capabilities enable row level security;
+    execute 'revoke all on table public.runner_capabilities from public, anon, authenticated';
+    alter table public.runner_jurisdictions enable row level security;
+    execute 'revoke all on table public.runner_jurisdictions from public, anon, authenticated';
+    alter table public.missions enable row level security;
+    execute 'revoke all on table public.missions from public, anon, authenticated';
+    alter table public.mission_legs enable row level security;
+    execute 'revoke all on table public.mission_legs from public, anon, authenticated';
+    alter table public.custody_handovers enable row level security;
+    execute 'revoke all on table public.custody_handovers from public, anon, authenticated';
+    alter table public.mission_events enable row level security;
+    execute 'revoke all on table public.mission_events from public, anon, authenticated';
+    alter table public.idempotency_receipts enable row level security;
+    execute 'revoke all on table public.idempotency_receipts from public, anon, authenticated';
+    alter table public.dispatch_offers enable row level security;
+    execute 'revoke all on table public.dispatch_offers from public, anon, authenticated';
+    alter table public.transactional_outbox enable row level security;
+    execute 'revoke all on table public.transactional_outbox from public, anon, authenticated';
+    alter table public.runner_availability_windows enable row level security;
+    execute 'revoke all on table public.runner_availability_windows from public, anon, authenticated';
+    alter table public.runner_location_sharing enable row level security;
+    execute 'revoke all on table public.runner_location_sharing from public, anon, authenticated';
+    alter table public.runner_location_snapshots enable row level security;
+    execute 'revoke all on table public.runner_location_snapshots from public, anon, authenticated';
+    alter table public.mission_incidents enable row level security;
+    execute 'revoke all on table public.mission_incidents from public, anon, authenticated';
+    alter table public.mission_incident_events enable row level security;
+    execute 'revoke all on table public.mission_incident_events from public, anon, authenticated';
+    alter table public.custody_evidence_records enable row level security;
+    execute 'revoke all on table public.custody_evidence_records from public, anon, authenticated';
+    alter table public.outbox_replay_audit enable row level security;
+    execute 'revoke all on table public.outbox_replay_audit from public, anon, authenticated';
+    alter table public.runner_push_devices enable row level security;
+    execute 'revoke all on table public.runner_push_devices from public, anon, authenticated';
+    alter table public.push_notification_deliveries enable row level security;
+    execute 'revoke all on table public.push_notification_deliveries from public, anon, authenticated';
+    alter table public.runner_role_provisioning_audit enable row level security;
+    execute 'revoke all on table public.runner_role_provisioning_audit from public, anon, authenticated';
 
     execute 'alter default privileges for role postgres in schema public revoke all on tables from public, anon, authenticated';
     execute 'alter default privileges for role postgres in schema public revoke all on sequences from public, anon, authenticated';
