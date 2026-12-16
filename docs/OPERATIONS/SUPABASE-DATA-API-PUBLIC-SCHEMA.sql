@@ -41,7 +41,7 @@ commit;
 -- supplied. This is the legacy in-database configuration path. On hosted
 -- Supabase, prefer the Dashboard Data API exposed-schema/default configuration
 -- if this role-level statement is not permitted.
-alter role authenticator set pgrst.db_schemas = 'public';
+alter role authenticator set "pgrst.db_schemas" to 'public';
 
 -- Refresh PostgREST's configuration and schema cache without a restart.
 notify pgrst, 'reload config';
@@ -67,8 +67,11 @@ select
   c.relname as table_name,
   c.relrowsecurity as row_level_security_enabled,
   c.relforcerowsecurity as row_level_security_forced
-from pg_class c
-join pg_namespace n on n.oid = c.relnamespace
-where n.nspname = 'public'
+from pg_catalog.pg_class as c
+where c.relnamespace = (
+  select n.oid
+  from pg_catalog.pg_namespace as n
+  where n.nspname = 'public'
+)
   and c.relname in ('profiles', 'runner_role_requests', 'runner_location_sharing', 'runner_location_snapshots')
 order by c.relname;
