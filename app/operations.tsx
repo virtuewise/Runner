@@ -518,20 +518,10 @@ export default function OperationsScreen() {
         />
 
         <View style={s.heading}>
-          <View style={s.identityRow}>
-            <Text style={s.eyebrow}>{t("ops.eyebrow")}</Text>
-            {accountRole ? (
-              <RunnerStatusBadge
-                label={`ROLE: ${accountRole.replaceAll("_", " ")}`}
-                tone="accent"
-              />
-            ) : null}
-          </View>
-          <Text style={s.title}>{t("ops.title")}</Text>
+          <Text style={s.eyebrow}>{t("ops.eyebrow")} · {accountRole?.replaceAll("_", " ").toUpperCase() ?? "ACCOUNT"}</Text>
+          <Text style={s.title}>Your work, in motion.</Text>
           <Text style={s.subtitle}>
-            {accountEmail
-              ? `Signed in as ${accountEmail}. All queues and mutations are enforced server-side against your verified role.`
-              : t("ops.subtitle")}
+            {accountEmail ? accountEmail : t("ops.subtitle")}
           </Text>
         </View>
 
@@ -576,11 +566,13 @@ export default function OperationsScreen() {
         </View>
 
         {!sessionReady && identityAuthenticated ? (
-          <RunnerNotice
-            title="IDENTITY VERIFIED · API SESSION OFFLINE"
-            body="Your Runner identity is signed in securely on this device. Live dispatch, mission creation, availability and telemetry are paused until the Runner API origin is online and verified."
-            tone="warning"
-          />
+          <View style={s.offlineNotice} accessibilityLiveRegion="polite">
+            <View style={s.offlineHeader}>
+              <RunnerLiveSignal active={false} size={8} />
+              <Text style={s.offlineTitle}>API CONNECTION UNAVAILABLE</Text>
+            </View>
+            <Text style={s.offlineCopy}>Your account is signed in, but live actions are paused until Runner services reconnect. Your data has not been replaced with demo content.</Text>
+          </View>
         ) : !sessionReady ? (
           <RunnerNotice
             title={t("ops.authRequired")}
@@ -692,11 +684,11 @@ export default function OperationsScreen() {
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: RunnerTheme.color.canvas },
   page: { width: "100%", maxWidth: 1020, alignSelf: "center", paddingHorizontal: 20, paddingBottom: 48, gap: 14 },
-  heading: { paddingTop: 10, gap: 8 },
+  heading: { paddingTop: 2, gap: 5 },
   identityRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
   eyebrow: { color: RunnerTheme.color.live, fontSize: 10, fontWeight: "900", letterSpacing: 1.8 },
-  title: { color: RunnerTheme.color.text, fontSize: 34, lineHeight: 39, fontWeight: "900", letterSpacing: -1.2 },
-  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 13, lineHeight: 20, maxWidth: 680 },
+  title: { color: RunnerTheme.color.text, fontSize: 29, lineHeight: 34, fontWeight: "900", letterSpacing: -0.9 },
+  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 12, lineHeight: 18, maxWidth: 680 },\n  offlineNotice: { backgroundColor: "#F5E9C9", borderColor: "#A77A2D", borderWidth: 1, borderRadius: 14, padding: 14, gap: 7 },\n  offlineHeader: { flexDirection: "row", alignItems: "center", gap: 8 },\n  offlineTitle: { color: "#5B451C", fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },\n  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },
   tabs: {
     flexDirection: "row",
     flexWrap: "wrap",
