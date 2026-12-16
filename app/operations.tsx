@@ -32,6 +32,7 @@ import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
 import {
   RunnerButton,
   RunnerCard,
+  RunnerLiveSignal,
   RunnerNotice,
   RunnerStatusBadge,
   RunnerTopBar,
@@ -688,7 +689,11 @@ const s = StyleSheet.create({
   identityRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
   eyebrow: { color: RunnerTheme.color.live, fontSize: 10, fontWeight: "900", letterSpacing: 1.8 },
   title: { color: RunnerTheme.color.text, fontSize: 29, lineHeight: 34, fontWeight: "900", letterSpacing: -0.9 },
-  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 12, lineHeight: 18, maxWidth: 680 },\n  offlineNotice: { backgroundColor: "#F5E9C9", borderColor: "#A77A2D", borderWidth: 1, borderRadius: 14, padding: 14, gap: 7 },\n  offlineHeader: { flexDirection: "row", alignItems: "center", gap: 8 },\n  offlineTitle: { color: "#5B451C", fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },\n  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },
+  subtitle: { color: RunnerTheme.color.textSecondary, fontSize: 12, lineHeight: 18, maxWidth: 680 },
+  offlineNotice: { backgroundColor: "#F5E9C9", borderColor: "#A77A2D", borderWidth: 1, borderRadius: 14, padding: 14, gap: 7 },
+  offlineHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  offlineTitle: { color: "#5B451C", fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
+  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },\n  offlineNotice: { backgroundColor: "#F5E9C9", borderColor: "#A77A2D", borderWidth: 1, borderRadius: 14, padding: 14, gap: 7 },\n  offlineHeader: { flexDirection: "row", alignItems: "center", gap: 8 },\n  offlineTitle: { color: "#5B451C", fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },\n  offlineCopy: { color: RunnerTheme.color.text, fontSize: 12, lineHeight: 18 },
   tabs: {
     flexDirection: "row",
     flexWrap: "wrap",
