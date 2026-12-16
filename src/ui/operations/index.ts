@@ -8,8 +8,9 @@ export { RequesterWorkspace } from "./RequesterWorkspace.tsx";
 export type { RequesterWorkspaceProps } from "./RequesterWorkspace.tsx";
 export { RunnerWorkspace } from "./RunnerWorkspace.tsx";
 export type { RunnerWorkspaceProps } from "./RunnerWorkspace.tsx";
+export { RunnerNextActionCard } from "./RunnerNextActionCard.tsx";
+export type { RunnerNextActionCardProps } from "./RunnerNextActionCard.tsx";
 export { DispatchWorkspace } from "./DispatchWorkspace.tsx";
 export type { DispatchWorkspaceProps } from "./DispatchWorkspace.tsx";
 export { TrustWorkspace } from "./TrustWorkspace.tsx";
 export type { TrustWorkspaceProps } from "./TrustWorkspace.tsx";
-

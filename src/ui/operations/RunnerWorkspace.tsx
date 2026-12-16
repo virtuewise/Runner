@@ -19,6 +19,7 @@ import {
   RunnerStatusBadge,
 } from "../components/index.ts";
 import { formatCountdownRemaining, placeLabel, statusTone } from "../format/presentation.ts";
+import { RunnerNextActionCard } from "./RunnerNextActionCard.tsx";
 
 export interface RunnerWorkspaceProps {
   readonly offers: readonly RunnerOfferInboxItem[];
@@ -29,6 +30,10 @@ export interface RunnerWorkspaceProps {
   readonly availabilityBusy: boolean;
   readonly locationBusy: boolean;
   readonly pendingOfferId: string | null;
+  readonly loadState: "idle" | "loading" | "ready" | "error";
+  readonly online: boolean;
+  readonly lastSyncedAt: string | null;
+  readonly errorMessage?: string | null;
   readonly locale: RunnerLocale;
   readonly t: (key: RunnerTranslationKey) => string;
   readonly onSetAvailability: (status: "available" | "unavailable") => void;
@@ -37,6 +42,7 @@ export interface RunnerWorkspaceProps {
   readonly onOpenMap: () => void;
   readonly onOpenMission: (missionId: string) => void;
   readonly onOpenCustody: (assignment: RunnerAssignedWorkItem) => void;
+  readonly onRetry: () => void;
 }
 
 function nextActionLabel(action: RunnerAssignedWorkItem["nextAction"]): string {
@@ -62,6 +68,10 @@ export function RunnerWorkspace({
   availabilityBusy,
   locationBusy,
   pendingOfferId,
+  loadState,
+  online,
+  lastSyncedAt,
+  errorMessage,
   locale,
   t,
   onSetAvailability,
@@ -70,6 +80,7 @@ export function RunnerWorkspace({
   onOpenMap,
   onOpenMission,
   onOpenCustody,
+  onRetry,
 }: RunnerWorkspaceProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -85,6 +96,19 @@ export function RunnerWorkspace({
 
   return (
     <View style={s.stack}>
+      <RunnerNextActionCard
+        assignment={assignedWork[0] ?? null}
+        loadState={loadState}
+        online={online}
+        lastSyncedAt={lastSyncedAt}
+        locale={locale}
+        errorMessage={errorMessage ?? null}
+        onRetry={onRetry}
+        onPrimaryAction={assignment => isCustodyAction(assignment.nextAction)
+          ? onOpenCustody(assignment)
+          : onOpenMission(assignment.missionId)}
+        onOpenMission={onOpenMission}
+      />
       <View style={s.metrics}>
         <RunnerMetricTile
           label="Pending Offers"

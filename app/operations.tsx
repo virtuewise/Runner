@@ -105,6 +105,8 @@ export default function OperationsScreen() {
   const [dispatchOfferNotice, setDispatchOfferNotice] = useState<string | null>(null);
   const [incidents, setIncidents] = useState<readonly IncidentQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [networkAvailable, setNetworkAvailable] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [pendingOfferId, setPendingOfferId] = useState<string | null>(null);
   const [pendingIncidentId, setPendingIncidentId] = useState<string | null>(null);
   const [pendingSafetyMissionId, setPendingSafetyMissionId] = useState<string | null>(null);
@@ -158,6 +160,7 @@ export default function OperationsScreen() {
         setIncidents(await client.getIncidentQueue());
       }
       setLoadState("ready");
+      setLastSyncedAt(new Date().toISOString());
     } catch (cause) {
       setLoadState("error");
       setError(friendlyApiError(cause));
@@ -185,6 +188,7 @@ export default function OperationsScreen() {
 
     const applyNetworkState = (state: Network.NetworkState) => {
       online = isRunnerNetworkAvailable(state);
+      setNetworkAvailable(online);
       synchronize();
     };
 
@@ -197,12 +201,14 @@ export default function OperationsScreen() {
       }
       void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
         online = false;
+        setNetworkAvailable(false);
         synchronize();
       });
     });
 
     void Network.getNetworkStateAsync().then(applyNetworkState).catch(() => {
       online = false;
+      setNetworkAvailable(false);
       synchronize();
     });
 
@@ -620,6 +626,10 @@ export default function OperationsScreen() {
             availabilityBusy={availabilityBusy}
             locationBusy={locationBusy}
             pendingOfferId={pendingOfferId}
+            loadState={loadState}
+            online={networkAvailable}
+            lastSyncedAt={lastSyncedAt}
+            errorMessage={error}
             locale={locale}
             t={t}
             onSetAvailability={status => void setAvailabilityWindow(status)}
@@ -631,6 +641,7 @@ export default function OperationsScreen() {
               pathname: "/custody/[missionId]/[legId]",
               params: { missionId: assignment.missionId, legId: assignment.legId },
             })}
+            onRetry={() => void refresh()}
           />
         ) : workspace === "dispatch" ? (
           <DispatchWorkspace
