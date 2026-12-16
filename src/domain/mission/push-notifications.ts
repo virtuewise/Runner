@@ -13,7 +13,6 @@ export type PushPlatform = (typeof PUSH_PLATFORM_VALUES)[number];
 
 export type PushDisableReason =
   | "device_not_registered"
-  | "invalid_credentials"
   | "user_revoked";
 
 const EXPO_TOKEN_PATTERN = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,128}\]$/;
@@ -235,10 +234,10 @@ export async function processPushDeliveries(input: {
 
     const errorCode = transportFailed ? "transport_unavailable" : ticket?.errorCode ?? "unknown_ticket_error";
     if (!transportFailed && PERMANENT_TICKET_ERRORS.has(errorCode)) {
-      if (errorCode === "DeviceNotRegistered" || errorCode === "InvalidCredentials") {
-        const reason: PushDisableReason = errorCode === "DeviceNotRegistered"
-          ? "device_not_registered" : "invalid_credentials";
-        await input.store.disableDevice({ deviceRowId: delivery.deviceRowId, reason, at: input.now });
+      if (errorCode === "DeviceNotRegistered") {
+        await input.store.disableDevice({
+          deviceRowId: delivery.deviceRowId, reason: "device_not_registered", at: input.now,
+        });
         result.devicesDisabled += 1;
       }
       if (await input.store.fail({ id: delivery.id, leaseToken: delivery.leaseToken, failedAt: input.now, errorCode }))
