@@ -17,6 +17,7 @@ import runnerIcon from "../assets/runner-icon.png";
 import runnerMark from "../assets/runner-mark.png";
 import { runnerSupabaseAuth } from "../src/mobile/supabase-auth.ts";
 import { connectRunnerIdentity } from "../src/mobile/runner-auth-runtime.ts";
+import type { RunnerAgenda } from "../src/mobile/runner-profile.ts";
 import { useRunnerLanguage, type RunnerTranslationKey } from "../src/i18n/runner-language.tsx";
 import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
 import {
@@ -46,6 +47,8 @@ export default function AuthenticationScreen() {
   const { t } = useRunnerLanguage();
   const [mode, setMode] = useState<Mode>("sign_in");
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [agenda, setAgenda] = useState<RunnerAgenda>("requester");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -62,7 +65,7 @@ export default function AuthenticationScreen() {
     setNotice(null);
     try {
       if (mode === "sign_up") {
-        const session = await runnerSupabaseAuth.signUp(email, password, name);
+        const session = await runnerSupabaseAuth.signUp(email, password, name, { phone, agenda });
         if (!session) {
           setNotice(t("auth.accountRequestNotice"));
           setMode("sign_in");
@@ -152,6 +155,48 @@ export default function AuthenticationScreen() {
                     editable={!busy}
                   />
                 </View>
+              ) : null}
+
+              {mode === "sign_up" ? (
+                <>
+                  <View style={s.field}>
+                    <Text style={s.label}>PHONE NUMBER · OPTIONAL</Text>
+                    <TextInput
+                      value={phone}
+                      onChangeText={setPhone}
+                      placeholder="+27 00 000 0000"
+                      placeholderTextColor={RunnerTheme.color.textSecondary}
+                      keyboardType="phone-pad"
+                      autoComplete="tel"
+                      maxLength={32}
+                      style={s.input}
+                      editable={!busy}
+                    />
+                  </View>
+                  <View style={s.field}>
+                    <Text style={s.label}>YOUR RUNNER AGENDA</Text>
+                    <Text style={s.fieldHint}>This records a role request. Every new account starts as a requester until a trusted operator approves a change.</Text>
+                    <View style={s.agendaGrid}>
+                      {([
+                        ["runner", "RUNNER", "Carry active missions"],
+                        ["requester", "REQUESTER", "Create and track missions"],
+                        ["dispatcher", "DISPATCH", "Coordinate qualified Runners"],
+                        ["trust_operator", "TRUST", "Protect safety and custody"],
+                      ] as const).map(([value, label, detail]) => (
+                        <Pressable
+                          key={value}
+                          accessibilityRole="radio"
+                          accessibilityState={{ selected: agenda === value }}
+                          onPress={() => setAgenda(value)}
+                          style={[s.agendaOption, agenda === value ? s.agendaOptionActive : null]}
+                        >
+                          <Text style={[s.agendaLabel, agenda === value ? s.agendaLabelActive : null]}>{label}</Text>
+                          <Text style={[s.agendaDetail, agenda === value ? s.agendaDetailActive : null]}>{detail}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+                </>
               ) : null}
 
               <View style={s.field}>
@@ -300,4 +345,22 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     fontSize: 15,
   },
+  fieldHint: { color: RunnerTheme.color.textSecondary, fontSize: 12, lineHeight: 17 },
+  agendaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  agendaOption: {
+    flexGrow: 1,
+    flexBasis: "46%",
+    minHeight: 82,
+    padding: 12,
+    gap: 5,
+    borderRadius: RunnerTheme.radius.control,
+    borderWidth: 1,
+    borderColor: RunnerTheme.color.line,
+    backgroundColor: RunnerTheme.color.surfaceRaised,
+  },
+  agendaOptionActive: { borderColor: RunnerTheme.color.signal, backgroundColor: RunnerTheme.color.signal },
+  agendaLabel: { color: RunnerTheme.color.text, fontSize: 11, fontWeight: "900", letterSpacing: 0.8 },
+  agendaLabelActive: { color: RunnerTheme.color.canvas },
+  agendaDetail: { color: RunnerTheme.color.textSecondary, fontSize: 11, lineHeight: 15 },
+  agendaDetailActive: { color: "#DCE8D2" },
 });

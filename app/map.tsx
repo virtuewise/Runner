@@ -10,6 +10,8 @@ import { straightLineDistanceKm } from "../src/mobile/free-geocoding.ts";
 import { RunnerTheme } from "../src/ui/theme/runner-design-system.ts";
 import { RunnerButton, RunnerNotice, RunnerStatusBadge, RunnerTopBar } from "../src/ui/components/index.ts";
 import { buildRouteGeoJson } from "../src/ui/format/presentation.ts";
+import type { DispatcherQueueItem } from "../src/domain/mission/network-operations-queries.ts";
+import { getRunnerOperationsClient } from "../src/api/operations-runtime.ts";
 
 type Coordinate = { latitude: number; longitude: number };
 const MAP_STYLE =
@@ -48,7 +50,29 @@ export default function MissionMapScreen() {
   const [error, setError] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
+  const [globalMissions, setGlobalMissions] = useState<readonly DispatcherQueueItem[]>([]);
+  const [globalAsOf, setGlobalAsOf] = useState<string | null>(null);
+  const [globalBusy, setGlobalBusy] = useState(false);
   const locationWatch = useRef<Location.LocationSubscription | null>(null);
+
+  const globalMode = !pickup && !destination && !runner;
+
+  const refreshGlobal = async () => {
+    const client = getRunnerOperationsClient();
+    if (!client) { setError("GLOBAL TRACKING REQUIRES AN ACTIVE OPERATIONS SESSION"); return; }
+    setGlobalBusy(true); setError(null);
+    try {
+      const result = await client.getGlobalTracking(250);
+      setGlobalMissions(result.missions);
+      setGlobalAsOf(result.asOf);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "GLOBAL TRACKING UNAVAILABLE");
+    } finally { setGlobalBusy(false); }
+  };
+
+  useEffect(() => {
+    if (globalMode) void refreshGlobal();
+  }, [globalMode]);
 
   useEffect(() => () => {
     locationWatch.current?.remove();
@@ -58,7 +82,10 @@ export default function MissionMapScreen() {
   const routePoints = useMemo(() => [pickup, runner, destination].filter((value): value is Coordinate => value !== null), [pickup, runner, destination]);
   const routeGeoJson = useMemo(() => buildRouteGeoJson(routePoints), [routePoints]);
   const directKm = pickup && destination ? straightLineDistanceKm(pickup, destination) : null;
-  const allPoints = [pickup, destination, runner, deviceLocation].filter((value): value is Coordinate => value !== null);
+  const globalPoints = globalMissions
+    .map(item => item.runnerLocation ? { latitude: item.runnerLocation.latitude, longitude: item.runnerLocation.longitude } : null)
+    .filter((value): value is Coordinate => value !== null);
+  const allPoints = [...[pickup, destination, runner, deviceLocation], ...globalPoints].filter((value): value is Coordinate => value !== null);
   const imageryPoint = runner ?? deviceLocation ?? pickup ?? destination;
 
   const center = focusGps && deviceLocation
@@ -69,7 +96,7 @@ export default function MissionMapScreen() {
           latitude: allPoints.reduce((sum, point) => sum + point.latitude, 0) / allPoints.length,
         }
       : { longitude: 0, latitude: 0 };
-  const zoom = focusGps && deviceLocation ? 15 : allPoints.length ? 11 : 2;
+  const zoom = focusGps && deviceLocation ? 15 : globalMode && globalPoints.length ? 4 : allPoints.length ? 11 : 2;
 
   const openStreetImagery = async (provider: "osm" | "mapillary") => {
     if (!imageryPoint) return;
@@ -114,16 +141,13 @@ export default function MissionMapScreen() {
         logoSource={runnerIcon}
         backLabel={t("ops.map")}
         onBack={() => router.back()}
-        statusLabel={deviceLocation ? "GPS FIX" : "OPENFREEMAP"}
-        statusActive={Boolean(deviceLocation)}
+        statusLabel={globalMode ? `${globalMissions.length} ACTIVE MISSIONS` : deviceLocation ? "GPS FIX" : "OPENFREEMAP"}
+        statusActive={globalMode ? globalPoints.length > 0 : Boolean(deviceLocation)}
         rightSlot={(
-          <RunnerButton
-            label={t("ops.myLocation")}
-            variant="secondary"
-            compact
-            busy={locating}
-            onPress={() => void locateDevice()}
-          />
+          <View style={s.topActions}>
+            {globalMode ? <RunnerButton label={globalBusy ? "SYNCING…" : "SYNC TRACKING ↻"} variant="secondary" compact busy={globalBusy} onPress={() => void refreshGlobal()} /> : null}
+            {!globalMode ? <RunnerButton label={t("ops.myLocation")} variant="secondary" compact busy={locating} onPress={() => void locateDevice()} /> : null}
+          </View>
         )}
       />
 
@@ -172,6 +196,11 @@ export default function MissionMapScreen() {
               <View style={[s.marker, s.deviceMarker]}><Text style={s.markerText}>●</Text></View>
             </Marker>
           ) : null}
+          {globalMode ? globalMissions.map(item => item.runnerLocation ? (
+            <Marker key={`${item.missionId}:${item.legId}`} id={`global-${item.missionId}-${item.legId}`} lngLat={[item.runnerLocation.longitude, item.runnerLocation.latitude]}>
+              <View style={[s.marker, item.runnerLocationStatus === "fresh" ? s.runnerMarker : s.staleMarker]}><Text style={s.markerText}>R</Text></View>
+            </Marker>
+          ) : null) : null}
         </Map>
 
         {!mapReady && !mapFailed ? (
@@ -190,18 +219,19 @@ export default function MissionMapScreen() {
 
       <View style={s.legendCard}>
         <View style={s.legendTop}>
-          <Text style={s.eyebrow}>{t("ops.missionGeography")}</Text>
+          <Text style={s.eyebrow}>{globalMode ? "GLOBAL ACTIVE MISSION TRACKING" : t("ops.missionGeography")}</Text>
           {directKm !== null ? <RunnerStatusBadge label={`~${directKm.toFixed(1)} KM DIRECT`} tone="info" /> : null}
         </View>
         <View style={s.legendItems}>
+          {globalMode ? <Text style={s.legendItem}>{globalMissions.length} active mission legs · {globalPoints.length} fresh consented locations</Text> : null}
           {pickup ? <Text style={s.legendItem}>P · {first(params.pickupLabel) || "Pickup"}</Text> : null}
           {destination ? <Text style={s.legendItem}>D · {first(params.destinationLabel) || "Destination"}</Text> : null}
           {runner ? <Text style={s.legendItem}>{t("ops.runnerFreshFix")}</Text> : null}
           {deviceLocation ? <Text style={s.legendItem}>{t("ops.deviceFix")}</Text> : null}
-          {!allPoints.length ? <Text style={s.legendItem}>{t("ops.noCoordinates")}</Text> : null}
+          {!allPoints.length ? <Text style={s.legendItem}>{globalMode ? "No active mission location is currently shared or fresh." : t("ops.noCoordinates")}</Text> : null}
         </View>
         <View style={s.actions}>
-          {deviceLocation && routePoints.length ? (
+          {!globalMode && deviceLocation && routePoints.length ? (
             <RunnerButton
               label={focusGps ? "FIT ROUTE" : "CENTER GPS"}
               variant="subtle"
@@ -226,7 +256,7 @@ export default function MissionMapScreen() {
         </View>
         {error ? <RunnerNotice title="LOCATION NOTICE" body={error} tone="warning" /> : null}
         <Text style={s.disclaimer}>
-          {t("ops.mapDisclaimer")} Street-level imagery opens in OpenStreetMap or Mapillary where community coverage exists.
+          {globalMode ? `Server snapshot ${globalAsOf ? new Date(globalAsOf).toLocaleTimeString() : "not verified"}. Only active missions with enabled consent and fresh, accurate coordinates are plotted; stale or private locations remain hidden.` : `${t("ops.mapDisclaimer")} Street-level imagery opens in OpenStreetMap or Mapillary where community coverage exists.`}
         </Text>
       </View>
     </SafeAreaView>
@@ -235,6 +265,7 @@ export default function MissionMapScreen() {
 
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: RunnerTheme.color.canvas, paddingHorizontal: 14 },
+  topActions: { flexDirection: "row", gap: 8 },
   mapWrap: { flex: 1, minHeight: 300, borderRadius: RunnerTheme.radius.card, borderWidth: 1, borderColor: RunnerTheme.color.line, overflow: "hidden", marginTop: 10 },
   map: { flex: 1 },
   mapStatus: { position: "absolute", top: 16, left: 16, right: 16, alignItems: "center", gap: 8, padding: 14, backgroundColor: "#FEFAE0EE", borderRadius: RunnerTheme.radius.control, borderWidth: 1, borderColor: RunnerTheme.color.line },
@@ -243,6 +274,7 @@ const s = StyleSheet.create({
   pickupMarker: { backgroundColor: RunnerTheme.color.live },
   destinationMarker: { backgroundColor: RunnerTheme.color.info },
   runnerMarker: { backgroundColor: "#278D62" },
+  staleMarker: { backgroundColor: RunnerTheme.color.warning },
   deviceMarker: { backgroundColor: RunnerTheme.color.text },
   markerText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
   legendCard: { paddingVertical: 14, paddingHorizontal: 4, gap: 10 },

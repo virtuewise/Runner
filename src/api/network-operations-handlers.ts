@@ -390,5 +390,18 @@ export function createNetworkOperationsHandlers(deps: NetworkOperationsHandlerDe
       const queue = await deps.queries.getDispatcherQueue({ principal, now: deps.now(), limit });
       return json({ queue });
     },
+
+    async globalTracking(request: Request): Promise<Response> {
+      if (request.method !== "GET") return methodNotAllowed();
+      const principal = await deps.authenticate(request);
+      if (!principal) return unauthenticated();
+      if (principal.role !== "dispatcher" && principal.role !== "trust_operator") return forbidden();
+      const rawLimit = new URL(request.url).searchParams.get("limit");
+      const limit = rawLimit === null ? 100 : Number(rawLimit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 250) return invalidRequest();
+      const asOf = deps.now();
+      const queue = await deps.queries.getDispatcherQueue({ principal, now: asOf, limit });
+      return json({ asOf, missions: queue });
+    },
   };
 }

@@ -493,13 +493,21 @@ export default function OperationsScreen() {
           statusLabel={sessionReady ? "API SESSION READY" : identityAuthenticated ? "API OFFLINE" : "SIGNED OUT"}
           statusActive={false}
           rightSlot={(sessionReady || identityAuthenticated) ? (
-            <RunnerButton
-              label={signingOut ? "SIGNING OUT…" : "SIGN OUT"}
-              variant="secondary"
-              compact
-              busy={signingOut}
-              onPress={() => void signOut()}
-            />
+            <View style={s.topActions}>
+              <RunnerButton
+                label="PROFILE"
+                variant="subtle"
+                compact
+                onPress={() => router.push("/profile")}
+              />
+              <RunnerButton
+                label={signingOut ? "SIGNING OUT…" : "SIGN OUT"}
+                variant="secondary"
+                compact
+                busy={signingOut}
+                onPress={() => void signOut()}
+              />
+            </View>
           ) : null}
         />
 
@@ -635,6 +643,7 @@ export default function OperationsScreen() {
             dispatchOfferNotice={dispatchOfferNotice}
             locale={locale}
             t={t}
+            onOpenGlobalMap={() => router.push("/map")}
             onOpenMission={missionId => router.push({ pathname: "/mission/[missionId]", params: { missionId } })}
             onToggleCandidates={legId => void toggleCandidateRecommendations(legId)}
             onConfirmOffer={confirmDispatcherOffer}
@@ -707,6 +716,7 @@ const s = StyleSheet.create({
     paddingTop: 4,
   },
   sectionActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  topActions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   sectionTitle: { color: RunnerTheme.color.text, fontSize: 21, fontWeight: "900", letterSpacing: -0.3 },
   sectionSub: { color: RunnerTheme.color.textSecondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.9, marginTop: 2 },
   loadingTitle: { color: RunnerTheme.color.text, fontSize: 15, fontWeight: "900" },

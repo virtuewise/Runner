@@ -33,6 +33,7 @@ export interface DispatchWorkspaceProps {
   readonly dispatchOfferNotice: string | null;
   readonly locale: RunnerLocale;
   readonly t: (key: RunnerTranslationKey) => string;
+  readonly onOpenGlobalMap: () => void;
   readonly onOpenMission: (missionId: string) => void;
   readonly onToggleCandidates: (legId: string) => void;
   readonly onConfirmOffer: (legId: string, runnerId: string) => void;
@@ -49,6 +50,7 @@ export function DispatchWorkspace({
   dispatchOfferNotice,
   locale,
   t,
+  onOpenGlobalMap,
   onOpenMission,
   onToggleCandidates,
   onConfirmOffer,
@@ -81,6 +83,9 @@ export function DispatchWorkspace({
 
   return (
     <View style={s.stack}>
+      <View style={s.workspaceActions}>
+        <RunnerButton label="OPEN GLOBAL TRACKING MAP ↗" compact onPress={onOpenGlobalMap} />
+      </View>
       {providerHealth ? (
         <RunnerCard style={s.providerCard}>
           <View style={s.cardTop}>
@@ -292,6 +297,7 @@ export function DispatchWorkspace({
 
 const s = StyleSheet.create({
   stack: { gap: 12 },
+  workspaceActions: { flexDirection: "row", justifyContent: "flex-end" },
   providerCard: { gap: 10 },
   providerChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

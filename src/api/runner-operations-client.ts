@@ -208,6 +208,18 @@ export function createRunnerOperationsClient(session: AuthenticatedApiSession) {
       return result.queue;
     },
 
+    async getGlobalTracking(limit = 100): Promise<{
+      readonly asOf: string;
+      readonly missions: readonly DispatcherQueueItem[];
+    }> {
+      const result = await session.get<{ readonly asOf: string; readonly missions: readonly DispatcherQueueItem[] }>(
+        `/v1/operations/global-tracking?limit=${boundedLimit(limit)}`,
+      );
+      if (!result || typeof result.asOf !== "string" || !Array.isArray(result.missions))
+        throw new Error("Invalid global tracking response");
+      return result;
+    },
+
     async getDispatcherCandidateRecommendations(legId: string, limit = 25): Promise<DispatcherCandidateRecommendationSet> {
       const id = resourceId(legId, "dispatch leg ID");
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)

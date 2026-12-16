@@ -163,16 +163,27 @@ export class RunnerSupabaseAuth {
     return await this.accept(payload);
   }
 
-  async signUp(email: string, password: string, displayName: string): Promise<RunnerAuthSession | null> {
+  async signUp(
+    email: string,
+    password: string,
+    displayName: string,
+    options: { readonly phone?: string; readonly agenda?: "runner" | "requester" | "dispatcher" | "trust_operator" } = {},
+  ): Promise<RunnerAuthSession | null> {
     const normalizedEmail = email.trim().toLowerCase();
     const name = displayName.trim();
     if (!normalizedEmail || !password || password.length < 8 || name.length < 1 || name.length > 80) {
       throw new Error("CHECK_EMAIL_PASSWORD_AND_DISPLAY_NAME");
     }
+    const phone = options.phone?.trim() ?? "";
+    if (phone && (phone.length < 7 || phone.length > 32)) throw new Error("PROFILE_PHONE_INVALID");
     const payload = await this.request("signup", {
       email: normalizedEmail,
       password,
-      data: { full_name: name },
+      data: {
+        full_name: name,
+        ...(phone ? { phone } : {}),
+        ...(options.agenda ? { runner_agenda: options.agenda } : {}),
+      },
     });
     if (typeof payload.access_token !== "string") return null;
     return await this.accept(payload);

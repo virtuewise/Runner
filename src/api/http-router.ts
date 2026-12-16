@@ -11,6 +11,7 @@ export interface OperationsApiHandlers {
   runnerAssignments(request: Request): Promise<Response>;
   respondToOffer(request: Request): Promise<Response>;
   dispatcherQueue(request: Request): Promise<Response>;
+  globalTracking(request: Request): Promise<Response>;
   dispatcherCandidateRecommendations(request: Request, legId?: string): Promise<Response>;
   createDispatcherOffer(request: Request, legId?: string): Promise<Response>;
   incidentQueue(request: Request): Promise<Response>;
@@ -100,6 +101,7 @@ export function createRunnerApiRouter(deps: RunnerApiRouterDependencies): ApiReq
     if (pathname === "/v1/runner/offers/respond") return deps.operations.respondToOffer(request);
     if (pathname === "/v1/operations/outbox/dead-letters") return deps.outboxOperations.deadLetters(request);
     if (pathname === "/v1/operations/dispatch-queue") return deps.operations.dispatcherQueue(request);
+    if (pathname === "/v1/operations/global-tracking") return deps.operations.globalTracking(request);
     if (pathname === "/v1/operations/incidents") return deps.operations.incidentQueue(request);
     if (pathname === "/v1/incidents") return deps.operations.reportIncident(request);
     return jsonNotFound();
