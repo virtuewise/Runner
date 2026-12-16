@@ -1,8 +1,8 @@
 # Runner production gap register
 
-**Last evidence review:** 2026-12-10
+**Last evidence review:** 2026-12-16
 
-**Baseline:** main after PR #124 (Android release pipeline) merged; PR #125 merged authentication hardening; PR #127 is implementing the zero-cost API runtime; PR #128 is improving multilingual role screens and live maps.
+**Baseline:** main includes PR #136 (operations syntax/CI repair) and Dependabot PR #134 (MapLibre update). PR #137 is open with push notifications, trusted role provisioning, workstation deployment tooling and an additional operational ACL hardening migration under review.
 
 **Purpose:** distinguish code presence from tested, deployed and production-verified capability. This register is intentionally conservative.
 
@@ -17,15 +17,16 @@
 
 ## Current live evidence snapshot
 
-Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-10:
+Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-16:
 
 - Project is `ACTIVE_HEALTHY`, PostgreSQL 17, region `eu-central-1`.
-- 15 migrations and 18 public operational tables are present.
-- RLS is enabled on all 18 public tables. The four direct authenticated-user policies are owner-scoped policies on `public.profiles`; the other operational tables have no direct client policies or anon/authenticated table grants. Mission, dispatch, location and custody access is intended to pass through the authenticated API.
-- One Auth user and one profile exist. There are zero missions, runner profiles, mission events, custody handovers or custody evidence records.
-- No Supabase Edge Functions are deployed.
-- No production Runner API endpoint has been deployed or verified. PR #127 adds a Cloudflare Workers/Hyperdrive adapter and manual deployment workflow. CI validates the Worker bundle and PostgreSQL integration; Cloudflare account configuration and a successful public readiness check are still outstanding.
-- No public tables are added to the `supabase_realtime` publication. PR #127 adds a private Realtime Broadcast wrapper that verifies persistence before outbox acknowledgement; it is not deployed and is not evidence of a complete device-to-device live tracking journey.
+- 20 migrations and 21 public tables are present. RLS is enabled on all 21 tables.
+- The live ACL audit found explicit `anon` and `authenticated` grants on 17 operational tables. Those tables currently have no client policies, so RLS denies row access, but the grants violate the intended least-privilege boundary. PR #137 adds a corrective migration that revokes these grants and hardens default privileges for both `postgres` and `supabase_admin`; it has not yet been applied to production.
+- Direct authenticated-user policies are limited to owner-scoped `profiles` and `runner_role_requests` policies. Operational mission, dispatch, location, custody, push and audit data is intended to pass through the trusted Runner API.
+- One Auth user and one profile exist. There are zero missions and zero custody handovers; no real mission or physical custody journey has been evidenced.
+- No Supabase Edge Functions are deployed. Push notification tables and recipient-resolution migrations are present in the live migration history, but there is no deployed Runner API/Worker to deliver notifications.
+- No production Runner API endpoint has been deployed or verified. Cloudflare Workers/Hyperdrive deployment tooling exists in the repository, but account configuration and a successful public readiness check remain outstanding.
+- No public tables are added to the `supabase_realtime` publication. Private Realtime Broadcast code is not evidence of a complete device-to-device live tracking journey.
 - The project is a live backend, not proof that a real mission has occurred.
 
 ## Capability assessment
@@ -33,7 +34,7 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-10:
 - **Native Android client** — Implemented: Expo/React Native native project; tested: typecheck and Android bundle pass on PR #128; native Gradle compilation is still in progress; deployed: preview artifact pipeline; verified: no physical-device installation or acceptance evidence; assessment: Foundation.
 - **Supabase Auth** — Implemented: native signup, sign-in, password recovery, secure refresh-token storage and server-side JWT/JWKS verification; tested: automated auth and API tests; deployed: Supabase project active; verified: real-device signup, confirmation, recovery and login not evidenced; assessment: Partially deployed, end-to-end blocked.
 - **Authentication-to-operations handoff** — Implemented: PR #125 now requires a valid API origin and installed authenticated operations session before workspace redirect; tested: pending CI on PR #125; deployed: not merged; verified: not yet; assessment: In review.
-- **Profiles and roles** — Implemented: profile provisioning and server-verified `app_metadata` roles; tested: automated tests; deployed: profile table and role-related schema; verified: requester signup/profile lifecycle on a physical device not evidenced; assessment: Partially deployed. Runner, dispatcher and trust roles must be provisioned by trusted administration, never by client-selected metadata.
+- **Profiles and roles** — Implemented: profile provisioning, server-verified `app_metadata` roles and trusted provisioning script with append-only audit; tested: automated role-domain and PostgreSQL checks; deployed: profile, role-request and role-audit schema; verified: no real operator role grant/revocation and no physical-device onboarding evidence; assessment: Partially deployed. Runner, dispatcher and trust roles must be provisioned by trusted administration, never by client-selected metadata.
 - **Mission domain and persistence** — Implemented: mission lifecycle, transactional repositories, idempotency and event model; tested: domain and PostgreSQL integration CI; deployed: 18-table operational schema; verified: no real mission records or end-to-end journey; assessment: Foundation.
 - **Pricing** — Implemented: quote and policy engine; tested: domain tests; deployed: no production pricing policy configured; verified: no approved live quote; assessment: Blocked.
 - **Dispatch** — Implemented: eligibility-first candidate recommendations and dispatcher-confirmed offers; tested: Rust, PostgreSQL and API contract CI; deployed: no live API/worker; verified: no offer-to-acceptance journey; assessment: Foundation.
@@ -42,9 +43,8 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-10:
 - **Maps** — Implemented: native MapLibre view with real map tiles, mission-coordinate pins and explicit location permission; tested: build/config validation; deployed: map client code; verified: no complete real mission map journey; assessment: Partial. The current map intentionally does not claim road geometry or ETA.
 - **Routing** — Implemented: authenticated OpenRouteService Directions V2 adapter and deployment-time route smoke test; tested: provider tests and Worker integration CI; deployed: no production key configured; verified: no live mission route; assessment: Blocked pending free-plan key and deployment.
 - **Manifest screening** — Implemented: fail-closed adapter; tested: adapter tests; deployed: no screening provider configured; verified: no approved live manifest; assessment: Blocked.
-- **Notifications and live events** — Implemented: transactional outbox, private Realtime Broadcast persistence-verification wrapper, and Expo push (permission-gated device registration, server-side recipient resolution from the outbox trigger, lease-fenced delivery with retries, receipt checks, disable-on-unregistered, allow-listed deep links, revoke on sign-out).
-  Tested: publisher tests, isolated migration test and `tests/push-notifications.test.mjs`; deployed: push migrations and the recipient trigger are applied to the live project, but no Runner API/worker is running; verified: no device notification or live tracking journey; assessment: Blocked pending deployment, EAS project ID and physical-device verification. See `PUSH-NOTIFICATIONS.md`.
-- **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted language selection and a small shared dictionary (approximately 19 keys); tested: locale negotiation tests; deployed: language foundation in the app; verified: requester, runner, dispatch and trust screens remain substantially hardcoded; assessment: Partial, not complete.
+- **Notifications and live events** — Implemented: transactional outbox, private Realtime Broadcast persistence-verification wrapper, and Expo push (permission-gated registration, server-side recipient resolution, lease-fenced retries, receipt checks and allow-listed deep links). Tested: automated unit and PostgreSQL migration checks; a regression fix now prevents project-level Expo credential errors from disabling individual devices; deployed: push migrations and recipient trigger are present in the live migration history, but no Runner API/Worker is deployed; verified: no device notification journey; assessment: Blocked pending deployment, EAS project ID and physical-device verification. See `PUSH-NOTIFICATIONS.md`.
+- **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted language selection and 114 shared translation keys in each of 12 locales; tested: locale negotiation and locale dictionary checks; deployed: language foundation in the app; verified: not every requester, runner, dispatch and trust screen, validation message, accessibility label and error is localized; assessment: Partial, not complete.
 - **Payments** — Intentionally disabled by explicit product decision. No payment provider, card collection or payout workflow is enabled. Do not add payment dependencies without a separate explicit decision.
 - **API runtime** — Implemented: Node.js 24 API container plus Cloudflare Workers/Hyperdrive adapter and guarded manual deploy workflow.
   Tested on PR #127: Worker bundle dry-run, typecheck, API container, OpenAPI, PostgreSQL integration and offline migration validation are required CI gates; deployed: no Worker; verified: public `/ready` has not passed. Assessment: Blocked pending account, database role and real provider configuration.
