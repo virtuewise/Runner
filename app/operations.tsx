@@ -34,7 +34,6 @@ import {
   RunnerCard,
   RunnerLiveSignal,
   RunnerNotice,
-  RunnerStatusBadge,
   RunnerTopBar,
 } from "../src/ui/components/index.ts";
 import { friendlyApiError } from "../src/ui/format/presentation.ts";
