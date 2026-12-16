@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Trusted role provisioning (2026-12-16)
+
+### Provisioning tooling
+
+- `scripts/provision-runner-role.mjs` to list, grant and revoke Runner roles with `--dry-run`/`--yes`, a self-change guard and audited writes.
+- Append-only `runner_role_provisioning_audit` table (RLS, no client grants, update/delete/truncate rejected) in `database/migrations/202612160002_role_provisioning_audit.sql` and its Supabase mirror.
+- `docs/OPERATIONS/ROLE-PROVISIONING.md`, offline migration checks and unit tests.
+
 ## Unreleased — Push notifications and CI repair (2026-12-16)
 
 ### Added

@@ -12,12 +12,12 @@ Runner alerts are server-authored and delivered through the Expo Push API. The c
 
 Recipients:
 
-| Event | Recipients |
-| --- | --- |
-| `dispatch.offer_created` | The offered Runner |
-| `dispatch.offer_accepted`, `declined`, `expired`, `revoked` | Dispatchers |
-| `incident.*` | Dispatchers and trust operators |
-| `mission.status_changed`, `custody.challenge_issued` | Mission requester, assigned Runner and leg Runners |
+| Event                                                       | Recipients                                         |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `dispatch.offer_created`                                    | The offered Runner                                 |
+| `dispatch.offer_accepted`, `declined`, `expired`, `revoked` | Dispatchers                                        |
+| `incident.*`                                                | Dispatchers and trust operators                    |
+| `mission.status_changed`, `custody.challenge_issued`        | Mission requester, assigned Runner and leg Runners |
 
 ## Security
 
