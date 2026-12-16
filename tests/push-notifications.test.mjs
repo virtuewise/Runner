@@ -102,6 +102,20 @@ test("DeviceNotRegistered tickets disable the device and fail the delivery perma
   assert.equal(store.calls.retried.length, 0);
 });
 
+test("InvalidCredentials fails the delivery without disabling registered devices", async () => {
+  const store = fakeDeliveryStore([delivery()]);
+  const transport = {
+    async send() { return [{ status: "error", errorCode: "InvalidCredentials" }]; },
+    async receipts() { return new Map(); },
+  };
+  const result = await processPushDeliveries({ store, transport, now: NOW });
+  assert.equal(result.failed, 1);
+  assert.equal(result.devicesDisabled, 0);
+  assert.equal(store.calls.disabled.length, 0);
+  assert.equal(store.calls.failed[0].errorCode, "InvalidCredentials");
+  assert.equal(store.calls.retried.length, 0);
+});
+
 test("transient failures retry with bounded exponential back-off, then fail at the attempt limit", async () => {
   const first = fakeDeliveryStore([delivery({ attempts: 1 })]);
   const transport = {
