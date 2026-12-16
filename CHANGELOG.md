@@ -8,6 +8,13 @@
 - Append-only `runner_role_provisioning_audit` table (RLS, no client grants, update/delete/truncate rejected) in `database/migrations/202612160002_role_provisioning_audit.sql` and its Supabase mirror.
 - `docs/OPERATIONS/ROLE-PROVISIONING.md`, offline migration checks and unit tests.
 
+## Unreleased — Workstation deployment tooling (2026-12-16)
+
+### Deployment
+
+- `scripts/deploy-runner-api.mjs` deploys the Worker from a workstation (`wrangler login` or a token) with the same validation, secret upload, routing smoke test and `/ready` polling as the GitHub workflow.
+- `docs/deployment/pricing-policy.example.json` pricing template, `.markdownlint.json` heading rule, unit tests and a local deployment guide.
+
 ## Unreleased — Push notifications and CI repair (2026-12-16)
 
 ### Added
