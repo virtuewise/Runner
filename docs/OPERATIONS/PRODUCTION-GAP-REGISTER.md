@@ -34,7 +34,12 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-16:
 - **Native Android client** — Implemented: Expo/React Native native project; tested: typecheck and Android bundle pass on PR #128; native Gradle compilation is still in progress; deployed: preview artifact pipeline; verified: no physical-device installation or acceptance evidence; assessment: Foundation.
 - **Supabase Auth** — Implemented: native signup, sign-in, password recovery, secure refresh-token storage and server-side JWT/JWKS verification; tested: automated auth and API tests; deployed: Supabase project active; verified: real-device signup, confirmation, recovery and login not evidenced; assessment: Partially deployed, end-to-end blocked.
 - **Authentication-to-operations handoff** — Implemented: PR #125 now requires a valid API origin and installed authenticated operations session before workspace redirect; tested: pending CI on PR #125; deployed: not merged; verified: not yet; assessment: In review.
-- **Profiles and roles** — Implemented: profile provisioning, server-verified `app_metadata` roles and trusted provisioning script with append-only audit; tested: automated role-domain and PostgreSQL checks; deployed: profile, role-request and role-audit schema; verified: no real operator role grant/revocation and no physical-device onboarding evidence; assessment: Partially deployed. Runner, dispatcher and trust roles must be provisioned by trusted administration, never by client-selected metadata.
+- **Profiles and roles** — Implemented: profile provisioning, server-verified `app_metadata`
+  roles and trusted provisioning script with append-only audit; tested: automated role-domain
+  and PostgreSQL checks; deployed: profile, role-request and role-audit schema; verified: no
+  real operator role grant/revocation and no physical-device onboarding evidence; assessment:
+  Partially deployed. Runner, dispatcher and trust roles must be provisioned by trusted
+  administration, never by client-selected metadata.
 - **Mission domain and persistence** — Implemented: mission lifecycle, transactional repositories, idempotency and event model; tested: domain and PostgreSQL integration CI; deployed: 18-table operational schema; verified: no real mission records or end-to-end journey; assessment: Foundation.
 - **Pricing** — Implemented: quote and policy engine; tested: domain tests; deployed: no production pricing policy configured; verified: no approved live quote; assessment: Blocked.
 - **Dispatch** — Implemented: eligibility-first candidate recommendations and dispatcher-confirmed offers; tested: Rust, PostgreSQL and API contract CI; deployed: no live API/worker; verified: no offer-to-acceptance journey; assessment: Foundation.
@@ -43,8 +48,19 @@ Observed against Supabase project `yqztxlfqkmchhjksbkgh` on 2026-12-16:
 - **Maps** — Implemented: native MapLibre view with real map tiles, mission-coordinate pins and explicit location permission; tested: build/config validation; deployed: map client code; verified: no complete real mission map journey; assessment: Partial. The current map intentionally does not claim road geometry or ETA.
 - **Routing** — Implemented: authenticated OpenRouteService Directions V2 adapter and deployment-time route smoke test; tested: provider tests and Worker integration CI; deployed: no production key configured; verified: no live mission route; assessment: Blocked pending free-plan key and deployment.
 - **Manifest screening** — Implemented: fail-closed adapter; tested: adapter tests; deployed: no screening provider configured; verified: no approved live manifest; assessment: Blocked.
-- **Notifications and live events** — Implemented: transactional outbox, private Realtime Broadcast persistence-verification wrapper, and Expo push (permission-gated registration, server-side recipient resolution, lease-fenced retries, receipt checks and allow-listed deep links). Tested: automated unit and PostgreSQL migration checks; a regression fix now prevents project-level Expo credential errors from disabling individual devices; deployed: push migrations and recipient trigger are present in the live migration history, but no Runner API/Worker is deployed; verified: no device notification journey; assessment: Blocked pending deployment, EAS project ID and physical-device verification. See `PUSH-NOTIFICATIONS.md`.
-- **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted language selection and 114 shared translation keys in each of 12 locales; tested: locale negotiation and locale dictionary checks; deployed: language foundation in the app; verified: not every requester, runner, dispatch and trust screen, validation message, accessibility label and error is localized; assessment: Partial, not complete.
+- **Notifications and live events** — Implemented: transactional outbox, private Realtime
+  Broadcast persistence-verification wrapper, and Expo push (permission-gated registration,
+  server-side recipient resolution, lease-fenced retries, receipt checks and allow-listed deep
+  links). Tested: automated unit and PostgreSQL migration checks; a regression fix now prevents
+  project-level Expo credential errors from disabling individual devices; deployed: push
+  migrations and recipient trigger are present in the live migration history, but no Runner
+  API/Worker is deployed; verified: no device notification journey; assessment: Blocked pending
+  deployment, EAS project ID and physical-device verification. See `PUSH-NOTIFICATIONS.md`.
+- **Multilingual UX** — Implemented: 12 locale identifiers, language negotiation, persisted
+  language selection and 114 shared translation keys in each of 12 locales; tested: locale
+  negotiation and locale dictionary checks; deployed: language foundation in the app; verified:
+  not every requester, runner, dispatch and trust screen, validation message, accessibility
+  label and error is localized; assessment: Partial, not complete.
 - **Payments** — Intentionally disabled by explicit product decision. No payment provider, card collection or payout workflow is enabled. Do not add payment dependencies without a separate explicit decision.
 - **API runtime** — Implemented: Node.js 24 API container plus Cloudflare Workers/Hyperdrive adapter and guarded manual deploy workflow.
   Tested on PR #127: Worker bundle dry-run, typecheck, API container, OpenAPI, PostgreSQL integration and offline migration validation are required CI gates; deployed: no Worker; verified: public `/ready` has not passed. Assessment: Blocked pending account, database role and real provider configuration.

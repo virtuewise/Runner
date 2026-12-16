@@ -125,7 +125,7 @@ jobs:
             "database/migrations/202612070002_outbox_operations.sql|supabase/migrations/20261208210007_runner_outbox_operations.sql"
             "database/migrations/202612160001_push_notifications.sql|supabase/migrations/20261216171953_runner_push_notifications.sql"
             "database/migrations/202612160002_role_provisioning_audit.sql|supabase/migrations/20261216173503_runner_role_provisioning_audit.sql"
-            "database/migrations/20261216233000_runner_revoke_client_operational_grants.sql|supabase/migrations/20261216233000_runner_revoke_client_operational_grants.sql"
+            "database/migrations/202612162330_runner_revoke_client_operational_grants.sql|supabase/migrations/20261216233000_runner_revoke_client_operational_grants.sql"
           )
           for pair in "${migration_pairs[@]}"; do
             source="${pair%%|*}"
