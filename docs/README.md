@@ -10,7 +10,7 @@ Documentation is part of the engineering system. Each artifact must state status
 | Understand the system | [Architecture](ARCHITECTURE.md) · [Data model](DATA-MODEL.md) · [API contract](API-CONTRACT.md) · [ADRs](adr/) |
 | Run the repository locally | [Local development](OPERATIONS/LOCAL-DEVELOPMENT.md) · [Engineering standards](ENGINEERING-STANDARDS.md) · [Contribution guide](../CONTRIBUTING.md) |
 | Operate the platform | [CI/CD](OPERATIONS/CI-CD.md) · [Observability](OPERATIONS/OBSERVABILITY.md) · [Runbooks](runbooks/) · [Disaster recovery](OPERATIONS/INFRASTRUCTURE-DR.md) |
-| Review security and privacy | [Security and privacy](SECURITY-PRIVACY.md) · [Dependency risk acceptances](SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md) · [Custody evidence](OPERATIONS/CUSTODY-EVIDENCE-INTEGRITY.md) |
+| Review security and privacy | [Security policy](../SECURITY.md) · [Security and privacy](SECURITY-PRIVACY.md) · [Dependency risk acceptances](SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md) · [Custody evidence](OPERATIONS/CUSTODY-EVIDENCE-INTEGRITY.md) |
 | Assess release readiness | [Runner acceptance](OPERATIONS/RUNNER-1.0-ACCEPTANCE.md) · [Release checklist](OPERATIONS/RUNNER-RELEASE-CHECKLIST.md) · [Go-live gates](GO-LIVE.md) |
 
 The repository README is the entry point for project status and dynamic CI badges. This index is the source map for design, implementation, verification and operations documents.
@@ -40,7 +40,7 @@ Proposed · Accepted · In progress · Implemented · Verified · Operational ·
 ## Detailed index
 
 - Engineering governance: ENGINEERING-STANDARDS.md
-- Security: SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md
+- Security: ../SECURITY.md, SECURITY-PRIVACY.md, SECURITY/DEPENDENCY-RISK-ACCEPTANCES.md
 - Product: PRODUCT/VISION.md, PRODUCT/PRD.md, PRODUCT/COMPETITIVE-RESEARCH.md, PRODUCT/METRICS-TELEMETRY.md, PRODUCT/UX-ACCESSIBILITY.md
 - Architecture: ARCHITECTURE.md, adr/, DATA-MODEL.md, API-CONTRACT.md, SECURITY-PRIVACY.md
 - Quality: QUALITY/TEST-STRATEGY.md, QUALITY/PERFORMANCE.md, QUALITY/UAT.md

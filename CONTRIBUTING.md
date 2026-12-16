@@ -9,6 +9,7 @@ Preserve mission, assignment, custody and audit invariants. Keep domain boundari
 - Use Node.js 24 as declared in `.nvmrc`; the package engine is enforced by npm.
 - Keep the npm lockfile committed and use `npm ci` for reproducible installs once the lockfile baseline is present.
 - Do not add deprecated GitHub Actions or unsupported runtimes. Dependabot proposes weekly updates; review compatibility and changelogs before merging.
+- Report suspected vulnerabilities through [`SECURITY.md`](SECURITY.md), not a public issue or pull request.
 
 ## Rust toolchain
 
@@ -39,6 +40,7 @@ Preserve mission, assignment, custody and audit invariants. Keep domain boundari
 - [ ] Migrations forward-compatible.
 - [ ] Telemetry privacy-safe.
 - [ ] Docs/runbooks updated.
+- [ ] Security-sensitive findings reported privately through [`SECURITY.md`](SECURITY.md).
 - [ ] CI passes and limitations disclosed.
 
 ## Style

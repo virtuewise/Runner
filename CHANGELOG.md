@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — Repository trust and security documentation (2026-12-16)
+
+### Added
+
+- Added dynamic README badges for CI, dependency auditing, vulnerability alerts, dependency graph status, platform version and licensing.
+- Added a repository status table that links engineering claims to their GitHub Actions workflow or source-of-truth document.
+- Added `SECURITY.md` with supported-branch guidance, private vulnerability reporting, disclosure expectations and report-quality requirements.
+
+### Improved
+
+- Reworked the documentation index with start-here navigation, evidence rules and validation coverage.
+- Linked security, dependency-risk, release-readiness and operational documentation from the primary repository entry points.
+
 ## Unreleased — Operational UI & Reliability Hardening (2026-12-14)
 
 - Added modular role-scoped operational workspaces (`RequesterWorkspace`, `RunnerWorkspace`, `DispatchWorkspace`, and `TrustWorkspace`) built with earth-and-olive `RunnerTheme` primitives, tactile press feedback, reduced-motion awareness, and semantic status badges.
