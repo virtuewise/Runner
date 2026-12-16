@@ -1,0 +1,12 @@
+{
+  "ZAR": {
+    "currency": "ZAR",
+    "version": "2026-01-example",
+    "baseMinor": 2500,
+    "perKilometreMinor": 650,
+    "handlingMinor": 0,
+    "platformFeeBasisPoints": 1500,
+    "runnerShareBasisPoints": 8500,
+    "quoteValidityMinutes": 30
+  }
+}

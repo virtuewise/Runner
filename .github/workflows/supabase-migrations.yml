@@ -80,6 +80,34 @@ jobs:
             grep -Eiq 'alter default privileges.*revoke all on sequences from public, anon, authenticated' "$operational"
           fi
 
+          push="supabase/migrations/20261216171953_runner_push_notifications.sql"
+          if [[ -f "$push" ]]; then
+            for table in runner_push_devices push_notification_deliveries; do
+              grep -Eiq "alter table public\\.${table} enable row level security" "$push"
+              grep -Eiq "revoke all on table public\\.${table} from public, anon, authenticated" "$push"
+            done
+          fi
+          recipients="supabase/migrations/20261216172005_runner_push_notification_recipients.sql"
+          if [[ -f "$recipients" ]]; then
+            grep -Eiq 'revoke all on function runner_internal\.notification_for_event' "$recipients"
+            grep -Eiq 'grant execute on function runner_internal\.notification_for_event\(text, jsonb\) to runner_api' "$recipients"
+          fi
+          client_acl="supabase/migrations/20261216233000_runner_revoke_client_operational_grants.sql"
+          if [[ -f "$client_acl" ]]; then
+            for table in runner_profiles runner_capabilities runner_jurisdictions missions mission_legs custody_handovers mission_events idempotency_receipts dispatch_offers transactional_outbox runner_availability_windows runner_location_sharing runner_location_snapshots mission_incidents mission_incident_events custody_evidence_records outbox_replay_audit runner_push_devices push_notification_deliveries runner_role_provisioning_audit; do
+              grep -Eiq "revoke all on table public\\.${table} from public, anon, authenticated" "$client_acl"
+            done
+            grep -Eiq 'alter default privileges for role postgres in schema public revoke all on tables from public, anon, authenticated' "$client_acl"
+            grep -Eiq 'alter default privileges for role supabase_admin in schema public revoke all on tables from public, anon, authenticated' "$client_acl"
+          fi
+
+          roleaudit="supabase/migrations/20261216173503_runner_role_provisioning_audit.sql"
+          if [[ -f "$roleaudit" ]]; then
+            grep -Eiq 'alter table public\.runner_role_provisioning_audit enable row level security' "$roleaudit"
+            grep -Eiq 'revoke all on table public\.runner_role_provisioning_audit from public, anon, authenticated' "$roleaudit"
+            grep -Eiq 'before update or delete on public\.runner_role_provisioning_audit' "$roleaudit"
+          fi
+
           normalize_sql() {
             sed -E \
               -e '/^[[:space:]]*(begin|commit);[[:space:]]*$/Id' \
@@ -95,6 +123,9 @@ jobs:
             "database/migrations/202612040001_custody_evidence_integrity.sql|supabase/migrations/20261208210005_runner_custody_evidence.sql"
             "database/migrations/202612070001_outbox_lease_fencing.sql|supabase/migrations/20261208210006_runner_outbox_lease_fencing.sql"
             "database/migrations/202612070002_outbox_operations.sql|supabase/migrations/20261208210007_runner_outbox_operations.sql"
+            "database/migrations/202612160001_push_notifications.sql|supabase/migrations/20261216171953_runner_push_notifications.sql"
+            "database/migrations/202612160002_role_provisioning_audit.sql|supabase/migrations/20261216173503_runner_role_provisioning_audit.sql"
+            "database/migrations/202612162330_runner_revoke_client_operational_grants.sql|supabase/migrations/20261216233000_runner_revoke_client_operational_grants.sql"
           )
           for pair in "${migration_pairs[@]}"; do
             source="${pair%%|*}"

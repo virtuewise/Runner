@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased — Trusted role provisioning (2026-12-16)
+
+### Provisioning tooling
+
+- `scripts/provision-runner-role.mjs` to list, grant and revoke Runner roles with `--dry-run`/`--yes`, a self-change guard and audited writes.
+- Append-only `runner_role_provisioning_audit` table (RLS, no client grants, update/delete/truncate rejected) in `database/migrations/202612160002_role_provisioning_audit.sql` and its Supabase mirror.
+- `docs/OPERATIONS/ROLE-PROVISIONING.md`, offline migration checks and unit tests.
+
+## Unreleased — Workstation deployment tooling (2026-12-16)
+
+### Deployment
+
+- `scripts/deploy-runner-api.mjs` deploys the Worker from a workstation (`wrangler login` or a token) with the same validation, secret upload, routing smoke test and `/ready` polling as the GitHub workflow.
+- `docs/deployment/pricing-policy.example.json` pricing template, `.markdownlint.json` heading rule, unit tests and a local deployment guide.
+
+## Unreleased — Push notifications and CI repair (2026-12-16)
+
+### Added
+
+- Expo push notifications: permission-gated device registration (`POST/GET /v1/push/devices`, `POST /v1/push/devices/revoke`), server-side recipient resolution from published outbox events (`runner_internal.notification_for_event`), lease-fenced delivery with capped back-off, receipt checks, disable-on-unregistered and revoke on sign-out.
+- Alerts settings card on the operations screen with enable/turn-off states in all 12 locales.
+- Allow-listed notification deep links (`/operations`, `/mission/<uuid>`) with cold-start tap handling and a high-importance `runner-alerts` Android channel.
+- `docs/OPERATIONS/PUSH-NOTIFICATIONS.md`, OpenAPI paths, optional `RUNNER_EXPO_ACCESS_TOKEN` deploy secret, and unit/PostgreSQL integration tests.
+
+### Fixed
+
+- Removed a pasted duplicate style block with literal `\n` in `app/operations.tsx` that broke typecheck and the Android bundle on main.
+
+### Dependencies
+
+- Added `expo-notifications`.
+
 ## Unreleased — Repository trust and security documentation (2026-12-16)
 
 ### Added

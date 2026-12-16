@@ -70,6 +70,12 @@ class PostgresIncidentTransaction implements IncidentTransaction {
       values($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`,
       [input.incidentId,input.sequence,input.actor.actorId,input.actor.role,input.eventType,input.idempotencyKey,
         JSON.stringify(input.payload),input.occurredAt]);
+    if(input.eventType.startsWith("incident.")){
+      // Supabase push trigger resolves dispatcher/trust recipients; local runtimes simply store the message.
+      await this.client.query(`insert into public.transactional_outbox(id,aggregate_id,event_type,payload)
+        values(gen_random_uuid(),$1,$2,$3::jsonb) on conflict(aggregate_id,event_type) do nothing`,
+        [input.incidentId,input.eventType,JSON.stringify({incidentId:input.incidentId,event:input.eventType})]);
+    }
   }
   async placeMissionSafetyHold(input:Parameters<IncidentTransaction["placeMissionSafetyHold"]>[0]){
     await this.client.query("select pg_advisory_xact_lock(hashtextextended($1,0))",[input.missionId+":"+input.actor.actorId+":"+input.idempotencyKey]);

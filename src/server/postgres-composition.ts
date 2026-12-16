@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import type { MissionApiDependencies } from "../api/mission-api.ts";
 import type { CustodyHandlerDependencies } from "../api/custody-handlers.ts";
 import type { NetworkOperationsHandlerDependencies } from "../api/network-operations-handlers.ts";
+import type { PushDeviceHandlerDependencies } from "../api/push-device-handlers.ts";
 import { createPostgresCustodyAuthorization } from "../api/postgres-custody-authorization.ts";
 import { productionCustodyCrypto } from "../domain/mission/production-custody-crypto.ts";
 import {
@@ -16,6 +17,10 @@ import { getIncidentTimeline } from "../domain/mission/incident-operations-queri
 import { createPostgresMissionRepository } from "../domain/mission/postgres-repository.ts";
 import { PostgresCustodyEvidenceQueries } from "../domain/mission/postgres-custody-evidence-queries.ts";
 import { createPostgresOutboxOperationsStore } from "../domain/mission/postgres-outbox-operations.ts";
+import {
+  createPostgresPushDeliveryStore,
+  createPostgresPushDeviceStore,
+} from "../domain/mission/postgres-push-notifications.ts";
 
 export interface RunnerPostgresCompositionOptions {
   /** Pricing, distance and manifest screening remain explicit host policy dependencies. */
@@ -29,6 +34,8 @@ export interface RunnerPostgresComposition {
   readonly custodyEvidenceQueries: PostgresCustodyEvidenceQueries;
   readonly outboxStore: ReturnType<typeof createPostgresOutboxStore>;
   readonly outboxOperationsStore: ReturnType<typeof createPostgresOutboxOperationsStore>;
+  readonly pushApi: Omit<PushDeviceHandlerDependencies, "authenticate" | "now">;
+  readonly pushDeliveries: ReturnType<typeof createPostgresPushDeliveryStore>;
 }
 
 /**
@@ -61,5 +68,9 @@ export function createRunnerPostgresComposition(
     custodyEvidenceQueries: new PostgresCustodyEvidenceQueries(pool),
     outboxStore: createPostgresOutboxStore(pool),
     outboxOperationsStore: createPostgresOutboxOperationsStore(pool),
+    pushApi: {
+      devices: createPostgresPushDeviceStore(pool),
+    },
+    pushDeliveries: createPostgresPushDeliveryStore(pool),
   };
 }

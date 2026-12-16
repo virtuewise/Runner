@@ -83,6 +83,7 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
    - `RUNNER_MANIFEST_SCREENING_TOKEN`
    - `RUNNER_PRICING_POLICIES_JSON`
    - `RUNNER_PRICING_SERVICE_ACTOR_ID`
+   - `RUNNER_EXPO_ACCESS_TOKEN` — optional; required only when Expo access-token security is enabled for push.
 
 7. Create a free [OpenRouteService account](https://account.heigit.org/) and obtain a free Standard-plan API key from its [plans page](https://openrouteservice.org/plans/).
 
@@ -102,6 +103,17 @@ The private `runner_internal.publish_realtime` SECURITY DEFINER wrapper calls th
 10. Keep `EXPO_PUBLIC_RUNNER_ENABLE_EVENT_STREAMS` unset or `false` for the Free runtime. Mission tracking uses bounded snapshot polling instead of a persistent SSE connection on this plan. Build the native Android app again so the API origin is embedded in the app.
 11. Verify signup/sign-in, authenticated API readiness, mission draft, quote, publish, dispatch offer, runner acceptance, location consent, pickup custody and delivery custody on real devices before recording a genuine mission.
 
+### Deploy from your own workstation
+
+`scripts/deploy-runner-api.mjs` performs the same steps as the GitHub workflow without repository secrets. Use it when you prefer not to paste tokens into GitHub.
+
+1. Run `npx wrangler@4.172.1 login` once and pick the account. Alternatively set `CLOUDFLARE_API_TOKEN` in your local `.env`.
+2. Fill the deployment names from `.env.example` in the git-ignored `.env`: account ID, Hyperdrive ID, Supabase URL, OpenRouteService endpoints and key, the real manifest-screening URL, health URL and token, and the pricing policy.
+3. Start from `docs/deployment/pricing-policy.example.json`, replace the numbers with owner-approved amounts and set `RUNNER_PRICING_POLICIES_JSON` to the compact JSON on one line.
+4. Generate the trusted pricing actor UUID with `node -e "console.log(crypto.randomUUID())"` and set `RUNNER_PRICING_SERVICE_ACTOR_ID`.
+5. Preview without deploying: `node --env-file-if-exists=.env scripts/deploy-runner-api.mjs --check`.
+6. Deploy: `node --env-file-if-exists=.env scripts/deploy-runner-api.mjs`. The script creates the Worker, uploads the protected secrets, redeploys, runs one authenticated OpenRouteService route request and polls `/health` and `/ready`. Temporary `wrangler.generated.jsonc` and `.cloudflare-secrets.json` files are git-ignored and deleted afterwards, including on failure.
+
 ## Required runtime configuration
 
 The Worker expects:
@@ -113,6 +125,7 @@ The Worker expects:
 - `RUNNER_MANIFEST_SCREENING_URL`, `RUNNER_MANIFEST_SCREENING_HEALTH_URL` and `RUNNER_MANIFEST_SCREENING_TOKEN` — real fail-closed screening provider.
 - `RUNNER_PRICING_POLICIES_JSON` — owner-approved, non-zero quote policy.
 - `RUNNER_PRICING_SERVICE_ACTOR_ID` — trusted service actor UUID.
+- `RUNNER_EXPO_ACCESS_TOKEN` — optional server-only Expo access token for the Push API. Push delivery is driven by the Worker cron maintenance pass in batches of 10 to stay within the Free CPU budget; receipts are checked on later passes.
 
 OpenRouteService results require attribution in the app: `© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors`. No database password or service-role key is exposed to the Android client. The Worker verifies Supabase access tokens against the issuer JWKS and derives roles from trusted claims.
 

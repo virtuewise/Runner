@@ -512,6 +512,13 @@ class PostgresExecutionTransaction implements ExecutionTransaction {
       metadata:{challengeId:input.challengeId,legId:input.legId,
         ...(input.evidenceId?{evidenceId:input.evidenceId}:{}),
         ...(input.evidenceType?{evidenceType:input.evidenceType}:{})}});
+    if(input.type==="custody.challenge_issued"){
+      // Supabase push trigger resolves recipients; local runtimes simply store the message.
+      await this.client.query(`insert into public.transactional_outbox(id,aggregate_id,event_type,payload)
+        values(gen_random_uuid(),$1,'custody.challenge_issued',$2::jsonb)
+        on conflict(aggregate_id,event_type) do nothing`,
+        [input.challengeId,JSON.stringify({missionId:input.missionId,challengeId:input.challengeId,legId:input.legId})]);
+    }
   }
 }
 

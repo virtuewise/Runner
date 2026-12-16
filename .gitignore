@@ -13,3 +13,7 @@ coverage/
 *.p12
 *.mobileprovision
 /target/
+
+# Local Worker deployment scratch files (never commit)
+wrangler.generated.jsonc
+.cloudflare-secrets.json
