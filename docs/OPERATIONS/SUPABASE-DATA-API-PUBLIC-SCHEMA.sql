@@ -37,11 +37,21 @@ revoke all on table public.runner_location_snapshots from anon, authenticated;
 
 commit;
 
--- PostgREST selects the first schema in db-schemas when no profile header is
--- supplied. This is the legacy in-database configuration path. On hosted
--- Supabase, prefer the Dashboard Data API exposed-schema/default configuration
--- if this role-level statement is not permitted.
-alter role authenticator set "pgrst.db_schemas" to 'public';
+-- Inspect which role-level PostgREST configuration is actually in effect.
+-- A stale `pgrst.db_schemas` value overrides the Dashboard exposed-schema list
+-- and causes PGRST106 ("The schema must be one of the following: ...").
+select
+  rolname,
+  rolconfig
+from pg_catalog.pg_roles
+where rolname in ('anon', 'authenticated', 'authenticator', 'postgres', 'service_role');
+
+-- The Dashboard Data API exposed-schema list is the hosted source of truth.
+-- If the query above shows a leftover pgrst.db_schemas value on the
+-- authenticator role, clear it so the Dashboard configuration applies again.
+-- Do not pin the role to 'public' unless you also maintain every other exposed
+-- schema in that same string; a pinned value silently hides later additions.
+alter role authenticator reset "pgrst.db_schemas";
 
 -- Refresh PostgREST's configuration and schema cache without a restart.
 notify pgrst, 'reload config';
