@@ -192,10 +192,28 @@ begin
     select 1 from public.mission_capability_requirements r
     where r.mission_category = v_mission.category and r.required
       and not exists (
-        select 1 from public.runner_capabilities c
-        where c.runner_id = p_runner_id and c.capability_code = r.capability_code
-          and c.status = 'verified' and (c.valid_until is null or c.valid_until > now())
-          and c.suspended_at is null and c.revoked_at is null
+        (
+          select 1 from public.runner_capabilities c
+          where c.runner_id = p_runner_id and c.capability_code = r.capability_code
+            and c.status = 'verified' and (c.valid_until is null or c.valid_until > now())
+            and c.suspended_at is null and c.revoked_at is null
+            and (c.verification_document_id is null or exists (
+              select 1 from public.runner_verification_documents d
+              where d.id = c.verification_document_id and d.status = 'verified'
+                and (d.expires_at is null or d.expires_at > now())
+            ))
+          union all
+          select 1 from public.runner_qualifications q
+          where q.runner_id = p_runner_id and q.qualification_code = r.capability_code
+            and q.status = 'verified'
+            and (q.valid_from is null or q.valid_from <= now())
+            and (q.valid_until is null or q.valid_until > now())
+            and (q.document_id is null or exists (
+              select 1 from public.runner_verification_documents d
+              where d.id = q.document_id and d.status = 'verified'
+                and (d.expires_at is null or d.expires_at > now())
+            ))
+        )
       )
   ) then v_reasons := array_append(v_reasons, 'REQUIRED_CAPABILITY_MISSING_OR_EXPIRED'); end if;
 
