@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migrationPath = new URL("../supabase/migrations/20261216200000_runner_profile_onboarding_and_storage.sql", import.meta.url);
+const multiRoleMigrationPath = new URL("../supabase/migrations/20261217000100_runner_multi_role_requests.sql", import.meta.url);
 const servicePath = new URL("../src/mobile/runner-profile.ts", import.meta.url);
 
  test("profile onboarding keeps requested agendas separate from trusted operational roles", async () => {
@@ -37,4 +38,16 @@ test("client profile service never accepts a client-selected operational role", 
   assert.match(source, /avatar_url/);
   assert.doesNotMatch(source, /raw_app_meta_data/);
   assert.doesNotMatch(source, /runner_role\s*:/);
+});
+
+test("profiles can request multiple roles without granting operational permissions", async () => {
+  const sql = await readFile(multiRoleMigrationPath, "utf8");
+  const source = await readFile(servicePath, "utf8");
+  assert.match(sql, /drop constraint if exists runner_role_requests_user_id_key/i);
+  assert.match(sql, /unique \(user_id, requested_role\)/i);
+  assert.match(sql, /on conflict \(user_id, requested_role\)/i);
+  assert.match(source, /roleRequests: readonly RunnerRoleRequest\[\]/);
+  assert.match(source, /on_conflict=user_id,requested_role/);
+  assert.match(source, /resolution=merge-duplicates/);
+  assert.doesNotMatch(source, /raw_app_meta_data/);
 });

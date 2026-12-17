@@ -149,7 +149,7 @@ export default function ProfileScreen() {
           <RunnerCard style={s.formCard}>
             <Text style={s.cardTitle}>ROLE AGENDA</Text><Text style={s.muted}>Choose the work you want to request. A trusted review is required for Dispatcher, Trust, or Runner authorization.</Text>
             <View style={s.agendaRow}>{agendas.map(item => <Pressable key={item.value} disabled={busy} onPress={() => void changeAgenda(item.value)} style={[s.agenda, agenda === item.value ? s.agendaActive : null]}><Text style={[s.agendaText, agenda === item.value ? s.agendaTextActive : null]}>{item.label}</Text></Pressable>)}</View>
-            {profile.roleRequest ? <Text style={s.requestState}>REQUEST STATUS · {profile.roleRequest.status.toUpperCase()}</Text> : null}
+            {profile.roleRequests.length ? profile.roleRequests.map(item => <Text key={item.requestedRole} style={s.requestState}>{item.requestedRole.replaceAll("_", " ").toUpperCase()} · {item.status.toUpperCase()}</Text>) : <Text style={s.muted}>No additional role requests yet.</Text>}
           </RunnerCard>
         </> : null}
         {notice ? <RunnerNotice title="SERVER CONFIRMATION" body={notice} tone="live" /> : null}

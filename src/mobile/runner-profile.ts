@@ -2,6 +2,13 @@ import { runnerSupabaseAuth } from "./supabase-auth.ts";
 
 export type RunnerAgenda = "runner" | "requester" | "dispatcher" | "trust_operator";
 
+export type RunnerRoleRequestStatus = "pending" | "approved" | "declined" | "withdrawn";
+
+export interface RunnerRoleRequest {
+  readonly requestedRole: RunnerAgenda;
+  readonly status: RunnerRoleRequestStatus;
+}
+
 export interface RunnerProfile {
   readonly id: string;
   readonly displayName: string | null;
@@ -10,7 +17,9 @@ export interface RunnerProfile {
   readonly phone: string | null;
   readonly preferredLocale: string;
   readonly preferences: Readonly<Record<string, unknown>>;
-  readonly roleRequest: { readonly requestedRole: RunnerAgenda; readonly status: "pending" | "approved" | "declined" | "withdrawn" } | null;
+  readonly roleRequests: readonly RunnerRoleRequest[];
+  /** Latest request retained for callers that only need a single agenda. */
+  readonly roleRequest: RunnerRoleRequest | null;
 }
 
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -44,9 +53,6 @@ function requiredString(value: unknown, code: string): string {
 function parseProfile(value: unknown): RunnerProfile {
   if (!isRecord(value)) throw new Error("SUPABASE_PROFILE_INVALID_RESPONSE");
   const preferences = isRecord(value.preferences) ? value.preferences : {};
-  const request = isRecord(value.roleRequest) && ROLE_REQUESTS.has(value.roleRequest.requestedRole as RunnerAgenda)
-    ? { requestedRole: value.roleRequest.requestedRole as RunnerAgenda, status: value.roleRequest.status as "pending" | "approved" | "declined" | "withdrawn" }
-    : null;
   return {
     id: requiredString(value.id, "SUPABASE_PROFILE_INVALID_ID"),
     displayName: typeof value.display_name === "string" ? value.display_name : null,
@@ -55,7 +61,8 @@ function parseProfile(value: unknown): RunnerProfile {
     phone: typeof value.phone === "string" ? value.phone : null,
     preferredLocale: typeof value.preferred_locale === "string" ? value.preferred_locale : "en",
     preferences,
-    roleRequest: request,
+    roleRequests: [],
+    roleRequest: null,
   };
 }
 
@@ -107,11 +114,15 @@ export async function getRunnerProfile(): Promise<RunnerProfile> {
   const rows = await request(`/rest/v1/profiles?select=id,display_name,avatar_url,phone,preferred_locale,preferences&id=eq.${encodeURIComponent(userId)}&limit=1`);
   if (!Array.isArray(rows) || !isRecord(rows[0])) throw new Error("SUPABASE_PROFILE_NOT_FOUND");
   const profile = parseProfile(rows[0]);
-  const requests = await request(`/rest/v1/runner_role_requests?select=requested_role,status&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
-  const roleRequest = Array.isArray(requests) && isRecord(requests[0]) && ROLE_REQUESTS.has(requests[0].requested_role as RunnerAgenda)
-    ? { requestedRole: requests[0].requested_role as RunnerAgenda, status: requests[0].status as "pending" | "approved" | "declined" | "withdrawn" }
-    : null;
-  return { ...profile, roleRequest, avatarUrl: profile.avatarPath ? await signedAvatarUrl(profile.avatarPath) : null };
+  const requests = await request(`/rest/v1/runner_role_requests?select=requested_role,status&user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc`);
+  const roleRequests: RunnerRoleRequest[] = Array.isArray(requests)
+    ? requests.flatMap((row): RunnerRoleRequest[] => {
+        if (!isRecord(row) || !ROLE_REQUESTS.has(row.requested_role as RunnerAgenda)) return [];
+        if (!["pending", "approved", "declined", "withdrawn"].includes(String(row.status))) return [];
+        return [{ requestedRole: row.requested_role as RunnerAgenda, status: row.status as RunnerRoleRequestStatus }];
+      })
+    : [];
+  return { ...profile, roleRequests, roleRequest: roleRequests[0] ?? null, avatarUrl: profile.avatarPath ? await signedAvatarUrl(profile.avatarPath) : null };
 }
 
 export async function updateRunnerProfile(input: {
@@ -138,9 +149,9 @@ export async function requestRunnerAgenda(requestedRole: RunnerAgenda): Promise<
   if (!ROLE_REQUESTS.has(requestedRole)) throw new Error("PROFILE_ROLE_REQUEST_INVALID");
   const userId = signedInUserId();
   if (!userId) throw new Error("SUPABASE_PROFILE_SESSION_REQUIRED");
-  await request("/rest/v1/runner_role_requests", {
+  await request("/rest/v1/runner_role_requests?on_conflict=user_id,requested_role", {
     method: "POST",
-    headers: { prefer: "resolution=merge-duplicates" },
+    headers: { prefer: "resolution=merge-duplicates,return=minimal" },
     body: JSON.stringify({ user_id: userId, requested_role: requestedRole, status: "pending" }),
   });
 }
